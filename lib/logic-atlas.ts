@@ -32,8 +32,8 @@ export type AtlasInsight = { id: string; title: string; text: string };
 
 export type AtlasOutput = { tab: OutputTab; title: string; href: string; values: AtlasValue[] };
 
-/** Volatility history behind the daily figure, when it was computed. */
-export type VolHistory = { observations: number | null; from: string | null; to: string | null };
+/** The NSE FOVOLT file the daily figure was fetched from, by its date. */
+export type VolHistory = { fileDate: string | null };
 
 const num = (v: number, digits = 2) => fmtNumber(v, digits);
 const pct = (v: number, digits = 2) => fmtPercent(v, digits);
@@ -143,8 +143,8 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       title: "Volatility",
       kind: "Input",
       description: `${u} daily volatility of ${pct(i.dailyVol, 3)}, annual ${pct(annualVolFromDaily(i.dailyVol), 3)}, ${
-        i.dailyVolSource === "calculated" && opts.history?.observations
-          ? `calculated from ${opts.history.observations} daily returns from ${date(opts.history.from)} to ${date(opts.history.to)}.`
+        i.dailyVolSource === "calculated" && opts.history?.fileDate
+          ? `fetched from the NSE FOVOLT file of ${date(opts.history.fileDate)}.`
           : Number.isFinite(i.dailyVol)
             ? "as edited on the Inputs tab."
             : "not yet set."

@@ -90,18 +90,18 @@ describe("tables", () => {
 describe("Logic Atlas stage text", () => {
   const market = seedMarketData();
 
-  it("states one spread in the singular, a typed hedge strike, and the volatility window it was calculated over", () => {
+  it("states one spread in the singular, a typed hedge strike, and the NSE FOVOLT file the volatility was fetched from", () => {
     const i = {
       ...fixtureInputs({ strikePercents: [125, 105, 85, 84, 70], participations: [null] }),
       hedgeStrikeAuto: false,
       hedgeStrike: 90000,
       dailyVolSource: "calculated",
     } as DeskInputs;
-    const stages = atlasStages(i, null, { market, history: { observations: 245, from: "2025-10-27", to: "2026-10-26" } });
+    const stages = atlasStages(i, null, { market, history: { fileDate: "2026-10-27" } });
     const by = (id: string) => stages.find((s) => s.id === id)!;
     expect(by("strikes").description).toMatch(/for 1 spread,/);
     expect(by("vega-hedge").rule).toBe("Typed Hedge Strike: 90,000");
-    expect(by("volatility").description).toContain("calculated from 245 daily returns from 27-Oct-2025 to 26-Oct-2026.");
+    expect(by("volatility").description).toContain("fetched from the NSE FOVOLT file of 27-Oct-2026.");
   });
 
   it("shows dashes for a book with no expiries yet", () => {

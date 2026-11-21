@@ -19,8 +19,8 @@ function stubFetch() {
     vi.fn(async (url: string) => {
       const body = url.includes("/api/market/levels")
         ? { valuationDate: "2026-10-28", sensexLevel: 76835.78, niftyLevel: 23500, sessionPhase: "open", fetchedAt: "2026-10-28T04:30:00Z", source: "yahoo" }
-        : url.includes("/api/market/daily-vol")
-          ? { dailyVol: 0.0087, observations: 260, from: "2025-10-28", to: "2026-10-27" }
+        : url.includes("/api/market/volatility")
+          ? { underlying: "Sensex", dailyVol: 0.0087, annualVol: 0.0087 * Math.sqrt(365), fileDate: "2026-10-27", source: "nse-fovolt" }
           : { surface, params: pricingParams, surfaceSource: "database" };
       return new Response(JSON.stringify(body), { status: 200 });
     }),
@@ -84,7 +84,9 @@ describe("Inputs modes", () => {
     }
     expect(screen.queryByTestId("input-strikePercents-6")).toBeNull();
     expect(screen.getByTestId("fetch-live-spot")).toBeInTheDocument();
-    expect(screen.getByTestId("compute-volatility")).toBeInTheDocument();
+    // The volatility fills itself once the underlying and date are set; there is no button for it.
+    expect(screen.queryByTestId("compute-volatility")).toBeNull();
+    expect(screen.getByTestId("vol-source-note")).toHaveTextContent(/^-$/);
   });
 
   it("blocks Run Simulation in Blank Inputs with the grouped dialog and focuses the first field", async () => {

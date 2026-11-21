@@ -11,7 +11,7 @@ import { fixtureInputs, priced } from "../helpers/fixture";
 
 const market = seedMarketData();
 
-/** The Inputs tab of the default book as commit 7c799d4 printed it. */
+/** The Inputs tab of the default book as commit 7c799d4 printed it, with the volatility now fetched from NSE FOVOLT and no History Window. */
 const DEFAULT_BOOK: Record<string, string> = {
   "Underlying::Value": "Sensex",
   "Valuation Date::Value": "27-Oct-2026",
@@ -89,8 +89,7 @@ const DEFAULT_BOOK: Record<string, string> = {
   "Notional In Crore::Value": "100.00",
   "Sensex Daily Volatility::Value": "0.900%",
   "Sensex Annual Volatility::Value": "17.194%",
-  "Volatility Source::Value": "Calculated",
-  "History Window In Days::Value": "365",
+  "Volatility Source::Value": "Fetched",
   "Transaction Cost::Value": "2.25%",
   "Issuance Cost::Value": "0.13%",
   "Margin Cost::Value": "0.00%",

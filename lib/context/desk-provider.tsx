@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { autoHedgeStrike, defaultExpiryDates, defaultInputs, seedMarketData } from "@/lib/engine/defaults";
-import { istTodayYmd } from "@/lib/engine/dates";
+import { istTodayYmd, isValidYmd } from "@/lib/engine/dates";
 import { priceBook } from "@/lib/engine/run-engine";
 import { deriveInputs } from "@/lib/inputs/derive";
 import type { HedgingFailure, HedgingResult, MarketData, PricingParams, Underlying, VolSurface } from "@/lib/engine/types";
@@ -25,7 +25,8 @@ export type SimulationState = { running: boolean; step: number };
 
 export type LastRun = { result: HedgingResult; market: MarketData; inputsKey: string; overridesKey: string; marketVersion: number; at: string };
 
-export type DailyVolStatus = { loading: boolean; error: string | null; observations: number | null; from: string | null; to: string | null };
+/** The last NSE FOVOLT fetch for the underlying and valuation date on the page: the file's date, or why it failed. */
+export type DailyVolStatus = { loading: boolean; error: string | null; fileDate: string | null };
 
 export type DeskContextValue = {
   mode: InputMode;
@@ -43,8 +44,8 @@ export type DeskContextValue = {
   fetchLiveSpot: () => Promise<number | null>;
   /** When the spot on the page was fetched; null once it is typed instead. */
   spotFetchedAt: string | null;
+  /** The daily volatility fills itself from the underlying and the valuation date; this is how that fetch went. */
   dailyVolStatus: DailyVolStatus;
-  computeDailyVol: (override?: { underlying?: Underlying; windowDays?: number }) => Promise<number | null>;
   market: MarketData;
   datasetSource: string;
   datasetLoading: boolean;
@@ -128,7 +129,11 @@ export function DeskProvider({ today, children }: {
   const [datasetLoading, setDatasetLoading] = useState(true);
   const [datasetFetchedAt, setDatasetFetchedAt] = useState<string | null>(null);
   const [datasetError, setDatasetError] = useState<string | null>(null);
-  const [dailyVolStatus, setDailyVolStatus] = useState<DailyVolStatus>({ loading: true, error: null, observations: null, from: null, to: null });
+  const [dailyVolStatus, setDailyVolStatus] = useState<DailyVolStatus>({ loading: true, error: null, fileDate: null });
+  /** Bumped by Reset Inputs, so the volatility is fetched again for an unchanged underlying and date. */
+  const [volEpoch, setVolEpoch] = useState(0);
+  /** The latest volatility request: an answer to an older one is dropped. */
+  const volRequestRef = useRef(0);
   const [simulation, setSimulation] = useState<SimulationState>({ running: false, step: -1 });
   const [lastRun, setLastRun] = useState<LastRun | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -225,36 +230,48 @@ export function DeskProvider({ today, children }: {
     }
   }, [alert]);
 
-  const fetchDailyVol = useCallback(async (underlying: Underlying, windowDays: number) => {
+  /**
+   * The volatility for an underlying and valuation date, from the NIFTY or SENSEX row of the latest NSE FOVOLT file on or
+   * before the date; a value filled from it is marked "calculated", as against one typed. Only the latest request lands,
+   * and it never replaces a typed volatility or one typed while it was on its way.
+   */
+  const loadDailyVol = useCallback(async (underlying: Underlying, valuationDate: string) => {
+    const ticket = ++volRequestRef.current;
+    const before = inputsRef.current;
+    setDailyVolStatus((s) => ({ ...s, loading: true, error: null }));
+    let status: DailyVolStatus;
+    let vol: number | null = null;
     try {
-      const res = await fetch(`/api/market/daily-vol?underlying=${underlying}&windowDays=${windowDays}`, { cache: "no-store" });
+      const res = await fetch(`/api/market/volatility?underlying=${underlying}&date=${valuationDate}`, { cache: "no-store" });
       const data = await res.json();
-      if (!res.ok || typeof data.dailyVol !== "number") throw new Error(data.error ?? "Yahoo history is unavailable.");
-      setDailyVolStatus({ loading: false, error: null, observations: data.observations, from: data.from, to: data.to });
-      return data.dailyVol as number;
+      if (!res.ok || typeof data.dailyVol !== "number") throw new Error(data.error ?? "The Volatility Could Not Be Fetched");
+      vol = data.dailyVol as number;
+      status = { loading: false, error: null, fileDate: data.fileDate };
     } catch (err) {
-      setDailyVolStatus({ loading: false, error: err instanceof Error ? err.message : "Yahoo history is unavailable.", observations: null, from: null, to: null });
-      return null;
+      const reason = err instanceof Error && err.message ? err.message : "The Volatility Could Not Be Fetched";
+      status = { loading: false, error: `${reason} - Type The Volatility`, fileDate: null };
     }
+    if (ticket !== volRequestRef.current) return;
+    setDailyVolStatus(status);
+    if (vol == null) return;
+    const fetched = vol;
+    setInputsState((prev) => {
+      const typed = prev.dailyVolSource === "overridden" && Number.isFinite(prev.dailyVol);
+      return typed || !same(prev.dailyVol, before.dailyVol) ? prev : deriveInputs(prev, { ...prev, dailyVol: fetched, dailyVolSource: "calculated" });
+    });
   }, []);
 
-  const computeDailyVol = useCallback(
-    async (override?: { underlying?: Underlying; windowDays?: number }) => {
-      const u = override?.underlying ?? inputsRef.current.underlying;
-      if (!u) {
-        alert("Select Nifty or Sensex first, so the right history is used.", { variant: "warning", title: "Select The Underlying" });
-        return null;
-      }
-      const w = override?.windowDays ?? inputsRef.current.historyWindowDays;
-      const before = inputsRef.current.dailyVol;
-      setDailyVolStatus((s) => ({ ...s, loading: true, error: null }));
-      const vol = await fetchDailyVol(u, w);
-      // A volatility typed while the history was on its way stays.
-      if (vol != null) setInputsState((prev) => (same(prev.dailyVol, before) ? deriveInputs(prev, { ...prev, dailyVol: vol, dailyVolSource: "calculated", historyWindowDays: w }) : prev));
-      return vol;
-    },
-    [alert, fetchDailyVol],
-  );
+  // The volatility follows the underlying and the valuation date, in both modes, as soon as both are set.
+  const volUnderlying = inputs.underlying;
+  const volDate = isValidYmd(inputs.valuationDate) ? inputs.valuationDate : "";
+  useEffect(() => {
+    if (!volUnderlying || !volDate) {
+      volRequestRef.current += 1;
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on a change of underlying or date; the value is set only after the request settles
+    void loadDailyVol(volUnderlying, volDate);
+  }, [loadDailyVol, volUnderlying, volDate, volEpoch]);
 
   const loadDataset = useCallback(async (): Promise<MarketData | null> => {
     try {
@@ -300,9 +317,8 @@ export function DeskProvider({ today, children }: {
       }
       const spot = spotFor(underlying, levelsRef.current);
       setInputs((prev) => ({ underlying, spot: spot ?? prev.spot, legVolOverrides: {}, hedgeVolOverride: null }));
-      if (inputsRef.current.dailyVolSource !== "overridden") void computeDailyVol({ underlying });
     },
-    [computeDailyVol, setInputs],
+    [setInputs],
   );
 
   const applyMode = useCallback(
@@ -315,9 +331,11 @@ export function DeskProvider({ today, children }: {
       const start = startInputs(next, levelsRef.current);
       inputsRef.current = start;
       setInputsState(start);
-      if (next === "default") void computeDailyVol({ underlying: "Sensex", windowDays: 365 });
+      // An answer for the old mode's inputs is dropped; the new inputs fetch their own.
+      volRequestRef.current += 1;
+      setVolEpoch((e) => e + 1);
     },
-    [computeDailyVol],
+    [],
   );
 
   const requestMode = useCallback(
@@ -346,18 +364,15 @@ export function DeskProvider({ today, children }: {
     const base = defaultInputs({ valuationDate: levelsRef.current?.valuationDate ?? istTodayYmd(), spot });
     // The defaults are built for Sensex; a kept Nifty takes its own expiry weekday and hedge strike rule.
     setInputsState({ ...base, underlying: u, expiryDates: defaultExpiryDates(base.valuationDate, u), hedgeStrike: Number.isFinite(base.spot) ? autoHedgeStrike(base.spot, u) : NaN });
-    void computeDailyVol({ underlying: u, windowDays: 365 });
-  }, [computeDailyVol]);
+    // The reset volatility is fetched again, even for the same underlying and date.
+    setVolEpoch((e) => e + 1);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mount-time fetch; state is set only after each request settles
     void loadLevels();
     void loadDataset();
-    void fetchDailyVol("Sensex", 365).then((vol) => {
-      if (vol == null || modeRef.current !== "default") return;
-      setInputsState((prev) => (prev.dailyVolSource === "overridden" ? prev : { ...prev, dailyVol: vol, dailyVolSource: "calculated" }));
-    });
-  }, [fetchDailyVol, loadDataset, loadLevels]);
+  }, [loadDataset, loadLevels]);
 
   // The steps unlock from the inputs as they are: a step locked a moment too long cannot take focus, so a value typed
   // into it would never commit. Only the messages under the fields wait until typing has stopped for 150 ms.
@@ -511,7 +526,6 @@ export function DeskProvider({ today, children }: {
       fetchLiveSpot,
       spotFetchedAt,
       dailyVolStatus,
-      computeDailyVol,
       market,
       datasetSource,
       datasetLoading,
@@ -544,7 +558,6 @@ export function DeskProvider({ today, children }: {
       refreshLevels,
       fetchLiveSpot,
       dailyVolStatus,
-      computeDailyVol,
       market,
       datasetSource,
       datasetLoading,

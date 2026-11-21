@@ -22,7 +22,7 @@ export type ExportContext = {
   result: HedgingResult | null;
   inputs: DeskInputs;
   market: MarketData;
-  /** The history behind a calculated daily volatility, which the Logic Atlas names. */
+  /** Where a daily volatility that was not typed came from, which the Inputs tab and the Logic Atlas name. */
   history?: VolHistory | null;
   /** A run exists but the inputs have moved on: what waits for a run says so, as the page does. */
   staleRun?: boolean;
@@ -38,8 +38,15 @@ function inFull(item: KeyValueSpec["items"][number]): KeyValueSpec["items"][numb
   return { ...item, digits: fullDigits([item.kind === "percent" ? item.value * 100 : item.value], item.digits) };
 }
 
+/** Edited for a typed volatility; otherwise the NSE FOVOLT file and its date, as the Volatility card notes them. */
+function volSourceCell(i: DeskInputs, history: VolHistory | null | undefined): CellValue {
+  if (!Number.isFinite(i.dailyVol)) return null;
+  if (i.dailyVolSource !== "calculated") return "Edited";
+  return history?.fileDate ? `NSE FOVOLT · ${formatDate(history.fileDate)}` : "Fetched";
+}
+
 /** The Inputs tab: the seven groups, with expiries and strikes as tables. */
-function inputsSpecs(i: DeskInputs): AnySpec[] {
+function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
   const u = underlyingName(i);
   const n = Number.isInteger(i.expiryCount) ? i.expiryCount : 0;
   const hedge = i.hedgeExpiryIndex ?? medianExpiryIndex(n);
@@ -152,8 +159,7 @@ function inputsSpecs(i: DeskInputs): AnySpec[] {
     kv("inputs-volatility", "6 Volatility", [
       { label: `${u} Daily Volatility`, value: num(i.dailyVol), kind: "percent", digits: 3 },
       { label: `${u} Annual Volatility`, value: num(annualVolFromDaily(i.dailyVol)), kind: "percent", digits: 3 },
-      { label: "Volatility Source", value: Number.isFinite(i.dailyVol) ? (i.dailyVolSource === "calculated" ? "Calculated" : "Edited") : null, kind: "text" },
-      { label: "History Window In Days", value: num(i.historyWindowDays), kind: "integer" },
+      { label: "Volatility Source", value: volSourceCell(i, history), kind: "text" },
     ]),
     kv("inputs-desk", "7 Margin And Desk Terms", [
       { label: "Transaction Cost", value: num(i.transactionCost), kind: "percent" },
@@ -286,14 +292,14 @@ function logicAtlasSpecs(ctx: ExportContext): AnySpec[] {
 
 /** The tables of one tab, as the page shows them. Output tabs without a current run have none. */
 export function tabSpecs(tab: ExportTab, ctx: ExportContext): AnySpec[] {
-  if (tab === "inputs") return inputsSpecs(ctx.inputs);
+  if (tab === "inputs") return inputsSpecs(ctx.inputs, ctx.history);
   if (tab === "market-data") return marketDataSpecs(ctx.market, ctx.inputs);
   if (tab === "logic-atlas") return logicAtlasSpecs(ctx);
   return ctx.result ? outputTables(ctx.result)[tab] : [];
 }
 
 /** The Audit sheet: when and on what the run was made, then every input it used. */
-export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string): AnySpec[] {
+export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string, history?: VolHistory | null): AnySpec[] {
   const i = r.inputs;
   return [
     {
@@ -307,6 +313,6 @@ export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string):
         { label: "Inbuilt", value: r.summary.actualInbuilt, kind: "percent", digits: 3 },
       ],
     },
-    ...inputsSpecs({ ...i }),
+    ...inputsSpecs({ ...i }, history),
   ];
 }

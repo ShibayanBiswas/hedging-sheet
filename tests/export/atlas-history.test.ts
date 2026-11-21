@@ -10,8 +10,8 @@ import { tabPdfProps } from "@/lib/pdf/tab-pdf-props";
 import { fixtureInputs, priced } from "../helpers/fixture";
 
 const market = seedMarketData();
-const history = { observations: 245, from: "2025-10-27", to: "2026-10-26" };
-const CALCULATED = "calculated from 245 daily returns from 27-Oct-2025 to 26-Oct-2026.";
+const history = { fileDate: "2026-10-27" };
+const CALCULATED = "fetched from the NSE FOVOLT file of 27-Oct-2026.";
 const EDITED = "as edited on the Inputs tab.";
 
 /** The Logic Atlas Volatility stage's description, wherever the export has it. */
@@ -23,12 +23,12 @@ const volatilityDescription = (specs: ReturnType<typeof tabSpecs>) => {
 describe("Logic Atlas export names the volatility source as the page does", () => {
   const calculated = fixtureInputs() as DeskInputs;
 
-  it("the specs say calculated from the history for a calculated volatility", () => {
+  it("the specs name the NSE FOVOLT file for a fetched volatility", () => {
     expect(calculated.dailyVolSource).toBe("calculated");
     expect(volatilityDescription(tabSpecs("logic-atlas", { result: null, inputs: calculated, market, history }))).toContain(CALCULATED);
   });
 
-  it("the specs still say edited for an edited volatility, with the history known", () => {
+  it("the specs still say edited for an edited volatility, with the file known", () => {
     const edited = { ...calculated, dailyVolSource: "overridden" } as DeskInputs;
     expect(volatilityDescription(tabSpecs("logic-atlas", { result: null, inputs: edited, market, history }))).toContain(EDITED);
   });

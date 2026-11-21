@@ -148,6 +148,6 @@ export function buildHedgingExcel(
     const title = tab.id === "product" ? result.productDescription.title : tab.id === "margin" ? "Mark To Market And Margin Requirement" : tab.name;
     writeSheet(wb, tab.name, title, subtitle, eyebrow, tabSpecs(tab.id, ctx), logo);
   }
-  writeSheet(wb, AUDIT_SHEET, "Audit", subtitle, eyebrow, auditSpecs(result, market, runAt), logo);
+  writeSheet(wb, AUDIT_SHEET, "Audit", subtitle, eyebrow, auditSpecs(result, market, runAt, extra.history), logo);
   return wb;
 }
