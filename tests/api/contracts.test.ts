@@ -58,7 +58,7 @@ const SHAPES = {
   }),
   dataset: z.object({ surface: volSurfaceSchema, params: pricingParamsSchema, surfaceSource: z.string(), paramsSource: z.string() }),
   levels: z.object({ sensexLevel: z.number().positive(), niftyLevel: z.number().positive(), sessionPhase: z.string(), valuationDate: ymd, source: z.string() }),
-  volatility: z.object({ underlying: z.enum(["Nifty", "Sensex"]), dailyVol: z.number().positive().max(0.2), annualVol: z.number().positive(), fileDate: ymd, source: z.literal("nse-fovolt") }),
+  volatility: z.object({ underlying: z.enum(["Nifty", "Sensex"]), dailyVol: z.number().positive().max(0.2), annualVol: z.number().positive(), fileDate: ymd, source: z.enum(["nse-fovolt", "yahoo-closes"]), nseError: z.string().optional() }),
   indexAtDate: z.object({ sensexLevel: z.number().positive(), niftyLevel: z.number().positive() }),
   params: z.object({ monthKey: z.string(), params: pricingParamsSchema }),
   surface: z.object({ surface: volSurfaceSchema }),

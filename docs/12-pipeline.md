@@ -31,7 +31,7 @@ flowchart LR
 | Underlying | Sensex, the desk's product | - |
 | Spot | The last completed close from Yahoo Finance, `/api/market/levels` | The spot stays empty and Run is blocked until it is typed; Refresh From Yahoo retries, with a Fetch Failed popup if it fails again |
 | Valuation Date | The date of that close, otherwise today in India | Today in India |
-| Daily Volatility | The SENSEX row of the latest NSE FOVOLT file on or before the valuation date, `/api/market/volatility` | 0.9% stays, the chip reads Edited and the line under the fields gives the reason, until the file loads or a value is typed |
+| Daily Volatility | The SENSEX row of the latest NSE FOVOLT file on or before the valuation date, `/api/market/volatility` | The FOVOLT rule on the Yahoo closes, marked Calculated and named under the fields; when that fails too, 0.9% stays, the chip reads Edited and the line gives both reasons, until a source answers or a value is typed |
 | Hedge Strike | The spot rounded to the nearest 100 | Empty while the spot is empty |
 | Surface And Parameters | The desk database, `/api/dataset` | The built in surface, with a banner saying so |
 | Product Terms | `lib/engine/defaults.ts`: coupon 102.5%, decay 1.6, tenor 1,940 days, strikes 137, 127, 125, 85, 84 and 70, all Put, each on the side the payoff needs | - |

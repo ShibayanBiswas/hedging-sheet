@@ -16,6 +16,7 @@ import { fieldSection, fieldTestId, groupBySection, INPUT_SECTIONS, validateDesk
 import type { MarketLevels } from "@/lib/market-data";
 import { traceEnabled, tracePipeline } from "@/lib/trace";
 import { LEVEL_FIELD } from "@/lib/underlyings";
+import type { VolatilitySource } from "@/lib/volatility-source";
 
 type InputsPatch = Partial<DeskInputs> | ((prev: DeskInputs) => Partial<DeskInputs>);
 
@@ -25,8 +26,11 @@ export type SimulationState = { running: boolean; step: number };
 
 export type LastRun = { result: HedgingResult; market: MarketData; inputsKey: string; overridesKey: string; marketVersion: number; at: string };
 
-/** The last NSE FOVOLT fetch for the underlying and valuation date on the page: the file's date, or why it failed. */
-export type DailyVolStatus = { loading: boolean; error: string | null; fileDate: string | null };
+/**
+ * The last volatility fetch for the underlying and valuation date on the page: where it came from, NSE FOVOLT or the
+ * FOVOLT rule on the Yahoo closes, and that file's or close's date; or why both failed.
+ */
+export type DailyVolStatus = { loading: boolean; error: string | null; source: VolatilitySource | null; fileDate: string | null };
 
 export type DeskContextValue = {
   mode: InputMode;
@@ -129,7 +133,7 @@ export function DeskProvider({ today, children }: {
   const [datasetLoading, setDatasetLoading] = useState(true);
   const [datasetFetchedAt, setDatasetFetchedAt] = useState<string | null>(null);
   const [datasetError, setDatasetError] = useState<string | null>(null);
-  const [dailyVolStatus, setDailyVolStatus] = useState<DailyVolStatus>({ loading: true, error: null, fileDate: null });
+  const [dailyVolStatus, setDailyVolStatus] = useState<DailyVolStatus>({ loading: true, error: null, source: null, fileDate: null });
   /** Bumped by Reset Inputs, so the volatility is fetched again for an unchanged underlying and date. */
   const [volEpoch, setVolEpoch] = useState(0);
   /** The latest volatility request: an answer to an older one is dropped. */
@@ -232,8 +236,9 @@ export function DeskProvider({ today, children }: {
 
   /**
    * The volatility for an underlying and valuation date, from the NIFTY or SENSEX row of the latest NSE FOVOLT file on or
-   * before the date; a value filled from it is marked "calculated", as against one typed. Only the latest request lands,
-   * and it never replaces a typed volatility or one typed while it was on its way.
+   * before the date, or FOVOLT's rule on the Yahoo closes when the file cannot be read; a value filled from either is
+   * marked "calculated", as against one typed. Only the latest request lands, and it never replaces a typed volatility or
+   * one typed while it was on its way.
    */
   const loadDailyVol = useCallback(async (underlying: Underlying, valuationDate: string) => {
     const ticket = ++volRequestRef.current;
@@ -246,10 +251,10 @@ export function DeskProvider({ today, children }: {
       const data = await res.json();
       if (!res.ok || typeof data.dailyVol !== "number") throw new Error(data.error ?? "The Volatility Could Not Be Fetched");
       vol = data.dailyVol as number;
-      status = { loading: false, error: null, fileDate: data.fileDate };
+      status = { loading: false, error: null, source: data.source === "yahoo-closes" ? "yahoo-closes" : "nse-fovolt", fileDate: data.fileDate };
     } catch (err) {
       const reason = err instanceof Error && err.message ? err.message : "The Volatility Could Not Be Fetched";
-      status = { loading: false, error: `${reason} - Type The Volatility`, fileDate: null };
+      status = { loading: false, error: `${reason} - Type The Volatility`, source: null, fileDate: null };
     }
     if (ticket !== volRequestRef.current) return;
     setDailyVolStatus(status);

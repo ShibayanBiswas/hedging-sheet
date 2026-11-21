@@ -115,28 +115,45 @@ describe("Volatility · fetched from NSE FOVOLT", () => {
     expect(screen.getByTestId("vol-source-note")).toHaveTextContent("NSE FOVOLT · 27-Oct-2026");
   });
 
-  it("a failure says why under the fields, opens no popup, and leaves the field for typing", async () => {
-    stubFetch(() => Response.json({ underlying: "Sensex", error: "NSE FOVOLT Could Not Be Reached" }, { status: 502 }));
+  it("when NSE's file cannot be read, the FOVOLT rule on the Yahoo closes fills it, named as such and marked Calculated", async () => {
+    stubFetch((u) =>
+      Response.json({ underlying: u, dailyVol: 0.0089, annualVol: 0.0089 * Math.sqrt(365), fileDate: "2026-10-27", source: "yahoo-closes", nseError: "NSE FOVOLT Could Not Be Reached" }),
+    );
     renderDesk();
-    await waitFor(() => expect(screen.getByTestId("vol-source-note")).toHaveTextContent("NSE FOVOLT Could Not Be Reached - Type The Volatility"));
+    await waitFor(() => expect(value("input-dailyVol")).toBe("0.890"));
+    expect(screen.getByTestId("vol-source-note")).toHaveTextContent("FOVOLT Rule On Yahoo Closes · 27-Oct-2026");
+    expect(screen.getByTestId("daily-vol-status")).toHaveTextContent("Calculated");
+    commit("input-dailyVol", "1.05");
+    expect(screen.getByTestId("daily-vol-status")).toHaveTextContent("Edited");
+  });
+
+  it("both sources failing says why under the fields, opens no popup, and leaves the field for typing", async () => {
+    stubFetch(() => Response.json({ underlying: "Sensex", error: "NSE FOVOLT Could Not Be Reached; The Sensex Closes Could Not Be Fetched" }, { status: 502 }));
+    renderDesk();
+    await waitFor(() => expect(screen.getByTestId("vol-source-note")).toHaveTextContent("NSE FOVOLT Could Not Be Reached; The Sensex Closes Could Not Be Fetched - Type The Volatility"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     commit("input-dailyVol", "0.95");
     expect(value("input-dailyVol")).toBe("0.950");
     expect(screen.getByTestId("daily-vol-status")).toHaveTextContent("Edited");
   });
 
-  it("a late answer never replaces a volatility typed while it was on its way", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    stubFetch((u) => {
-      const answer = Response.json({ underlying: u, dailyVol: ROWS[u], annualVol: ROWS[u]! * Math.sqrt(365), fileDate: "2026-10-27", source: "nse-fovolt" });
-      return held.then(() => answer) as unknown as Response;
+  for (const [source, label] of [
+    ["nse-fovolt", "NSE FOVOLT · 27-Oct-2026"],
+    ["yahoo-closes", "FOVOLT Rule On Yahoo Closes · 27-Oct-2026"],
+  ] as const) {
+    it(`a late answer from ${label.split(" · ")[0]} never replaces a volatility typed while it was on its way`, async () => {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      stubFetch((u) => {
+        const answer = Response.json({ underlying: u, dailyVol: ROWS[u], annualVol: ROWS[u]! * Math.sqrt(365), fileDate: "2026-10-27", source });
+        return held.then(() => answer) as unknown as Response;
+      });
+      renderDesk();
+      commit("input-dailyVol", "1.1");
+      await act(async () => release());
+      await waitFor(() => expect(screen.getByTestId("vol-source-note")).toHaveTextContent(label));
+      expect(value("input-dailyVol")).toBe("1.100");
+      expect(screen.getByTestId("daily-vol-status")).toHaveTextContent("Edited");
     });
-    renderDesk();
-    commit("input-dailyVol", "1.1");
-    await act(async () => release());
-    await waitFor(() => expect(screen.getByTestId("vol-source-note")).toHaveTextContent("NSE FOVOLT · 27-Oct-2026"));
-    expect(value("input-dailyVol")).toBe("1.100");
-    expect(screen.getByTestId("daily-vol-status")).toHaveTextContent("Edited");
-  });
+  }
 });

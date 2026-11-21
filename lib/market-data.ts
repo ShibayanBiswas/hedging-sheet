@@ -332,6 +332,27 @@ export async function fetchLiveMarketLevels(now: Date = deskNow()): Promise<Mark
   };
 }
 
+/**
+ * Completed session closes from `fromYmd` to `toYmd` (India dates, inclusive), oldest first. Today's bar counts only once
+ * the cash session has ended, the same rule as pickDeskClose.
+ */
+export async function fetchSessionCloses(
+  underlying: "Nifty" | "Sensex",
+  fromYmd: string,
+  toYmd: string,
+  now: Date = deskNow(),
+): Promise<Array<{ ymd: string; close: number }>> {
+  const symbol = underlying === "Sensex" ? "^BSESN" : "^NSEI";
+  const period1 = Math.floor(Date.parse(`${fromYmd}T00:00:00Z`) / 1000) - 86_400;
+  const period2 = Math.floor(Date.parse(`${toYmd}T00:00:00Z`) / 1000) + 2 * 86_400;
+  const today = istYmd(now);
+  const sessionDone = istMinutesSinceMidnight(now) >= NSE_CLOSE_MINUTES;
+  const fetched = await fetchYahooBars(symbol, period1, period2, toYmd >= today);
+  return fetched
+    .filter((b) => b.ymd >= fromYmd && b.ymd <= toYmd && (sessionDone ? b.ymd <= today : b.ymd < today))
+    .map((b) => ({ ymd: b.ymd, close: b.close }));
+}
+
 /** Historical close on/before date via Yahoo chart range. */
 export async function fetchIndexAtDate(isoDate: string): Promise<{
   niftyLevel: number | null;

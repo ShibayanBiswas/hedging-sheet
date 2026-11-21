@@ -33,6 +33,18 @@ describe("Logic Atlas export names the volatility source as the page does", () =
     expect(volatilityDescription(tabSpecs("logic-atlas", { result: null, inputs: edited, market, history }))).toContain(EDITED);
   });
 
+  it("the specs name the FOVOLT rule on the Yahoo closes when NSE's file could not be read, in the stage, the insight and the Inputs sheet", () => {
+    const yahoo = { source: "yahoo-closes" as const, fileDate: "2026-10-27" };
+    expect(volatilityDescription(tabSpecs("logic-atlas", { result: null, inputs: calculated, market, history: yahoo }))).toContain(
+      "calculated by the FOVOLT rule on the Yahoo closes to 27-Oct-2026, as the NSE FOVOLT file could not be read.",
+    );
+    const insights = tabSpecs("logic-atlas", { result: priced(), inputs: calculated, market, history: yahoo });
+    expect(JSON.stringify(insights)).toContain("FOVOLT Rule On Yahoo Closes gives an annual volatility of");
+    const inputsTab = JSON.stringify(tabSpecs("inputs", { result: null, inputs: calculated, market, history: yahoo }));
+    expect(inputsTab).toContain("FOVOLT Rule On Yahoo Closes · 27-Oct-2026");
+    expect(JSON.stringify(tabSpecs("inputs", { result: null, inputs: calculated, market, history }))).toContain("NSE FOVOLT · 27-Oct-2026");
+  });
+
   it("the PDF props carry the same words", () => {
     const props = tabPdfProps("logic-atlas", { result: null, inputs: calculated, market, history, runAt: null, now: new Date("2026-10-28T04:30:00.000Z") });
     expect(JSON.stringify(props.blocks)).toContain(CALCULATED);

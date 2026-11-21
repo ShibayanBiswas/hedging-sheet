@@ -5,6 +5,7 @@ import { deriveTerms, isCustomBook, startLevel } from "@/lib/engine/structure";
 import type { HedgingResult, MarketData, Underlying } from "@/lib/engine/types";
 import { fmtCrore, fmtNumber, fmtPercent } from "@/lib/format";
 import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
+import { VOLATILITY_SOURCE_LABEL, type VolatilitySource } from "@/lib/volatility-source";
 import { marginHeadline, pricerHeadline, productHeadline, summaryHeadline, vegaHeadline, displayCell, type OutputTab, type TableSpec } from "@/lib/tables";
 
 /** Input: typed or fetched. Calculation: derived from earlier stages. Check: tests a result. Output: what a result tab shows. */
@@ -32,8 +33,15 @@ export type AtlasInsight = { id: string; title: string; text: string };
 
 export type AtlasOutput = { tab: OutputTab; title: string; href: string; values: AtlasValue[] };
 
-/** The NSE FOVOLT file the daily figure was fetched from, by its date. */
-export type VolHistory = { fileDate: string | null };
+/** Where the daily figure came from, NSE FOVOLT or the FOVOLT rule on the Yahoo closes, and that file's or close's date. */
+export type VolHistory = { source?: VolatilitySource | null; fileDate: string | null };
+
+/** How the Volatility stage says a figure that was not typed was found. */
+function volSourceText(history: VolHistory): string {
+  return history.source === "yahoo-closes"
+    ? `calculated by the FOVOLT rule on the Yahoo closes to ${date(history.fileDate)}, as the NSE FOVOLT file could not be read.`
+    : `fetched from the NSE FOVOLT file of ${date(history.fileDate)}.`;
+}
 
 const num = (v: number, digits = 2) => fmtNumber(v, digits);
 const pct = (v: number, digits = 2) => fmtPercent(v, digits);
@@ -144,7 +152,7 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       kind: "Input",
       description: `${u} daily volatility of ${pct(i.dailyVol, 3)}, annual ${pct(annualVolFromDaily(i.dailyVol), 3)}, ${
         i.dailyVolSource === "calculated" && opts.history?.fileDate
-          ? `fetched from the NSE FOVOLT file of ${date(opts.history.fileDate)}.`
+          ? volSourceText(opts.history)
           : Number.isFinite(i.dailyVol)
             ? "as edited on the Inputs tab."
             : "not yet set."
@@ -276,7 +284,7 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
 }
 
 /** Cards that explain the last run, from its values only. Empty before a run. */
-export function atlasInsights(run: { result: HedgingResult; market: MarketData } | null): AtlasInsight[] {
+export function atlasInsights(run: { result: HedgingResult; market: MarketData } | null, history?: VolHistory | null): AtlasInsight[] {
   if (!run) return [];
   const r = run.result;
   const u = r.underlyingLabel;
@@ -312,7 +320,7 @@ export function atlasInsights(run: { result: HedgingResult; market: MarketData }
   out.push({
     id: "volatility",
     title: "Volatility Against The Saved Surface",
-    text: `${r.inputs.dailyVolSource === "calculated" ? "NSE FOVOLT gives" : "The typed daily volatility gives"} an annual volatility of ${pct(s.annualVol)}; the saved ${run.market.surface.label.replace(" Volatility Surface", "")} surface gives ${pct(fair)} at the hedge strike, ${pct(fair - s.annualVol)} ${fair >= s.annualVol ? "above" : "below"} it.`,
+    text: `${r.inputs.dailyVolSource === "calculated" ? `${VOLATILITY_SOURCE_LABEL[history?.source ?? "nse-fovolt"]} gives` : "The typed daily volatility gives"} an annual volatility of ${pct(s.annualVol)}; the saved ${run.market.surface.label.replace(" Volatility Surface", "")} surface gives ${pct(fair)} at the hedge strike, ${pct(fair - s.annualVol)} ${fair >= s.annualVol ? "above" : "below"} it.`,
   });
 
   const worst = r.markToMarket.worstCase;

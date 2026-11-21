@@ -34,7 +34,6 @@ const hedgeInputSchema = z.object({
   marginCost: rate("Margin Cost"),
   dailyVol: z.union([z.number(), z.nan()]),
   dailyVolSource: z.enum(["calculated", "overridden", "fallback"]),
-  historyWindowDays: z.number().int().min(30).max(3650),
   exposureMargin: rate("Exposure Margin"),
   futuresMargin: rate("Futures Margin"),
   hedgeStrike: z.union([z.number(), z.nan()]),

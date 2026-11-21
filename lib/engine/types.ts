@@ -75,7 +75,6 @@ export type HedgeInputs = {
 
   dailyVol: number;
   dailyVolSource: DailyVolSource;
-  historyWindowDays: number;
   exposureMargin: number;
   futuresMargin: number;
   hedgeStrike: number;

@@ -8,12 +8,20 @@
  * (column F) is E × √365, the app's own rule, both as fractions: 0.0086 is 0.86% a day.
  *
  * The file is read for the date and, failing that, for each day before it over weekends and holidays, up to ten days.
+ *
+ * When the file cannot be read, NSE not answering, refusing, sending something that is not the file or having none in
+ * those ten days, the figure is FOVOLT's own rule run here on the Yahoo closes, labelled as such: σ²ₜ = 0.995 σ²ₜ₋₁ +
+ * 0.005 rₜ², rₜ = ln(closeₜ / closeₜ₋₁). NSE does not publish how it seeds the rule, so it starts from the sample
+ * variance of the first year of returns and runs over the next four, by when the seed weighs under 1%. On the closes to
+ * 19 and 20-Nov-2026 it lands 0.0014 percentage points under NSE's file for both NIFTY and SENSEX.
  */
 import { CACHE_TAGS, cachedRead } from "@/lib/cache";
 import { addDays, deskNow, formatDate, isValidYmd, istTodayYmd } from "@/lib/engine/dates";
 import type { Underlying } from "@/lib/engine/types";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
+import { fetchSessionCloses } from "@/lib/market-data";
 import { volatilityFetch } from "@/lib/test/mocks/volatility";
+import type { VolatilitySource } from "@/lib/volatility-source";
 
 type MarketVolatility = {
   underlying: Underlying;
@@ -21,9 +29,11 @@ type MarketVolatility = {
   dailyVol: number;
   /** Daily × √365, a fraction. */
   annualVol: number;
-  /** The India date of the file. */
+  /** The India date of the file, or of the last close the rule read. */
   fileDate: string;
-  source: "nse-fovolt";
+  source: VolatilitySource;
+  /** With the Yahoo rule: why the NSE file could not be read. */
+  nseError?: string;
 };
 
 export type VolatilityAnswer = MarketVolatility | { error: string };
@@ -113,18 +123,62 @@ async function readFovoltRows(onOrBefore: string): Promise<Partial<Record<Underl
 const readPast = cachedRead(readFovoltRows, ["nse-fovolt"], [CACHE_TAGS.volatility], 24 * 60 * 60);
 const readToday = cachedRead(readFovoltRows, ["nse-fovolt-today"], [CACHE_TAGS.volatility], 30 * 60);
 
+/** FOVOLT's weight on the previous day's variance. */
+export const FOVOLT_LAMBDA = 0.995;
+/** A year of sessions: their returns' sample variance seeds the rule. */
+export const SEED_RETURNS = 250;
+/** Two years of sessions at least after the seed, so it weighs under 9%; five years of closes leave it under 1%. */
+const MIN_RULE_RETURNS = 500;
+/** Five years of closes: a year to seed the rule and four to run it. */
+const RULE_LOOKBACK_DAYS = 5 * 366;
+
 /**
- * The underlying's daily volatility from the latest NSE FOVOLT file on or before the date: today when the date is
- * missing or later. A failure is not cached, so the next read tries again.
+ * FOVOLT's rule over closes, oldest first: seeded with the sample variance of the first year of log returns, then
+ * σ² = 0.995 σ²prev + 0.005 r² for each later return. Null with less than three years of returns.
+ */
+export function fovoltRuleVol(closes: number[]): number | null {
+  const returns: number[] = [];
+  for (let i = 1; i < closes.length; i++) returns.push(Math.log(closes[i]! / closes[i - 1]!));
+  if (returns.length < SEED_RETURNS + MIN_RULE_RETURNS) return null;
+  const seed = returns.slice(0, SEED_RETURNS);
+  const mean = seed.reduce((sum, r) => sum + r, 0) / seed.length;
+  let variance = seed.reduce((sum, r) => sum + (r - mean) ** 2, 0) / (seed.length - 1);
+  for (const r of returns.slice(SEED_RETURNS)) variance = FOVOLT_LAMBDA * variance + (1 - FOVOLT_LAMBDA) * r * r;
+  return Math.sqrt(variance);
+}
+
+/** FOVOLT's rule on the Yahoo closes to the last completed session on or before the date. Throws the reason it could not run. */
+async function readYahooRule(underlying: Underlying, onOrBefore: string): Promise<MarketVolatility> {
+  const closes = await fetchSessionCloses(underlying, addDays(onOrBefore, -RULE_LOOKBACK_DAYS), onOrBefore, deskNow());
+  const last = closes.at(-1);
+  if (!last) throw new Error(`The ${underlying} Closes Could Not Be Fetched`);
+  if (last.ymd < addDays(onOrBefore, -MAX_WALK_BACK_DAYS)) throw new Error(`No ${underlying} Close In The ${MAX_WALK_BACK_DAYS} Days To ${formatDate(onOrBefore)}`);
+  const dailyVol = fovoltRuleVol(closes.map((c) => c.close));
+  if (dailyVol == null) throw new Error(`Too Few ${underlying} Closes For The FOVOLT Rule`);
+  return { underlying, dailyVol, annualVol: annualVolFromDaily(dailyVol), fileDate: last.ymd, source: "yahoo-closes" };
+}
+
+const reason = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+
+/**
+ * The underlying's daily volatility on or before the date, today when the date is missing or later: the latest NSE
+ * FOVOLT file, or FOVOLT's rule on the Yahoo closes when the file cannot be read. When both fail, both reasons. A failure
+ * is not cached, so the next read tries NSE again.
  */
 export async function fetchMarketVolatility(underlying: Underlying, onOrBefore?: string | null): Promise<VolatilityAnswer> {
   const today = istTodayYmd(deskNow());
   const date = onOrBefore && isValidYmd(onOrBefore) && onOrBefore < today ? onOrBefore : today;
+  let nseError: string;
   try {
     const row = (await (date < today ? readPast : readToday)(date))[underlying];
-    if (!row) return { error: `NSE FOVOLT Had No Readable ${FOVOLT_SYMBOL[underlying]} Row` };
-    return { underlying, ...row, source: "nse-fovolt" };
+    if (row) return { underlying, ...row, source: "nse-fovolt" };
+    nseError = `NSE FOVOLT Had No Readable ${FOVOLT_SYMBOL[underlying]} Row`;
   } catch (err) {
-    return { error: err instanceof Error ? err.message : "The Volatility Could Not Be Fetched" };
+    nseError = reason(err, "NSE FOVOLT Could Not Be Read");
+  }
+  try {
+    return { ...(await readYahooRule(underlying, date)), nseError };
+  } catch (err) {
+    return { error: `${nseError}; ${reason(err, `The ${underlying} Closes Could Not Be Fetched`)}` };
   }
 }

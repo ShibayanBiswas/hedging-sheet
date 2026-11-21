@@ -71,7 +71,7 @@ Switching mode asks first, then clears the inputs and the last run, and every co
 
 | Field | Meaning | Default | Rule | Used in |
 |---|---|---|---|---|
-| Daily Volatility | Daily volatility of the index | Fetched from the NIFTY or SENSEX row of the latest NSE FOVOLT file on or before the valuation date, in both modes, and marked Fetched; 0.9% stays in Default Values when the file fails | Above 0%, at most 10% | Summary I25; annual = daily × √365 (`annualVolFromDaily`), Summary I26, Day1 Vega Hedge F2 and F3 |
+| Daily Volatility | Daily volatility of the index | Fetched from the NIFTY or SENSEX row of the latest NSE FOVOLT file on or before the valuation date, in both modes, and marked Fetched; when the file cannot be read, FOVOLT's rule on the Yahoo closes, marked Calculated; 0.9% stays in Default Values when both fail | Above 0%, at most 10% | Summary I25; annual = daily × √365 (`annualVolFromDaily`), Summary I26, Day1 Vega Hedge F2 and F3 |
 | Leg and hedge volatility overrides | Typed on the Pricer and Day 1 Vega Hedge tabs | The surface volatility plus the bump | Above 0 | `interpolateVolPercent`, Pricer row 32 |
 
 ## 7 · Margin And Desk Terms

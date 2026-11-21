@@ -103,7 +103,19 @@ describe("Edge · Spot · Yahoo", () => {
 describe("Edge · Volatility · NSE FOVOLT", () => {
   const getVol = (query: string) => getVolatility(new Request(`http://localhost/api/market/volatility?${query}`));
 
-  it("NSE Down Gives A 502 With The Reason, Never A 0 Or A NaN", async () => {
+  it("NSE Down Falls Back To The FOVOLT Rule On The Yahoo Closes, Labelled As Such", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(WEDNESDAY_MORNING);
+    answer((url) => {
+      if (url.includes("nsearchives")) throw new DOMException("The operation timed out.", "TimeoutError");
+      return json(chart(weekdays("2023-06-01", "2026-10-28")));
+    });
+    const res = await getVol("underlying=Sensex&date=2026-10-28");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ underlying: "Sensex", source: "yahoo-closes", fileDate: "2026-10-27", nseError: "NSE FOVOLT Could Not Be Reached" });
+  });
+
+  it("NSE And Yahoo Both Down Give A 502 With Both Reasons, Never A 0 Or A NaN", async () => {
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(WEDNESDAY_MORNING);
     answer(() => {
@@ -111,7 +123,7 @@ describe("Edge · Volatility · NSE FOVOLT", () => {
     });
     const res = await getVol("underlying=Sensex&date=2026-10-28");
     expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ underlying: "Sensex", error: "NSE FOVOLT Could Not Be Reached" });
+    expect(await res.json()).toEqual({ underlying: "Sensex", error: "NSE FOVOLT Could Not Be Reached; The Sensex Closes Could Not Be Fetched" });
   });
 
   it("A Valuation Date On A Weekend Reads The Friday File; One Past Today Reads From Today", async () => {

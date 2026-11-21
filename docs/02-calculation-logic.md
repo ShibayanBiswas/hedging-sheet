@@ -18,7 +18,7 @@ Nothing is pinned to a saved day. On load the app fills:
 |---|---|---|
 | Spot | Last completed session close for the underlying | `lib/market-data.ts` `fetchLiveMarketLevels`, `/api/market/levels` |
 | Valuation Date | Today on the India calendar | `istTodayYmd` in `lib/engine/dates.ts` |
-| Daily Volatility | The underlying's row of the latest NSE FOVOLT file on or before the valuation date: column E, Current Day Underlying Daily Volatility; the annual figure, column F, is E × √365 | `lib/market-volatility.ts` `fetchMarketVolatility`, `/api/market/volatility` |
+| Daily Volatility | The underlying's row of the latest NSE FOVOLT file on or before the valuation date: column E, Current Day Underlying Daily Volatility; the annual figure, column F, is E × √365. When the file cannot be read, NSE not answering, refusing, sending a page that is not the file or having none in ten days, the figure is FOVOLT's own rule run on the Yahoo closes to the last completed session on or before the date: σ² = 0.995 σ²prev + 0.005 r², r = ln(close ÷ previous close), seeded with the sample variance of the first year of five years of returns. It lands 0.0014 percentage points under NSE's file for NIFTY and SENSEX on 19 and 20-Nov-2026 | `lib/market-volatility.ts` `fetchMarketVolatility`, `/api/market/volatility` |
 | Vol surface and surface parameters | Latest month in the desk database, else the built in seed | `lib/data/load.ts` |
 | Product terms | `DEFAULT_TERMS` | `lib/engine/defaults.ts` |
 

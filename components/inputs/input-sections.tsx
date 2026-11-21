@@ -21,6 +21,7 @@ import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
 import { setSpreadCount, tableUnits } from "@/lib/inputs/strikes";
 import { HEDGE_RULE_TEXT, LEVEL_FIELD, QUOTE_UNDERLYING, UNDERLYINGS } from "@/lib/underlyings";
 import { correctExpiryDate, correctNumber, correctSide, correctValuationDate } from "@/lib/validation/corrections";
+import { VOLATILITY_SOURCE_LABEL, volatilityStatusText } from "@/lib/volatility-source";
 import { INPUT_SECTIONS, unlockedSteps } from "@/lib/validation/inputRules";
 import { fmtIstTime, fmtNumber, fmtPercent } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -844,15 +845,18 @@ function TermsGroup({ open }: { open: number }) {
 
 // ------------------------------------------------------------------ 6 Volatility
 
-/** Where the volatility came from, under the fields: the NSE FOVOLT file and its date, the fetch under way, or why it failed. */
+/**
+ * Where the volatility came from, under the fields: NSE FOVOLT, or the FOVOLT rule on the Yahoo closes when the file
+ * could not be read, with its date; the fetch under way; or why both failed.
+ */
 function volSourceNote(underlying: DeskInputs["underlying"], status: DailyVolStatus): string {
   if (!underlying) return "-";
   if (status.loading) return "Fetching NSE FOVOLT";
   if (status.error) return status.error;
-  return status.fileDate ? `NSE FOVOLT · ${formatDate(status.fileDate)}` : "-";
+  return status.source && status.fileDate ? `${VOLATILITY_SOURCE_LABEL[status.source]} · ${formatDate(status.fileDate)}` : "-";
 }
 
-/** Daily and annual volatility, fetched from NSE FOVOLT for the underlying and the valuation date, and editable. */
+/** Daily and annual volatility, fetched for the underlying and the valuation date, and editable. */
 function VolatilityGroup({ open }: { open: number }) {
   const { inputs, setInputs, dailyVolStatus, notes } = useDesk();
   const errorFor = useFieldError();
@@ -861,7 +865,7 @@ function VolatilityGroup({ open }: { open: number }) {
   const edited = inputs.dailyVolSource !== "calculated";
   const shown = Number.isFinite(inputs.dailyVol);
   return (
-    <Group step={6} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} label="Fetched" testId="daily-vol-status" /> : null}>
+    <Group step={6} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} label={volatilityStatusText(dailyVolStatus.source)} testId="daily-vol-status" /> : null}>
       <div className="inputs-grid">
         <FieldRow label={`${u} Daily Volatility`} error={errorFor("dailyVol")} note={notes.dailyVol} noteTestId={noteTestId("dailyVol")}>
           <NumberInput

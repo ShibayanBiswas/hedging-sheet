@@ -11,6 +11,7 @@ import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
 import { atlasInsights, atlasOutputs, atlasStages, type VolHistory } from "@/lib/logic-atlas";
 import { NOT_USED, outputTables, type AnySpec, type CellValue, type KeyValueSpec, type TableSpec } from "@/lib/tables";
 import { UNDERLYINGS } from "@/lib/underlyings";
+import { VOLATILITY_SOURCE_LABEL, volatilityStatusText } from "@/lib/volatility-source";
 import type { ExportTab } from "@/lib/exports/tab-list";
 
 export { EXPORT_TABS, type ExportTab } from "@/lib/exports/tab-list";
@@ -38,11 +39,11 @@ function inFull(item: KeyValueSpec["items"][number]): KeyValueSpec["items"][numb
   return { ...item, digits: fullDigits([item.kind === "percent" ? item.value * 100 : item.value], item.digits) };
 }
 
-/** Edited for a typed volatility; otherwise the NSE FOVOLT file and its date, as the Volatility card notes them. */
+/** Edited for a typed volatility; otherwise its source and date as the Volatility card notes them, NSE FOVOLT or the FOVOLT rule on the Yahoo closes. */
 function volSourceCell(i: DeskInputs, history: VolHistory | null | undefined): CellValue {
   if (!Number.isFinite(i.dailyVol)) return null;
   if (i.dailyVolSource !== "calculated") return "Edited";
-  return history?.fileDate ? `NSE FOVOLT · ${formatDate(history.fileDate)}` : "Fetched";
+  return history?.fileDate ? `${VOLATILITY_SOURCE_LABEL[history.source ?? "nse-fovolt"]} · ${formatDate(history.fileDate)}` : volatilityStatusText(history?.source);
 }
 
 /** The Inputs tab: the seven groups, with expiries and strikes as tables. */
@@ -251,7 +252,7 @@ function logicAtlasSpecs(ctx: ExportContext): AnySpec[] {
   const titles = Object.fromEntries(stages.map((s) => [s.id, s.title]));
   const names = (ids: string[]) => (ids.length ? ids.map((id) => titles[id]).join(", ") : null);
   const pending = ctx.staleRun ? "Inputs Changed · Run Again" : "Waiting For Run Simulation";
-  const insights = atlasInsights(run);
+  const insights = atlasInsights(run, ctx.history);
   return [
     {
       id: "atlas-flows",
