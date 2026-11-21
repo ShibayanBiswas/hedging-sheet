@@ -31,7 +31,7 @@ flowchart LR
 | Underlying | Sensex, the desk's product | - |
 | Spot | The last completed close from Yahoo Finance, `/api/market/levels` | The spot stays empty and Run is blocked until it is typed; Refresh From Yahoo retries, with a Fetch Failed popup if it fails again |
 | Valuation Date | The date of that close, otherwise today in India | Today in India |
-| Daily Volatility | One year of daily log returns from Yahoo, `/api/market/daily-vol` | The status reads Fallback and 0.9% is used until the history loads or a value is typed |
+| Daily Volatility | The SENSEX row of the latest NSE FOVOLT file on or before the valuation date, `/api/market/volatility` | 0.9% stays, the chip reads Edited and the line under the fields gives the reason, until the file loads or a value is typed |
 | Hedge Strike | The spot rounded to the nearest 100 | Empty while the spot is empty |
 | Surface And Parameters | The desk database, `/api/dataset` | The built in surface, with a banner saying so |
 | Product Terms | `lib/engine/defaults.ts`: coupon 102.5%, decay 1.6, tenor 1,940 days, strikes 137, 127, 125, 85, 84 and 70, all Put, each on the side the payoff needs | - |
@@ -39,7 +39,7 @@ flowchart LR
 ## Blank Inputs
 
 - Every field starts empty: numbers are blank, the underlying, each strike's Option Type and Buy Or Sell are unset. `lib/inputs/draft.ts` `blankInputs` builds it, and `tests/golden/products.test.ts` G6 checks that nothing in it comes from the defaults.
-- No hidden fallback: the spot is never filled from Yahoo, Refresh From Yahoo needs an underlying first, and the volatility is never computed until asked.
+- No hidden fallback: the spot is never filled from Yahoo and Refresh From Yahoo needs an underlying first. The volatility is fetched from NSE FOVOLT only once the underlying and the valuation date are both set, as Start Level follows the spot, and never over a typed value.
 - Run is blocked until every required field is set. The popup lists each missing field by section.
 - No default leaks into the result: G6 types every Blank field to the G0 values and checks the result is identical to G0.
 

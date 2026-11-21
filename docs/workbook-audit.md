@@ -10903,7 +10903,7 @@ Not Applicable cells carry their reason in the Status column.
 | Decay | N10 | Decay | 1.6 | Above 0 and at most 10 | 5 Product Terms |
 | Tenor | O10 | Tenor In Days | 1,940 | A whole number from 1 to 3,650 | 5 Product Terms |
 | Notional | C15 | Notional In Crore | 100 | Above 0 | 5 Product Terms |
-| Daily Volatility | I25 | Daily Volatility | One year of daily log returns, sample standard deviation | Above 0% and at most 10% | 6 Volatility |
+| Daily Volatility | I25 | Daily Volatility | NSE FOVOLT on or before the valuation date: the underlying's Current Day Underlying Daily Volatility | Above 0% and at most 10% | 6 Volatility |
 | Annual Volatility | I26 | Annual Volatility | Daily times the square root of 365 | Follows Daily | 6 Volatility |
 | Transaction, Issuance And Margin Cost | C18 to E18 | Transaction Cost, Issuance Cost, Margin Cost | 2.25%, 0.13%, 0% | 0% to 20% | 7 Margin And Desk Terms |
 | Exposure Margin | J29 | Exposure Margin | 5% | 0% to 100% | 7 Margin And Desk Terms |
@@ -10916,7 +10916,7 @@ Not Applicable cells carry their reason in the Status column.
 | Hedge strike | The app suggests Sensex spot times 1.006 and Nifty spot plus 150, rounded up to the next 100; the value stays editable | The desk rule. The workbook's H23 is hand typed as 76,800; the golden tests feed 76,800 directly, so they still match |
 | Expiries | The last Thursday of the month for Sensex, the last Tuesday for Nifty | Every expiry the workbook typed, C12 to H12, is the last Thursday of its month; Nifty follows NSE circular FAOP 68747 |
 | Holidays | No holiday adjustment | No Holiday Adjustment In Workbook: it has no holiday list and no WORKDAY call |
-| Volatility statistic | Sample standard deviation, the STDEV.S equivalent, of one year of daily log returns | The workbook types Daily Volatility in I25 and holds no closes and no STDEV call; I26 is I25 times the square root of 365, which the app keeps |
+| Volatility source | NSE FOVOLT, NSE Clearing's daily F&O volatility file: column E of its NIFTY or SENSEX row, walked back over weekends and holidays | The workbook types Daily Volatility in I25 and holds no closes; FOVOLT's annual column F is E times the square root of 365, the I26 rule the app keeps |
 | Deep column | Deep equals the 55% column, and the Deep strike shows the 55% strike | Desk rule; it is read only for strikes below 55% |
 | Call strike | A call strike carries a futures leg worth contracts times the discount factor times forward less strike | Put-call parity, so a call book gives the same Premium, Inbuilt and Greeks as the put book |
 | Removed tables | The forward grid, the rate curve as read and the implied dividends have no table on the page | Display only; the engine still reads all three and the surface file carries them |

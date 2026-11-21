@@ -1314,11 +1314,6 @@ main:has(.inputs-page),
   font-size: var(--text-caption);
 }
 
-/* Lines a button up with the fields beside it, under where their labels sit. */
-.inputs-action {
-  padding-top: calc(1.125rem + var(--space-1));
-}
-
 .inputs-card .field-label {
   font-size: var(--text-caption);
   line-height: 1.125rem;

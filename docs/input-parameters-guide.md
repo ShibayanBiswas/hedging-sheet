@@ -8,7 +8,7 @@ Inputs are never stored. Results appear only after Run Simulation. Every number 
 
 | Mode | Start state |
 |---|---|
-| Default Values | Sensex, today's India date or the last close, the live Yahoo close, the 365 day calculated daily volatility and every desk term below. |
+| Default Values | Sensex, today's India date or the last close, the live Yahoo close, the daily volatility from NSE FOVOLT and every desk term below. |
 | Blank Inputs | Every field empty: numbers blank, dates and choices unset. Steps unlock in order: Observation Expiries once Underlying and Valuation Date are in, Strikes And Spreads once every expiry is in, the rest once every strike is in (`unlockedSteps`). |
 
 Switching mode asks first, then clears the inputs and the last run, and every correction note. A value that breaks a rule is corrected, not refused: see [Corrections](#corrections-what-a-bad-entry-becomes).
@@ -71,8 +71,7 @@ Switching mode asks first, then clears the inputs and the last run, and every co
 
 | Field | Meaning | Default | Rule | Used in |
 |---|---|---|---|---|
-| Daily Volatility | Daily volatility of the index | Calculated from 365 days of Yahoo closes; 0.9% when history fails | Above 0%, at most 10% | Summary I25; annual = daily × √365 (`annualVolFromDaily`), Summary I26, Day1 Vega Hedge F2 and F3 |
-| History Window | Days of history for the calculation | 365 | A window the desk picks | `/api/market/daily-vol` |
+| Daily Volatility | Daily volatility of the index | Fetched from the NIFTY or SENSEX row of the latest NSE FOVOLT file on or before the valuation date, in both modes, and marked Fetched; 0.9% stays in Default Values when the file fails | Above 0%, at most 10% | Summary I25; annual = daily × √365 (`annualVolFromDaily`), Summary I26, Day1 Vega Hedge F2 and F3 |
 | Leg and hedge volatility overrides | Typed on the Pricer and Day 1 Vega Hedge tabs | The surface volatility plus the bump | Above 0 | `interpolateVolPercent`, Pricer row 32 |
 
 ## 7 · Margin And Desk Terms

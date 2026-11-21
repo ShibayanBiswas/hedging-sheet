@@ -1,6 +1,6 @@
 /**
  * Deterministic NSE FOVOLT files for TEST_MODE=mock and the API tests. As the archive does, a weekday before today has
- * its file and any other day answers 404: a weekend, or today, whose file NSE publishes only that evening.
+ * its file and any other day answers 404: a weekend, or today, whose file NSE publishes only after the close.
  */
 import { istTodayYmd } from "@/lib/engine/dates";
 

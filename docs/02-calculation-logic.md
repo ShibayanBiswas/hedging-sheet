@@ -18,7 +18,7 @@ Nothing is pinned to a saved day. On load the app fills:
 |---|---|---|
 | Spot | Last completed session close for the underlying | `lib/market-data.ts` `fetchLiveMarketLevels`, `/api/market/levels` |
 | Valuation Date | Today on the India calendar | `istTodayYmd` in `lib/engine/dates.ts` |
-| Daily Volatility | Standard deviation of daily log returns over the History Window, 365 days by default | `/api/market/daily-vol` |
+| Daily Volatility | The underlying's row of the latest NSE FOVOLT file on or before the valuation date: column E, Current Day Underlying Daily Volatility; the annual figure, column F, is E × √365 | `lib/market-volatility.ts` `fetchMarketVolatility`, `/api/market/volatility` |
 | Vol surface and surface parameters | Latest month in the desk database, else the built in seed | `lib/data/load.ts` |
 | Product terms | `DEFAULT_TERMS` | `lib/engine/defaults.ts` |
 

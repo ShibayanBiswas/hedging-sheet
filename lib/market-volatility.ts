@@ -1,6 +1,6 @@
 /**
  * The daily volatility of each underlying on or before an India date, from NSE's FOVOLT file: the daily F&O volatility
- * NSE Clearing publishes each evening. One file a trading day, on the archive host, which serves a server with no
+ * NSE Clearing publishes after each close. One file a trading day, on the archive host, which serves a server with no
  * browser session or cookies. Its rows cover BSE's index derivatives too, so it carries a SENSEX row beside the NIFTY
  * row. BSE publishes no such file for the Sensex: its Equity Volatility Value file covers listed scrips only.
  *
@@ -90,7 +90,7 @@ async function readFovoltRows(onOrBefore: string): Promise<Partial<Record<Underl
       // A host that does not answer is down for every day, so the walk stops here.
       throw new Error("NSE FOVOLT Could Not Be Reached");
     }
-    // The archive answers 404 for a day with no file: a weekend, a holiday, or today before the evening's file.
+    // The archive answers 404 for a day with no file: a weekend, a holiday, or today before its file is out.
     if (res.status === 404) {
       // The page is a few kilobytes; reading it frees the connection for the next day's request.
       await res.text().catch(() => "");
@@ -109,7 +109,7 @@ async function readFovoltRows(onOrBefore: string): Promise<Partial<Record<Underl
   throw new Error(`No NSE FOVOLT File In The ${MAX_WALK_BACK_DAYS} Days To ${formatDate(onOrBefore)}`);
 }
 
-/** A past day's file never changes, so it is kept a day. Today's is read again every half hour, until the evening's file lands. */
+/** A past day's file never changes, so it is kept a day. Today's is read again every half hour, until the day's file lands. */
 const readPast = cachedRead(readFovoltRows, ["nse-fovolt"], [CACHE_TAGS.volatility], 24 * 60 * 60);
 const readToday = cachedRead(readFovoltRows, ["nse-fovolt-today"], [CACHE_TAGS.volatility], 30 * 60);
 
