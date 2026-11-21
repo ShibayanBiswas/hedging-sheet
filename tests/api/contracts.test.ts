@@ -7,9 +7,9 @@ import { z } from "zod";
 import { POST as postRevalidate } from "@/app/api/admin/revalidate/route";
 import { GET as getDataset } from "@/app/api/dataset/route";
 import { GET as getHealth } from "@/app/api/health/route";
-import { GET as getDailyVol } from "@/app/api/market/daily-vol/route";
 import { GET as getIndexAtDate } from "@/app/api/market/index-at-date/route";
 import { GET as getLevels } from "@/app/api/market/levels/route";
+import { GET as getVolatility } from "@/app/api/market/volatility/route";
 import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
@@ -58,7 +58,7 @@ const SHAPES = {
   }),
   dataset: z.object({ surface: volSurfaceSchema, params: pricingParamsSchema, surfaceSource: z.string(), paramsSource: z.string() }),
   levels: z.object({ sensexLevel: z.number().positive(), niftyLevel: z.number().positive(), sessionPhase: z.string(), valuationDate: ymd, source: z.string() }),
-  dailyVol: z.object({ underlying: z.enum(["Nifty", "Sensex"]), windowDays: z.number().int(), dailyVol: z.number().positive(), observations: z.number().int().positive() }),
+  volatility: z.object({ underlying: z.enum(["Nifty", "Sensex"]), dailyVol: z.number().positive().max(0.2), annualVol: z.number().positive(), fileDate: ymd, source: z.literal("nse-fovolt") }),
   indexAtDate: z.object({ sensexLevel: z.number().positive(), niftyLevel: z.number().positive() }),
   params: z.object({ monthKey: z.string(), params: pricingParamsSchema }),
   surface: z.object({ surface: volSurfaceSchema }),
@@ -92,10 +92,12 @@ describe("read routes", () => {
     await shaped(await getLevels(), SHAPES.levels);
   });
 
-  it("daily volatility: the shape, and 400 for an underlying it does not price", async () => {
-    await shaped(await getDailyVol(req("/api/market/daily-vol?underlying=Nifty&windowDays=365")), SHAPES.dailyVol);
-    await shaped(await getDailyVol(req("/api/market/daily-vol?underlying=Bitcoin&windowDays=365")), refusal, 400);
-    await shaped(await getDailyVol(req("/api/market/daily-vol?windowDays=365")), refusal, 400);
+  it("volatility: the shape for both underlyings, and 400 for an underlying it does not price or a bad date", async () => {
+    await shaped(await getVolatility(req("/api/market/volatility?underlying=Nifty&date=2026-10-28")), SHAPES.volatility);
+    await shaped(await getVolatility(req("/api/market/volatility?underlying=Sensex")), SHAPES.volatility);
+    await shaped(await getVolatility(req("/api/market/volatility?underlying=Bitcoin")), refusal, 400);
+    await shaped(await getVolatility(req("/api/market/volatility")), refusal, 400);
+    await shaped(await getVolatility(req("/api/market/volatility?underlying=Nifty&date=yesterday")), refusal, 400);
   });
 
   it("index at date: the shape, and 400 for a bad date", async () => {

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { fovoltUrl } from "@/lib/market-volatility";
+import { MOCK_FOVOLT, mockFovoltResponse } from "@/lib/test/mocks/volatility";
 import { mockBars, mockChartResponse, MOCK_DAILY_VOL, MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
 import defaults from "../fixtures/default-inputs.json";
@@ -31,15 +33,44 @@ describe("deterministic Yahoo mock", () => {
     expect(window.chart.result[0]!.timestamp.length).toBe(2);
   });
 
-  it("feeds the desk close rule and the volatility window through the market data functions", async () => {
-    const { fetchLiveMarketLevels, fetchDailyVolatility } = await import("@/lib/market-data");
+  it("feeds the desk close rule through the market data functions", async () => {
+    const { fetchLiveMarketLevels } = await import("@/lib/market-data");
     const levels = await fetchLiveMarketLevels();
     expect(levels.sensexLevel).toBe(76835.78);
     expect(levels.niftyLevel).toBe(23500);
     expect(levels.sessionPhase).toBe("open");
     expect(levels.valuationDate).toBe("2026-10-28");
-    const vol = await fetchDailyVolatility("Sensex", 365);
-    expect(vol.dailyVol).toBeCloseTo(defaults.inputs.dailyVol, 12);
-    expect(Math.abs(vol.dailyVol! - MOCK_DAILY_VOL)).toBeLessThan(0.001);
+  });
+
+  it("seeds the closes with the mock daily volatility", () => {
+    const closes = mockBars("^BSESN").slice(0, -1).map((b) => b.close);
+    const returns = closes.slice(1).map((c, i) => Math.log(c / closes[i]!));
+    const sd = Math.sqrt(returns.reduce((s, r) => s + r * r, 0) / returns.length);
+    expect(Math.abs(sd - MOCK_DAILY_VOL)).toBeLessThan(0.001);
+  });
+});
+
+describe("deterministic NSE FOVOLT mock", () => {
+  beforeAll(() => {
+    process.env.TEST_MODE = "mock";
+    process.env.TEST_NOW = MOCK_NOW_ISO;
+  });
+  afterAll(() => {
+    delete process.env.TEST_MODE;
+    delete process.env.TEST_NOW;
+  });
+
+  it("has a file for each weekday before the mock day, and answers 404 for a weekend or the mock day itself", () => {
+    const now = new Date(MOCK_NOW_ISO);
+    expect(mockFovoltResponse(fovoltUrl("2026-10-27"), now).status).toBe(200);
+    expect(mockFovoltResponse(fovoltUrl("2026-10-28"), now).status).toBe(404);
+    expect(mockFovoltResponse(fovoltUrl("2026-10-25"), now).status).toBe(404);
+    expect(mockFovoltResponse("https://nsearchives.nseindia.com/archives/nsccl/volt/other.csv", now).status).toBe(404);
+  });
+
+  it("fills Default Values with the volatility the default inputs fixture holds, from yesterday's file during the session", async () => {
+    const { fetchMarketVolatility } = await import("@/lib/market-volatility");
+    expect(await fetchMarketVolatility("Sensex", "2026-10-28")).toEqual({ underlying: "Sensex", dailyVol: defaults.inputs.dailyVol, annualVol: MOCK_FOVOLT.Sensex * Math.sqrt(365), fileDate: "2026-10-27", source: "nse-fovolt" });
+    expect(await fetchMarketVolatility("Nifty", "2026-10-25")).toMatchObject({ dailyVol: MOCK_FOVOLT.Nifty, fileDate: "2026-10-23" });
   });
 });

@@ -332,36 +332,6 @@ export async function fetchLiveMarketLevels(now: Date = deskNow()): Promise<Mark
   };
 }
 
-/**
- * Daily volatility from completed closes: standard deviation of daily log returns
- * over the window ending on the last completed session.
- */
-export async function fetchDailyVolatility(
-  underlying: "Nifty" | "Sensex",
-  windowDays: number,
-  now: Date = deskNow(),
-): Promise<{ dailyVol: number | null; observations: number; from: string | null; to: string | null }> {
-  const symbol = underlying === "Sensex" ? "^BSESN" : "^NSEI";
-  const period2 = Math.floor(now.getTime() / 1000) + 86_400;
-  const period1 = period2 - Math.ceil(windowDays * 1.02 + 10) * 86_400;
-  const fetched = await fetchYahooBars(symbol, period1, period2, true);
-  const today = istYmd(now);
-  const sessionDone = istMinutesSinceMidnight(now) >= NSE_CLOSE_MINUTES;
-  const cutoff = istYmd(new Date(now.getTime() - windowDays * 86_400_000));
-  const bars = fetched.filter((b) => (sessionDone ? b.ymd <= today : b.ymd < today) && b.ymd >= cutoff);
-  const returns: number[] = [];
-  for (let i = 1; i < bars.length; i++) returns.push(Math.log(bars[i]!.close / bars[i - 1]!.close));
-  if (returns.length < 2) return { dailyVol: null, observations: returns.length, from: null, to: null };
-  const mean = returns.reduce((a, b) => a + b, 0) / returns.length;
-  const variance = returns.reduce((a, r) => a + (r - mean) ** 2, 0) / (returns.length - 1);
-  return {
-    dailyVol: Math.sqrt(variance),
-    observations: returns.length,
-    from: bars[0]!.ymd,
-    to: bars[bars.length - 1]!.ymd,
-  };
-}
-
 /** Historical close on/before date via Yahoo chart range. */
 export async function fetchIndexAtDate(isoDate: string): Promise<{
   niftyLevel: number | null;

@@ -5,12 +5,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as XLSX from "xlsx";
 
 import { GET as getDataset } from "@/app/api/dataset/route";
-import { GET as getDailyVol } from "@/app/api/market/daily-vol/route";
 import { GET as getIndexAtDate } from "@/app/api/market/index-at-date/route";
 import { GET as getLevels } from "@/app/api/market/levels/route";
+import { GET as getVolatility } from "@/app/api/market/volatility/route";
 import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
+import { MOCK_FOVOLT } from "@/lib/test/mocks/volatility";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
 import defaults from "../fixtures/default-inputs.json";
@@ -33,18 +34,19 @@ afterAll(async () => {
 const req = (url: string, init?: RequestInit) => new Request(`http://localhost${url}`, init);
 const writeReq = (url: string, init: RequestInit) => req(url, { ...init, headers: { ...(init.headers as Record<string, string>), "x-desk-key": TEST_DESK_KEY } });
 
-describe("market routes with Yahoo mocked by MSW", () => {
+describe("market routes with Yahoo and NSE mocked by MSW", () => {
   it("levels: the last completed closes and the session status", async () => {
     const body = await (await getLevels()).json();
     expect(body).toMatchObject({ sensexLevel: 76835.78, niftyLevel: 23500, sessionPhase: "open", valuationDate: "2026-10-28", source: "yahoo" });
   });
 
-  it("daily volatility: one year of log returns", async () => {
-    const res = await getDailyVol(req("/api/market/daily-vol?underlying=Sensex&windowDays=365"));
-    const body = await res.json();
-    expect(res.status).toBe(200);
-    expect(body.dailyVol).toBeCloseTo(defaults.inputs.dailyVol, 12);
-    expect(body.observations).toBe(defaults.dailyVolObservations);
+  it("volatility: the SENSEX and NIFTY rows of the latest NSE FOVOLT file, yesterday's during the session", async () => {
+    const sensex = await getVolatility(req("/api/market/volatility?underlying=Sensex&date=2026-10-28"));
+    expect(sensex.status).toBe(200);
+    expect(await sensex.json()).toMatchObject({ underlying: "Sensex", dailyVol: defaults.inputs.dailyVol, fileDate: "2026-10-27", source: "nse-fovolt" });
+    const nifty = await (await getVolatility(req("/api/market/volatility?underlying=Nifty"))).json();
+    expect(nifty).toMatchObject({ underlying: "Nifty", dailyVol: MOCK_FOVOLT.Nifty, fileDate: "2026-10-27" });
+    expect(nifty.annualVol).toBeCloseTo(MOCK_FOVOLT.Nifty * Math.sqrt(365), 6);
   });
 
   it("index at date: closes on or before the date, and a 400 for a bad date", async () => {
