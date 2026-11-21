@@ -1548,11 +1548,27 @@ main:has(.inputs-page),
 }
 
 .strike-row,
-.spread-row {
+.spread-row,
+.payoff-row,
+.position-row {
   display: grid;
   gap: 0 var(--space-2);
   align-items: center;
   min-height: 2.5rem;
+}
+
+/* Payoff Terms: row and remove, kind, two levels, the rate, what it pays. */
+.payoff-row {
+  grid-template-columns: minmax(5.5rem, 0.7fr) minmax(4.5rem, 0.5fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(11rem, 1.4fr) minmax(5.5rem, 0.8fr);
+}
+
+/* Option Positions: position and remove, strike, points, type, side, quantity, override, bid or offer. */
+.position-row {
+  grid-template-columns: minmax(7rem, 0.8fr) minmax(6.5rem, 1fr) minmax(6.5rem, 1fr) minmax(11rem, 1.3fr) minmax(9rem, 1.1fr) minmax(6rem, 0.9fr) minmax(8rem, 0.9fr) minmax(6.5rem, 0.8fr);
+}
+
+.inputs-table--wide {
+  min-width: 62rem;
 }
 
 .strike-row {
@@ -1586,7 +1602,11 @@ main:has(.inputs-page),
 .strike-row.strike-head > :nth-child(2),
 .strike-row.strike-head > :nth-child(3),
 .strike-row.strike-head > :nth-child(6),
-.spread-row.strike-head > :not(:first-child) {
+.spread-row.strike-head > :not(:first-child),
+.payoff-row.strike-head > :nth-child(n + 3),
+.position-row.strike-head > :nth-child(2),
+.position-row.strike-head > :nth-child(3),
+.position-row.strike-head > :nth-child(6) {
   text-align: right;
 }
 
@@ -1611,6 +1631,12 @@ main:has(.inputs-page),
 .inputs-card .hs-segment button:last-child {
   margin-left: -1px;
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+/* A third choice, Futures, sits square between the two ends. */
+.inputs-card .hs-segment button:not(:first-child):not(:last-child) {
+  margin-left: -1px;
+  border-radius: 0;
 }
 
 .inputs-card .hs-segment--invalid button {

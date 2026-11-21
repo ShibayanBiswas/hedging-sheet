@@ -1,18 +1,67 @@
 import { defaultInputs } from "@/lib/engine/defaults";
-import type { HedgeInputs, OptionType, StrikeSide, Underlying } from "@/lib/engine/types";
+import { legacyPayoffRows } from "@/lib/engine/structure";
+import type {
+  BidOffer,
+  ForwardGrowthRule,
+  HedgeInputs,
+  MarginRule,
+  PayoffAnchor,
+  PayoffRow,
+  PositionType,
+  PricingInputs,
+  RateCapRule,
+  RoundingDirection,
+  StrikeSide,
+  Underlying,
+} from "@/lib/engine/types";
 
 export type InputMode = "default" | "blank";
 
-/** A Custom Option Book leg as the desk edits it: the Option Type and side may be unset and the numbers blank (NaN). */
-export type DeskLeg = { percent: number; optionType: OptionType | ""; side: StrikeSide | ""; quantity: number };
+/** A payoff row as the desk edits it: any number may be blank (NaN). A blank Spread participation (null) takes the Coupon's rest. */
+export type DeskRow = PayoffRow;
 
-/** Inputs as the desk edits them: the underlying and each strike's Option Type and side may be unset, and any number may be blank (NaN). */
-export type DeskInputs = Omit<HedgeInputs, "underlying" | "strikeOptionTypes" | "strikeSides" | "customLegs"> & {
+/** An option position as the desk edits it: the type may be unset and the strike blank (NaN). A null quantity is automatic. */
+export type DeskPosition = { percent: number; type: PositionType | ""; side: StrikeSide | ""; quantity: number | null; bidOffer?: BidOffer };
+
+/** The older strike fields: the Inputs page no longer edits them, Payoff Terms and Option Positions do. */
+type OlderKeys = "decay" | "strikePercents" | "participations" | "floorUnits" | "strikeOptionTypes" | "strikeSides" | "bookMode" | "customLegs";
+type ModelKeys =
+  | "underlying"
+  | "productName"
+  | "payoffRows"
+  | "payoffAnchor"
+  | "positions"
+  | "roundRupeeStrikes"
+  | "startLevelDirection"
+  | "startLevelOffset"
+  | "marginRule"
+  | "marginRate"
+  | "marginFundingRate"
+  | "marginOutstandingRatio"
+  | "forwardGrowthRule"
+  | "rateCapRule";
+
+/**
+ * Inputs as the desk edits them, in the Inputs page's sections: Product Terms, Payoff Terms (rows independent of the positions),
+ * Option Positions (a free list), then the market and desk terms. The underlying and each position's type may be unset, and any
+ * number may be blank (NaN).
+ */
+export type DeskInputs = Omit<PricingInputs, OlderKeys | ModelKeys> & {
   underlying: Underlying | "";
-  strikeOptionTypes: Array<OptionType | "">;
-  strikeSides: Array<StrikeSide | "">;
-  /** Absent until the book is first switched to Custom Option Book; each book keeps its own entries across a switch. */
-  customLegs?: DeskLeg[];
+  productName: string;
+  payoffRows: DeskRow[];
+  payoffAnchor: PayoffAnchor;
+  positions: DeskPosition[];
+  roundRupeeStrikes: boolean;
+  startLevelDirection: RoundingDirection;
+  /** Points added to the rounded start level. */
+  startLevelOffset: number;
+  marginRule: MarginRule;
+  marginRate: number;
+  marginFundingRate: number;
+  marginOutstandingRatio: number;
+  forwardGrowthRule: ForwardGrowthRule;
+  rateCapRule: RateCapRule;
 };
 
 export const INPUT_MODES: Array<{ id: InputMode; label: string; subtitle: string }> = [
@@ -20,9 +69,49 @@ export const INPUT_MODES: Array<{ id: InputMode; label: string; subtitle: string
   { id: "blank", label: "Blank Inputs", subtitle: "Every Field Starts Empty For A Product Built From Scratch" },
 ];
 
-/** Every field empty: numbers NaN, dates and choices "". Surface parameters stay with the market data. */
+/** The desk rules' Default Values: today's behaviour, G0's. The rates under a rule show only when that rule is picked. */
+export const DEFAULT_RULES = {
+  roundRupeeStrikes: true,
+  startLevelDirection: "up",
+  startLevelOffset: 0,
+  marginRule: "mtmZeroRow",
+  marginRate: 0.3,
+  marginFundingRate: 0.03,
+  marginOutstandingRatio: 0.25,
+  forwardGrowthRule: "valuationMonth",
+  rateCapRule: "lastCurvePoint",
+} as const satisfies Partial<DeskInputs>;
+
+/** The product's name when Default Values fills the page: G0's Accelerator. */
+export const DEFAULT_PRODUCT_NAME = "Accelerator";
+
+/**
+ * The older strike fields as the Inputs page edits the same product: Payoff Terms and Option Positions (legacyPayoffRows). Every
+ * older field goes, so the run prices the rows; G0's rows price the very book its strike fields did.
+ */
+export function toDraft(inputs: HedgeInputs, productName = DEFAULT_PRODUCT_NAME): DeskInputs {
+  const { rows, anchor, positions } = legacyPayoffRows(inputs);
+  const { decay: _d, strikePercents: _k, participations: _p, floorUnits: _f, strikeOptionTypes: _t, strikeSides: _s, bookMode: _b, customLegs: _c, ...rest } = inputs;
+  void [_d, _k, _p, _f, _t, _s, _b, _c];
+  return {
+    ...rest,
+    ...DEFAULT_RULES,
+    productName,
+    payoffRows: rows,
+    payoffAnchor: anchor,
+    // Every quantity and side follows the payoff, as the older strikes' saved sides did.
+    positions: positions.map((p) => ({ ...p, side: "" })),
+  };
+}
+
+/** Default Values: G0 as Payoff Terms and Option Positions, live spot, today's date. */
+export function defaultDraft(options?: Parameters<typeof defaultInputs>[0]): DeskInputs {
+  return toDraft(defaultInputs(options));
+}
+
+/** Every field empty: numbers NaN, dates and choices "", no payoff rows and no positions. Surface parameters stay with the market data. */
 export function blankInputs(): DeskInputs {
-  const base = defaultInputs({ valuationDate: "" });
+  const base = defaultDraft({ valuationDate: "" });
   return {
     ...base,
     underlying: "",
@@ -34,15 +123,12 @@ export function blankInputs(): DeskInputs {
     premiumRate: NaN,
     marginGrowthRate: NaN,
     coupon: NaN,
-    decay: NaN,
     tenorDays: NaN,
     startLevelUplift: NaN,
-    // No strikes until the Number Of Spreads is picked.
-    strikePercents: [],
-    participations: [],
-    floorUnits: NaN,
-    strikeOptionTypes: [],
-    strikeSides: [],
+    productName: "",
+    payoffRows: [],
+    payoffAnchor: { kind: "start", value: NaN },
+    positions: [],
     expiryCount: NaN,
     expiryDates: [],
     hedgeExpiryIndex: null,
@@ -50,6 +136,9 @@ export function blankInputs(): DeskInputs {
     transactionCost: NaN,
     issuanceCost: NaN,
     marginCost: NaN,
+    marginRate: NaN,
+    marginFundingRate: NaN,
+    marginOutstandingRatio: NaN,
     dailyVol: NaN,
     dailyVolSource: "overridden",
     exposureMargin: NaN,
@@ -71,14 +160,7 @@ export function underlyingName(inputs: Pick<DeskInputs, "underlying">): string {
   return inputs.underlying || "Underlying";
 }
 
-/**
- * Inputs the engine can price: the underlying and every strike's Option Type and side are chosen. A Custom Option Book
- * needs every leg's instead, since it never reads the product strikes.
- */
-export function isPriceable(inputs: DeskInputs): inputs is DeskInputs & HedgeInputs {
-  if (inputs.bookMode === "custom") {
-    const legs = inputs.customLegs ?? [];
-    return inputs.underlying !== "" && legs.length > 0 && legs.every((l) => l.optionType !== "" && l.side !== "");
-  }
-  return inputs.underlying !== "" && inputs.strikeOptionTypes.every((t) => t !== "") && inputs.strikeSides.every((t) => t !== "");
+/** Inputs the engine can price: the underlying and every position's Put, Call or Futures are chosen. */
+export function isPriceable(inputs: DeskInputs): inputs is DeskInputs & PricingInputs {
+  return inputs.underlying !== "" && inputs.positions.every((p) => p.type !== "");
 }

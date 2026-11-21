@@ -17,7 +17,7 @@ export default function PricerPage() {
         tab="pricer"
         title="Pricer"
         subtitle={
-          inputs.bookMode === "custom"
+          inputs.payoffRows.length === 0
             ? "The custom option book, leg by leg. Every leg is priced on the vol surface and the Inbuilt is solved so the pots return the notional."
             : "The option book that replicates the payoff. Every leg is priced on the vol surface and the Inbuilt is solved so the three pots reach the target payout."
         }

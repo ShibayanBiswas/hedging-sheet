@@ -2,23 +2,36 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { CalendarClock, Check, ClipboardPaste, CloudDownload, Coins, Gauge, Layers, LineChart, Percent, RefreshCw, RotateCcw, ScrollText, type LucideIcon } from "lucide-react";
+import { CalendarClock, Check, ClipboardPaste, CloudDownload, Coins, Gauge, Layers, LineChart, Percent, Plus, RefreshCw, RotateCcw, ScrollText, Wand2, X, type LucideIcon } from "lucide-react";
 
 import { BulkEditDialog } from "@/components/inputs/bulk-edit-dialog";
-import { BookField, CustomBookActions, CustomBookBody, CustomBookRule } from "@/components/inputs/custom-book";
-import { isStrikeNote, noteTestId, useCorrect } from "@/components/inputs/field-corrections";
+import { noteTestId, useCorrect } from "@/components/inputs/field-corrections";
 import { ChoiceSelect, CountPicker, DateInput, FieldNote, FieldRow, NumberInput, Segmented, Toggle } from "@/components/ui/fields";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { focusField, useDesk } from "@/lib/context/desk-provider";
 import { autoHedgeStrike } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
+import { MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
 import { annualVolFromDaily, dailyVolFromAnnual } from "@/lib/engine/volatility";
 import { continuationMonths, EXPIRY_WEEKDAY, expiriesEvery, MAX_EXPIRIES, medianExpiryIndex, MIN_EXPIRIES, quarterlyExpiries, resizeList, WEEKDAY_NAMES } from "@/lib/engine/schedule";
-import { deriveTerms, derivedSides, MAX_SPREADS, MIN_SPREADS, percentFromLevel, rupeeStrike, startLevel } from "@/lib/engine/structure";
-import type { OptionType, StrikeSide, Underlying } from "@/lib/engine/types";
-import { parseExpiryPaste, parseStrikePaste, type PastedStrike } from "@/lib/inputs/bulk";
-import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
-import { setSpreadCount, tableUnits } from "@/lib/inputs/strikes";
+import { percentFromLevel, rupeeStrike, startLevel } from "@/lib/engine/structure";
+import type { BidOffer, ForwardGrowthRule, MarginRule, PayoffAnchor, PositionType, RateCapRule, RoundingDirection, StrikeSide, Underlying } from "@/lib/engine/types";
+import { parseExpiryPaste, parsePositionPaste } from "@/lib/inputs/bulk";
+import { underlyingName, type DeskInputs, type DeskPosition, type DeskRow } from "@/lib/inputs/draft";
+import {
+  addPosition,
+  addRow,
+  draftCurve,
+  draftStart,
+  draftUnits,
+  payoffDigest,
+  positionsFromDraft,
+  removePosition,
+  removeRow,
+  setPosition,
+  setRow,
+  type RowKind,
+} from "@/lib/inputs/positions";
 import { HEDGE_RULE_TEXT, LEVEL_FIELD, QUOTE_UNDERLYING, UNDERLYINGS } from "@/lib/underlyings";
 import { correctExpiryDate, correctNumber, correctSide, correctValuationDate } from "@/lib/validation/corrections";
 import { INPUT_SECTIONS, unlockedSteps } from "@/lib/validation/inputRules";
@@ -151,11 +164,6 @@ function Num({ k, label, hint, ...rest }: { k: keyof DeskInputs; label: string; 
   );
 }
 
-function withStrike(prev: DeskInputs, index: number, pct: number): Partial<DeskInputs> {
-  const next = [...prev.strikePercents];
-  next[index] = pct;
-  return { strikePercents: next };
-}
 
 // ------------------------------------------------------------------ 1 Underlying And Market
 
@@ -166,6 +174,8 @@ function UnderlyingGroup({ open }: { open: number }) {
   const fix = useCorrect();
   const u = underlyingName(inputs);
   const start = Number.isFinite(inputs.spot) && Number.isFinite(inputs.startLevelUplift) ? startLevel(inputs) : NaN;
+  const offset = Number.isFinite(inputs.startLevelOffset) && inputs.startLevelOffset !== 0 ? `, Plus ${fmtNumber(inputs.startLevelOffset, 0)} Points` : "";
+  const startTip = `Calculated: The Spot Plus The Start Level Uplift, Rounded ${inputs.startLevelDirection === "down" ? "Down" : "Up"} To The Next ${fmtNumber(inputs.startLevelRounding, 0)}${offset}`;
   const fetched = spotFetchedAt ? fmtIstTime(spotFetchedAt) : "-";
   return (
     <Group step={1} icon={LineChart} open={open} status={Number.isFinite(inputs.hedgeStrike) ? <StatusTag edited={!inputs.hedgeStrikeAuto} testId="hedge-strike-status" /> : null}>
@@ -243,7 +253,7 @@ function UnderlyingGroup({ open }: { open: number }) {
             />
           </div>
         </FieldRow>
-        <FieldRow label="Start Level" tip="Calculated: The Spot Plus The Start Level Uplift, Rounded Up To The Next 100">
+        <FieldRow label="Start Level" tip={startTip}>
           <output className="inputs-readonly inputs-num" data-testid="start-level">
             {Number.isFinite(start) ? fmtNumber(start, 0) : "-"}
           </output>
@@ -258,7 +268,581 @@ function UnderlyingGroup({ open }: { open: number }) {
   );
 }
 
-// ------------------------------------------------------------------ 2 Observation Expiries
+// ------------------------------------------------------------------ 2 Product Terms
+
+const DIRECTIONS: Array<{ value: RoundingDirection; label: string }> = [
+  { value: "up", label: "Up" },
+  { value: "down", label: "Down" },
+];
+
+function ProductTermsGroup({ open }: { open: number }) {
+  const { inputs, setInputs } = useDesk();
+  return (
+    <Group step={2} icon={ScrollText} open={open}>
+      <div className="inputs-grid">
+        <FieldRow label="Product Name" tip="The Product Description Title, Such As Accelerator Or Protected Call">
+          <input
+            className="hs-input h-9 w-full rounded-xl px-3 font-ui text-body"
+            data-testid="input-productName"
+            aria-label="Product Name"
+            value={inputs.productName}
+            maxLength={120}
+            placeholder="Eg Accelerator"
+            onChange={(e) => setInputs({ productName: e.target.value })}
+          />
+        </FieldRow>
+        <Num k="notionalCr" label="Notional In Crore" digits={2} eg="100" />
+        <Num k="tenorDays" label="Tenor In Days" kind="integer" eg="1,940" />
+        <Num k="coupon" label="Coupon" kind="percent" suffix="%" eg="102.5" hint="Optional: A Spread With No Participation Takes What Is Left Of It" />
+        <Num k="startLevelUplift" label="Start Level Uplift" kind="percent" suffix="%" eg="0.6" />
+        <Num k="startLevelRounding" label="Start Level Rounding In Points" kind="integer" eg="100" />
+        <FieldRow label="Start Level Rounds">
+          <Segmented<RoundingDirection> label="Start Level Rounds" value={inputs.startLevelDirection} options={DIRECTIONS} testId="input-startLevelDirection" onChange={(v) => setInputs({ startLevelDirection: v })} />
+        </FieldRow>
+        <Num k="startLevelOffset" label="Start Level Offset In Points" kind="integer" eg="0" />
+        <FieldRow label="Rupee Strikes" tip="Each Strike Rounded To A Whole Point, Pricer Row 19">
+          <Toggle label="Round To Whole Points" checked={inputs.roundRupeeStrikes} testId="input-roundRupeeStrikes" onChange={(v) => setInputs({ roundRupeeStrikes: v })} />
+        </FieldRow>
+      </div>
+    </Group>
+  );
+}
+
+// ------------------------------------------------------------------ 3 Payoff Terms
+
+const ROW_KINDS: Array<{ kind: RowKind; label: string }> = [
+  { kind: "spread", label: "Spread" },
+  { kind: "slope", label: "Slope" },
+  { kind: "step", label: "Step" },
+];
+const ANCHORS: Array<{ value: PayoffAnchor["kind"]; label: string }> = [
+  { value: "start", label: "Return At Start Level" },
+  { value: "plateau", label: "Return On The Top Plateau" },
+];
+const isPayoffNote = (f: string) => /^(payoffRows|positions)\./.test(f);
+
+/** One row cell's number: Lower, Upper, Level, Band, Participation, Slope or Size. */
+function RowNumber({ i, k, label, kind, digits, suffix, blank }: { i: number; k: string; label: string; kind?: "number" | "percent"; digits?: number; suffix?: string; blank?: number | null }) {
+  const { inputs, setInputs } = useDesk();
+  const errorFor = useFieldError();
+  const fix = useCorrect();
+  const row = inputs.payoffRows[i]! as unknown as Record<string, number | null>;
+  const field = `payoffRows.${i}.${k}`;
+  const set = (v: number | null) => setInputs((prev) => ({ payoffRows: setRow(prev.payoffRows, i, { [k]: v } as Partial<DeskRow>) }));
+  const value = row[k];
+  return (
+    <NumberInput
+      value={value == null ? NaN : value}
+      kind={kind}
+      digits={digits}
+      suffix={suffix}
+      ariaLabel={`Row ${i + 1} ${label}`}
+      testId={`input-payoffRows-${i}-${k}`}
+      invalid={Boolean(errorFor(field))}
+      placeholder={blank === null ? "No Limit" : blank !== undefined ? "Coupon" : "-"}
+      onChange={(v) => set(v)}
+      onBlankChange={() => set(blank === undefined ? NaN : blank)}
+      {...fix(field, (v) => set(v ?? (blank === undefined ? NaN : blank)))}
+    />
+  );
+}
+
+function PayoffTermsGroup({ open }: { open: number }) {
+  const { mode, inputs, setInputs, notes, clearNotes } = useDesk();
+  const errorFor = useFieldError();
+  const fix = useCorrect();
+  const rows = inputs.payoffRows;
+  const curve = draftCurve(inputs);
+  const summary = payoffDigest(inputs);
+  const remove = (i: number) => {
+    clearNotes(isPayoffNote);
+    setInputs((prev) => ({ payoffRows: removeRow(prev.payoffRows, i) }));
+  };
+  return (
+    <Group
+      step={3}
+      icon={LineChart}
+      open={open}
+      rule={
+        <span className={cn("hs-chip inputs-card-rule", summary.mismatch && "hs-chip-maroon")} data-testid="max-coupon">
+          {rows.length ? `Pays ${summary.reach != null ? fmtPercent(summary.reach) : "-"}` : "No Payoff Rows"}
+        </span>
+      }
+      actions={
+        <>
+          {ROW_KINDS.map(({ kind, label }) => (
+            <button
+              key={kind}
+              type="button"
+              className="btn-animated btn-motion btn-ghost btn-compact"
+              data-testid={`payoff-add-${kind}`}
+              onClick={() => setInputs((prev) => ({ payoffRows: addRow(prev.payoffRows, kind, mode) }))}
+            >
+              <span className="relative z-10 inline-flex items-center gap-1">
+                <Plus className="icon-xs" aria-hidden />
+                {label}
+              </span>
+            </button>
+          ))}
+        </>
+      }
+    >
+      {rows.length ? (
+        <div className="relative mt-2 min-w-0">
+          <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Payoff Rows Table">
+            <div className="inputs-table" role="table" aria-label="Payoff Rows" data-testid="payoff-rows-table">
+              <div className="payoff-row strike-head" role="row">
+                {["Row", "Kind", "Lower % · Level %", "Upper % · Band", "Participation · Slope · Size", "Pays"].map((h) => (
+                  <span key={h} role="columnheader">
+                    {h}
+                  </span>
+                ))}
+              </div>
+              {rows.map((row, i) => {
+                const fields = row.kind === "spread" ? ["lower", "upper", "participation"] : row.kind === "slope" ? ["lower", "upper", "slope"] : ["level", "band", "size"];
+                const error = fields.map((f) => errorFor(`payoffRows.${i}.${f}`)).find(Boolean) ?? null;
+                const resolved = curve?.rows[i];
+                const pays = resolved?.kind === "spread" ? spreadAmount(resolved) : resolved?.kind === "step" ? -resolved.size : NaN;
+                const derived = row.kind === "spread" && row.participation === null;
+                return (
+                  <div key={i} role="row" data-testid={`payoff-row-${i}`} className={cn("payoff-row", error && "strike-row--error")}>
+                    <span className="flex items-center justify-between gap-1 font-ui text-body font-bold text-ink" role="cell">
+                      <span className="whitespace-nowrap">Row {i + 1}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove Row ${i + 1}`}
+                        title={`Remove Row ${i + 1}`}
+                        data-testid={`payoff-remove-${i}`}
+                        className="glass-control inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                        onClick={() => remove(i)}
+                      >
+                        <X className="icon-xs" aria-hidden />
+                      </button>
+                    </span>
+                    <span className="hs-chip justify-self-start" role="cell" data-testid={`payoff-kind-${i}`}>
+                      {ROW_KINDS.find((k) => k.kind === row.kind)!.label}
+                    </span>
+                    {row.kind === "spread" ? (
+                      <>
+                        <span role="cell">
+                          <RowNumber i={i} k="lower" label="Lower %" digits={4} suffix="%" />
+                        </span>
+                        <span role="cell">
+                          <RowNumber i={i} k="upper" label="Upper %" digits={4} suffix="%" />
+                        </span>
+                        <span className="flex items-center gap-1" role="cell">
+                          <span className="min-w-0 flex-1">
+                            {derived ? (
+                              <output className="inputs-readonly inputs-num" data-testid={`input-payoffRows-${i}-participation`} aria-label={`Row ${i + 1} Participation`}>
+                                {resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? fmtNumber(resolved.participation, 4) : "-"}
+                              </output>
+                            ) : (
+                              <RowNumber i={i} k="participation" label="Participation" digits={4} blank={null} />
+                            )}
+                          </span>
+                          {derived ? (
+                            <StatusTag edited={false} testId={`payoff-${i}-participation-status`} />
+                          ) : (
+                            <button
+                              type="button"
+                              className="glass-control inline-flex h-9 shrink-0 items-center justify-center rounded-xl px-2 font-ui text-caption font-semibold"
+                              title="Take The Participation From The Coupon"
+                              data-testid={`payoff-${i}-from-coupon`}
+                              onClick={() => setInputs((prev) => ({ payoffRows: setRow(prev.payoffRows, i, { participation: null }) }))}
+                            >
+                              From Coupon
+                            </button>
+                          )}
+                        </span>
+                      </>
+                    ) : row.kind === "slope" ? (
+                      <>
+                        <span role="cell">
+                          <RowNumber i={i} k="lower" label="Lower %" digits={4} suffix="%" />
+                        </span>
+                        <span role="cell">
+                          <RowNumber i={i} k="upper" label="Upper %" digits={4} suffix="%" blank={null} />
+                        </span>
+                        <span role="cell">
+                          <RowNumber i={i} k="slope" label="Slope" digits={4} />
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span role="cell">
+                          <RowNumber i={i} k="level" label="Level %" digits={4} suffix="%" />
+                        </span>
+                        <span role="cell">
+                          <RowNumber i={i} k="band" label="Band In Points" digits={4} />
+                        </span>
+                        <span role="cell">
+                          <RowNumber i={i} k="size" label="Size" kind="percent" suffix="%" />
+                        </span>
+                      </>
+                    )}
+                    <output className="inputs-readonly inputs-num" role="cell" data-testid={`payoff-pays-${i}`}>
+                      {row.kind === "slope" ? "-" : Number.isFinite(pays) ? fmtPercent(pays, 3) : "-"}
+                    </output>
+                    {fields.map((f) => (
+                      <FieldNote key={f} note={notes[`payoffRows.${i}.${f}`]} testId={noteTestId(`payoffRows.${i}.${f}`)} className="strike-row-note" />
+                    ))}
+                    {error ? (
+                      <p className="hs-error strike-row-error" role="alert" data-testid={`payoff-error-${i}`}>
+                        {error}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="inputs-slim-row mt-2" data-testid="payoff-empty">
+          No Payoff Rows: The Option Positions Are The Product, Each With Its Quantity Typed
+        </p>
+      )}
+      <div className="inputs-grid mt-2">
+        <FieldRow label="Payoff Anchor" tip="What Fixes The Payoff's Height: Its Return At The Start Level, Or On The Plateau Above Every Row">
+          <ChoiceSelect<PayoffAnchor["kind"]>
+            value={inputs.payoffAnchor.kind}
+            options={ANCHORS}
+            testId="input-payoffAnchor-kind"
+            ariaLabel="Payoff Anchor"
+            onChange={(kind) => setInputs((prev) => ({ payoffAnchor: { ...prev.payoffAnchor, kind } }))}
+          />
+        </FieldRow>
+        <FieldRow label={inputs.payoffAnchor.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level"} error={errorFor("payoffAnchor.value")} note={notes["payoffAnchor.value"]} noteTestId={noteTestId("payoffAnchor.value")}>
+          <NumberInput
+            kind="percent"
+            value={inputs.payoffAnchor.value}
+            suffix="%"
+            testId="input-payoffAnchor-value"
+            invalid={Boolean(errorFor("payoffAnchor.value"))}
+            placeholder="Eg 0"
+            onChange={(value) => setInputs((prev) => ({ payoffAnchor: { ...prev.payoffAnchor, value } }))}
+            onBlankChange={() => setInputs((prev) => ({ payoffAnchor: { ...prev.payoffAnchor, value: NaN } }))}
+            {...fix("payoffAnchor.value", (v) => setInputs((prev) => ({ payoffAnchor: { ...prev.payoffAnchor, value: v ?? NaN } })))}
+          />
+        </FieldRow>
+        <FieldRow label="Cash Part" tip="Calculated: A − 1, What The Pots Pay On Top Of The Book, The Goal Seek's Target">
+          <output className="inputs-readonly inputs-num" data-testid="payoff-cash">
+            {summary.cash != null ? fmtPercent(summary.cash) : "-"}
+          </output>
+        </FieldRow>
+        <FieldRow label="Maximum And Minimum Return" tip="Calculated: Up To 500% Of The Start Level">
+          <output className="inputs-readonly inputs-num" data-testid="payoff-range">
+            {summary.max != null && summary.min != null ? `${fmtPercent(summary.max)} · ${fmtPercent(summary.min)}` : summary.min != null ? `No Limit · ${fmtPercent(summary.min)}` : "-"}
+          </output>
+        </FieldRow>
+        <FieldRow label="Protection" tip="Calculated: How Far The Return At The Start Level Holds">
+          <output className="inputs-readonly inputs-num" data-testid="payoff-protection">
+            {summary.protection != null ? fmtPercent(summary.protection) : "-"}
+          </output>
+        </FieldRow>
+        <FieldRow label="Level Of A 100% Loss" tip="Calculated: Where The Client Has Lost Everything">
+          <output className="inputs-readonly inputs-num" data-testid="payoff-loss-level">
+            {summary.lossLevel != null ? `${fmtNumber(summary.lossLevel, 2)}%` : "Never"}
+          </output>
+        </FieldRow>
+        <FieldRow label="Residual Futures" tip="Calculated: The Top Slope The Positions Leave, Which Must Be 0">
+          <output className="inputs-readonly inputs-num" data-testid="payoff-residual">
+            {summary.residual != null ? fmtNumber(summary.residual, 4) : "-"}
+          </output>
+        </FieldRow>
+      </div>
+      <p className="hint mt-2 font-ui" data-testid="payoff-kinks">
+        {summary.kinks.length
+          ? `Kinks, Where A Position Is Needed: ${summary.kinks.map((k) => `${fmtNumber(k.level, 4)}% ${k.units < 0 ? "Sell" : "Buy"} ${fmtNumber(Math.abs(k.units), 4)}`).join(" · ")}`
+          : "Every row adds a slope over its range, as % of the start level, and the rows add up. A Spread and a Step spread their amount over the rupee width; a Slope's slope is exact."}
+      </p>
+    </Group>
+  );
+}
+
+// ------------------------------------------------------------------ 4 Option Positions
+
+const POSITION_TYPES: Array<{ value: PositionType; label: string }> = [
+  { value: "P", label: "Put" },
+  { value: "C", label: "Call" },
+  { value: "F", label: "Futures" },
+];
+const SIDES: Array<{ value: StrikeSide; label: string }> = [
+  { value: "B", label: "Buy" },
+  { value: "S", label: "Sell" },
+];
+const BID_OFFER: Array<{ value: "surface" | BidOffer; label: string }> = [
+  { value: "surface", label: "Surface" },
+  { value: "B", label: "Bid" },
+  { value: "O", label: "Offer" },
+];
+const positionText = (positions: DeskPosition[]) =>
+  positions
+    .map((p) =>
+      [
+        Number.isFinite(p.percent) ? p.percent : "",
+        p.type === "C" ? "Call" : p.type === "P" ? "Put" : p.type === "F" ? "Futures" : "",
+        p.side === "B" ? "Buy" : p.side === "S" ? "Sell" : "",
+        p.quantity != null && Number.isFinite(p.quantity) ? p.quantity : "",
+      ].join("\t"),
+    )
+    .join("\n");
+
+function OptionPositionsGroup({ open }: { open: number }) {
+  const { mode, inputs, setInputs, notes, setNote, clearNotes, correctionContext } = useDesk();
+  const { alert } = useDeskDialog();
+  const errorFor = useFieldError();
+  const fix = useCorrect();
+  const reduce = useReducedMotion();
+  const [bulk, setBulk] = useState(false);
+  const positions = inputs.positions;
+  const start = draftStart(inputs);
+  const units = draftUnits(inputs);
+  const set = (i: number, patch: Partial<DeskPosition>) => setInputs((prev) => ({ positions: setPosition(prev.positions, i, patch) }));
+  const fromPayoff = () => {
+    const filled = positionsFromDraft(inputs);
+    if (!filled) {
+      alert("Fill every payoff row first, so the kinks are known.", { variant: "warning", title: "Payoff Rows Not Complete" });
+      return;
+    }
+    clearNotes(isPayoffNote);
+    setInputs({ positions: filled, legVolOverrides: {} });
+  };
+  return (
+    <Group
+      step={4}
+      icon={Layers}
+      open={open}
+      rule={
+        <span className="hs-chip inputs-card-rule" data-testid="positions-chip">
+          {positions.length} {positions.length === 1 ? "Position" : "Positions"}
+        </span>
+      }
+      actions={
+        <>
+          <button
+            type="button"
+            className="btn-animated btn-motion btn-ghost btn-compact"
+            data-testid="positions-add"
+            disabled={positions.length >= MAX_POSITIONS}
+            title={positions.length >= MAX_POSITIONS ? `At Most ${MAX_POSITIONS} Positions` : "Add A Position At The End"}
+            onClick={() => setInputs((prev) => ({ positions: addPosition(prev.positions, mode) }))}
+          >
+            <span className="relative z-10 inline-flex items-center gap-1">
+              <Plus className="icon-xs" aria-hidden />
+              Add Position
+            </span>
+          </button>
+          <button type="button" className="btn-animated btn-motion btn-ghost btn-compact" data-testid="positions-from-payoff" disabled={!inputs.payoffRows.length} title="One Put At Each Kink, Its Quantity From The Payoff" onClick={fromPayoff}>
+            <span className="relative z-10 inline-flex items-center gap-1">
+              <Wand2 className="icon-xs" aria-hidden />
+              Positions From Payoff
+            </span>
+          </button>
+          <button type="button" className="btn-animated btn-motion btn-ghost btn-compact" data-testid="positions-bulk" onClick={() => setBulk(true)}>
+            <span className="relative z-10 inline-flex items-center gap-1">
+              <ClipboardPaste className="icon-xs" aria-hidden />
+              Bulk Edit
+            </span>
+          </button>
+        </>
+      }
+    >
+      {positions.length ? (
+        <div className="relative mt-2 min-w-0">
+          <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Option Positions Table">
+            <div className="inputs-table inputs-table--wide" role="table" aria-label="Option Positions" data-testid="positions-table">
+              <div className="position-row strike-head" role="row">
+                {["Position", "Strike %", "Level In Points", "Put, Call Or Futures", "Buy Or Sell", "Quantity", "Override", "Bid Or Offer"].map((h) => (
+                  <span key={h} role="columnheader">
+                    {h}
+                  </span>
+                ))}
+              </div>
+              <AnimatePresence initial={false}>
+                {positions.map((p, i) => {
+                  const error = ["percent", "type", "side", "quantity"].map((f) => errorFor(`positions.${i}.${f}`)).find(Boolean) ?? null;
+                  const level = Number.isFinite(start) && Number.isFinite(p.percent) ? rupeeStrike(start, p.percent, inputs.roundRupeeStrikes) : NaN;
+                  const u = units?.units[i];
+                  const derivedSide: StrikeSide | "" = u == null || !(Math.abs(u) > 1e-9) ? "" : u < 0 ? "S" : "B";
+                  const override = p.quantity !== null;
+                  const toPercent = (v: number | null) => set(i, { percent: v ?? NaN });
+                  return (
+                    <m.div
+                      key={i}
+                      role="row"
+                      data-testid={`position-row-${i}`}
+                      className={cn("position-row", error && "strike-row--error")}
+                      initial={reduce ? false : { opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <span className="flex items-center justify-between gap-1 font-ui text-body font-bold text-ink" role="cell">
+                        <span className="whitespace-nowrap">Position {i + 1}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove Position ${i + 1}`}
+                          title={`Remove Position ${i + 1}`}
+                          data-testid={`positions-remove-${i}`}
+                          className="glass-control inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                          onClick={() => {
+                            clearNotes(isPayoffNote);
+                            setInputs((prev) => ({ positions: removePosition(prev.positions, i), legVolOverrides: {} }));
+                          }}
+                        >
+                          <X className="icon-xs" aria-hidden />
+                        </button>
+                      </span>
+                      <span role="cell">
+                        <NumberInput
+                          value={p.percent}
+                          digits={4}
+                          suffix="%"
+                          ariaLabel={`Position ${i + 1} Strike %`}
+                          testId={`input-positions-${i}-percent`}
+                          invalid={Boolean(errorFor(`positions.${i}.percent`))}
+                          placeholder="-"
+                          onChange={(v) => set(i, { percent: v })}
+                          onBlankChange={() => set(i, { percent: NaN })}
+                          {...fix(`positions.${i}.percent`, toPercent)}
+                        />
+                      </span>
+                      <span role="cell">
+                        <NumberInput
+                          value={level}
+                          digits={inputs.roundRupeeStrikes ? 0 : 2}
+                          disabled={!Number.isFinite(start)}
+                          ariaLabel={`Position ${i + 1} Level In Points`}
+                          testId={`input-positions-${i}-level`}
+                          placeholder="-"
+                          onChange={(v) => set(i, { percent: percentFromLevel(v, start) })}
+                          {...fix(`positions.${i}.percent`, toPercent)}
+                          correct={(points) => correctNumber(inputs, `positions.${i}.percent`, percentFromLevel(points, start), correctionContext)}
+                        />
+                      </span>
+                      <span role="cell">
+                        <Segmented<PositionType>
+                          label={`Position ${i + 1} Put, Call Or Futures`}
+                          value={p.type}
+                          options={POSITION_TYPES}
+                          testId={`input-positions-${i}-type`}
+                          invalid={Boolean(errorFor(`positions.${i}.type`))}
+                          onChange={(v) => setInputs((prev) => ({ positions: setPosition(prev.positions, i, { type: v }), legVolOverrides: {} }))}
+                        />
+                      </span>
+                      <span className="flex items-center gap-1" role="cell">
+                        <span className="min-w-0 flex-1">
+                          <Segmented<StrikeSide>
+                            label={`Position ${i + 1} Buy Or Sell`}
+                            value={p.side || derivedSide}
+                            options={SIDES}
+                            testId={`input-positions-${i}-side`}
+                            invalid={Boolean(errorFor(`positions.${i}.side`))}
+                            onChange={(v) => {
+                              const c = correctSide(inputs, i, v);
+                              setNote(`positions.${i}.side`, c?.note ?? null);
+                              set(i, { side: c?.value ?? v });
+                            }}
+                          />
+                        </span>
+                        {p.side && !override ? (
+                          <ResetIcon label="Follow The Payoff" testId={`positions-${i}-side-reset`} onClick={() => set(i, { side: "" })} />
+                        ) : null}
+                      </span>
+                      <span role="cell">
+                        {override ? (
+                          <NumberInput
+                            value={p.quantity ?? NaN}
+                            digits={4}
+                            ariaLabel={`Position ${i + 1} Quantity`}
+                            testId={`input-positions-${i}-quantity`}
+                            invalid={Boolean(errorFor(`positions.${i}.quantity`))}
+                            placeholder="-"
+                            onChange={(v) => set(i, { quantity: v })}
+                            onBlankChange={() => set(i, { quantity: NaN })}
+                            {...fix(`positions.${i}.quantity`, (v) => set(i, { quantity: v ?? NaN }))}
+                          />
+                        ) : (
+                          <output className="inputs-readonly inputs-num" aria-label={`Position ${i + 1} Quantity`} data-testid={`input-positions-${i}-quantity`}>
+                            {u != null && Number.isFinite(u) ? fmtNumber(Math.abs(u), 4) : "-"}
+                          </output>
+                        )}
+                      </span>
+                      <span role="cell" className="flex items-center gap-2">
+                        <Toggle
+                          label={override ? "Typed" : "Auto"}
+                          checked={override}
+                          testId={`input-positions-${i}-override`}
+                          onChange={(on) =>
+                            set(
+                              i,
+                              on
+                                ? { quantity: u != null && Math.abs(u) > 1e-9 ? +Math.abs(u).toFixed(6) : 1, side: p.side || derivedSide || "B" }
+                                : { quantity: null },
+                            )
+                          }
+                        />
+                        <StatusTag edited={override} testId={`positions-${i}-quantity-status`} />
+                      </span>
+                      <span role="cell">
+                        <ChoiceSelect<"surface" | BidOffer>
+                          value={p.bidOffer ?? "surface"}
+                          options={BID_OFFER}
+                          testId={`input-positions-${i}-bidOffer`}
+                          ariaLabel={`Position ${i + 1} Bid Or Offer`}
+                          onChange={(v) => set(i, { bidOffer: v === "surface" ? undefined : v })}
+                        />
+                      </span>
+                      <FieldNote note={notes[`positions.${i}.percent`]} testId={noteTestId(`positions.${i}.percent`)} className="strike-row-note" />
+                      <FieldNote note={notes[`positions.${i}.side`]} testId={noteTestId(`positions.${i}.side`)} className="strike-row-note" />
+                      <FieldNote note={notes[`positions.${i}.quantity`]} testId={noteTestId(`positions.${i}.quantity`)} className="strike-row-note" />
+                      {error ? (
+                        <p className="hs-error strike-row-error" role="alert" data-testid={`position-error-${i}`}>
+                          {error}
+                        </p>
+                      ) : null}
+                    </m.div>
+                  );
+                })}
+              </AnimatePresence>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <p className="inputs-slim-row mt-2" data-testid="positions-empty">
+          Add A Position, Or Press Positions From Payoff
+        </p>
+      )}
+      {errorFor("positionCount") ? (
+        <p className="hs-error mt-2" role="alert" data-testid="positions-error">
+          {errorFor("positionCount")}
+        </p>
+      ) : null}
+      <p className="hint mt-2 font-ui" data-testid="positions-rule">
+        Each position&apos;s quantity follows the payoff: the change in its slope across the strike, measured on the rupee strikes. Override types it, Buy Or Sell giving its sign. Any Put, Call or Futures, bought or sold, at any strike.
+      </p>
+      <BulkEditDialog<DeskPosition>
+        open={bulk}
+        title="Bulk Edit Positions"
+        hint={`Paste 1 to ${MAX_POSITIONS} positions from a sheet, in any order: Level %, then Put, Call or Futures, then Buy or Sell, then the Quantity. Leave Buy Or Sell and the Quantity out to follow the payoff.`}
+        placeholder={"137\tPut\tSell\n127\tPut\n125\tPut\tBuy\t1"}
+        initialText={positionText(positions)}
+        columns={["Level %", "Type", "Buy Or Sell", "Quantity"]}
+        parse={parsePositionPaste}
+        render={(p) => [`${p.percent}%`, p.type === "C" ? "Call" : p.type === "F" ? "Futures" : "Put", p.side === "B" ? "Buy" : p.side === "S" ? "Sell" : "Follows Payoff", p.quantity == null ? "Follows Payoff" : fmtNumber(p.quantity, 4)]}
+        onApply={(rows) => {
+          clearNotes(isPayoffNote);
+          setInputs({ positions: rows, legVolOverrides: {} });
+        }}
+        onClose={() => setBulk(false)}
+        testId="bulk-positions"
+      />
+    </Group>
+  );
+}
+
+// ------------------------------------------------------------------ 5 Observation Expiries
 
 /**
  * One expiry date. It commits on leaving the field: the date moves to its month's last expiry weekday, then into its place
@@ -315,7 +899,7 @@ function ExpiriesGroup({ open }: { open: number }) {
 
   return (
     <Group
-      step={2}
+      step={5}
       icon={CalendarClock}
       open={open}
       rule={
@@ -435,319 +1019,11 @@ function ExpiriesGroup({ open }: { open: number }) {
   );
 }
 
-// ------------------------------------------------------------------ 3 Strikes And Spreads
-
-const OPTION_TYPES: Array<{ value: OptionType; label: string }> = [
-  { value: "P", label: "Put" },
-  { value: "C", label: "Call" },
-];
-const SIDES: Array<{ value: StrikeSide; label: string }> = [
-  { value: "B", label: "Buy" },
-  { value: "S", label: "Sell" },
-];
-
-function setAt<T>(list: T[], i: number, v: T): T[] {
-  const next = [...list];
-  next[i] = v;
-  return next;
-}
-
-function StrikesGroup({ open }: { open: number }) {
-  const { mode, inputs, setInputs, notes, setNote, clearNotes, correctionContext } = useDesk();
-  const errorFor = useFieldError();
-  const fix = useCorrect();
-  const reduce = useReducedMotion();
-  const [bulk, setBulk] = useState(false);
-  const k = inputs.strikePercents;
-  const terms = deriveTerms(inputs);
-  const n = k.length ? terms.nSpreads : NaN;
-  const start = Number.isFinite(inputs.spot) && Number.isFinite(inputs.startLevelUplift) ? startLevel(inputs) : NaN;
-  const units = tableUnits(inputs, start);
-  const payouts = terms.spreads.map((s) => (s.sell - s.buy) * s.participation);
-  const total = payouts.reduce((a, b) => a + b, 0);
-  // A Custom Option Book replaces the strikes and spreads tables with its legs.
-  const custom = inputs.bookMode === "custom";
-
-  const applyPaste = (rows: PastedStrike[]) => {
-    clearNotes(isStrikeNote);
-    setInputs((prev) => {
-      const count = rows.length - 4;
-      const parts: Array<number | null> = prev.participations.slice(0, count - 1).map((p) => p ?? (mode === "blank" ? NaN : 1));
-      while (parts.length < count - 1) parts.push(mode === "blank" ? NaN : 1);
-      parts.push(null);
-      const next = { strikePercents: rows.map((r) => r.percent), participations: parts, strikeOptionTypes: rows.map((r) => r.optionType) as Array<OptionType | "">, strikeSides: rows.map((r) => r.side) };
-      if (rows.some((r) => !r.side) && mode === "default" && [prev.coupon, prev.decay, prev.floorUnits].every(Number.isFinite)) {
-        next.strikeSides = derivedSides({ ...prev, ...next });
-      }
-      return next;
-    });
-  };
-
-  return (
-    <Group
-      step={3}
-      icon={Layers}
-      open={open}
-      rule={
-        custom ? (
-          <CustomBookRule />
-        ) : (
-          <span className={cn("hs-chip inputs-card-rule", Number.isFinite(total) && Math.abs(total - inputs.coupon) > 1e-9 && "hs-chip-maroon")} data-testid="max-coupon">
-            Maximum Upside {Number.isFinite(total) && k.length ? fmtPercent(total) : "-"}
-          </span>
-        )
-      }
-      actions={
-        custom ? (
-          <CustomBookActions />
-        ) : (
-          <button type="button" className="btn-animated btn-motion btn-ghost btn-compact" data-testid="strikes-bulk" onClick={() => setBulk(true)}>
-            <span className="relative z-10 inline-flex items-center gap-1">
-              <ClipboardPaste className="icon-xs" aria-hidden />
-              Bulk Edit
-            </span>
-          </button>
-        )
-      }
-    >
-      {custom ? (
-        <CustomBookBody errorFor={errorFor} />
-      ) : (
-      <>
-      <div className="inputs-grid">
-        <BookField />
-        <FieldRow label="Number Of Strikes" tip="Number Of Spreads Plus 4">
-          <output className="inputs-readonly inputs-num" data-testid="strike-count">
-            {k.length || "-"}
-          </output>
-        </FieldRow>
-        <FieldRow label="Number Of Spreads" error={errorFor("spreadCount")}>
-          <CountPicker
-            label="Number Of Spreads"
-            value={n}
-            min={MIN_SPREADS}
-            max={MAX_SPREADS}
-            testId="input-spreadCount"
-            invalid={Boolean(errorFor("spreadCount"))}
-            onChange={(c) => {
-              clearNotes(isStrikeNote);
-              setInputs((prev) => setSpreadCount(prev, c, mode));
-            }}
-          />
-        </FieldRow>
-      </div>
-      {k.length ? null : (
-        <p className="inputs-slim-row mt-2" data-testid="strikes-empty">
-          Select Number Of Strikes
-        </p>
-      )}
-      {k.length ? (
-        <>
-        <div className="relative mt-2 min-w-0">
-        <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Strikes Table">
-        <div className="inputs-table" role="table" aria-label="Strikes">
-          <div className="strike-row strike-head" role="row">
-            {["Strike", "Level %", "Level In Points", "Option Type", "Buy Or Sell", "Units"].map((h) => {
-              const calculated = mode === "blank" && ((h === "Level In Points" && Number.isFinite(start)) || (h === "Units" && units.some(Number.isFinite)));
-              return calculated ? (
-                <span key={h} className="inline-flex items-center justify-end gap-2" role="columnheader">
-                  {h}
-                  <StatusTag edited={false} testId={h === "Units" ? "strike-units-status" : "strike-level-status"} />
-                </span>
-              ) : (
-                <span key={h} role="columnheader">
-                  {h}
-                </span>
-              );
-            })}
-          </div>
-          <AnimatePresence initial={false}>
-            {k.map((pct, i) => {
-              const error = errorFor(`strikePercents.${i}`) ?? errorFor(`strikeOptionTypes.${i}`) ?? errorFor(`strikeSides.${i}`);
-              const level = Number.isFinite(start) && Number.isFinite(pct) ? rupeeStrike(start, pct) : NaN;
-              const toStrike = (v: number | null) => setInputs((prev) => withStrike(prev, i, v ?? NaN));
-              return (
-                <m.div
-                  key={i}
-                  role="row"
-                  data-testid={`strike-row-${i}`}
-                  className={cn("strike-row", error && "strike-row--error")}
-                  initial={reduce ? false : { opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduce ? undefined : { opacity: 0, y: -4 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <span className="font-ui text-body font-bold text-ink" role="cell">
-                    Strike {i + 1}
-                  </span>
-                  <span role="cell">
-                    <NumberInput
-                      value={pct}
-                      digits={3}
-                      suffix="%"
-                      ariaLabel={`Strike ${i + 1} Level %`}
-                      testId={`input-strikePercents-${i}`}
-                      invalid={Boolean(errorFor(`strikePercents.${i}`))}
-                      placeholder="-"
-                      onChange={(v) => setInputs((prev) => withStrike(prev, i, v))}
-                      onBlankChange={() => setInputs((prev) => withStrike(prev, i, NaN))}
-                      {...fix(`strikePercents.${i}`, toStrike)}
-                    />
-                  </span>
-                  <span role="cell">
-                    <NumberInput
-                      value={level}
-                      digits={0}
-                      disabled={!Number.isFinite(start)}
-                      ariaLabel={`Strike ${i + 1} Level In Points`}
-                      testId={`input-strikeLevel-${i}`}
-                      placeholder="-"
-                      onChange={(v) => setInputs((prev) => withStrike(prev, i, percentFromLevel(v, start)))}
-                      {...fix(`strikePercents.${i}`, toStrike)}
-                      correct={(points) => correctNumber(inputs, `strikePercents.${i}`, percentFromLevel(points, start), correctionContext)}
-                    />
-                  </span>
-                  <span role="cell">
-                    <Segmented<OptionType>
-                      label={`Strike ${i + 1} Option Type`}
-                      value={inputs.strikeOptionTypes[i] ?? ""}
-                      options={OPTION_TYPES}
-                      testId={`input-strikeOptionTypes-${i}`}
-                      invalid={Boolean(errorFor(`strikeOptionTypes.${i}`))}
-                      onChange={(v) => setInputs((prev) => ({ strikeOptionTypes: setAt(prev.strikeOptionTypes, i, v) }))}
-                    />
-                  </span>
-                  <span role="cell">
-                    <Segmented<StrikeSide>
-                      label={`Strike ${i + 1} Buy Or Sell`}
-                      value={inputs.strikeSides[i] ?? ""}
-                      options={SIDES}
-                      testId={`input-strikeSides-${i}`}
-                      invalid={Boolean(errorFor(`strikeSides.${i}`))}
-                      onChange={(v) => {
-                        const c = correctSide(inputs, i, v);
-                        setNote(`strikeSides.${i}`, c?.note ?? null);
-                        setInputs((prev) => ({ strikeSides: setAt(prev.strikeSides, i, c?.value ?? v) }));
-                      }}
-                    />
-                  </span>
-                  <output className="inputs-readonly inputs-num" role="cell" aria-label={`Strike ${i + 1} Units`} data-testid={`strike-units-${i}`}>
-                    {Number.isFinite(units[i]) ? fmtNumber(units[i]!, 3) : "-"}
-                  </output>
-                  <FieldNote note={notes[`strikePercents.${i}`]} testId={noteTestId(`strikePercents.${i}`)} className="strike-row-note" />
-                  <FieldNote note={notes[`strikeSides.${i}`]} testId={noteTestId(`strikeSides.${i}`)} className="strike-row-note" />
-                  {error ? (
-                    <p className="hs-error strike-row-error" role="alert" data-testid={`strike-error-${i}`}>
-                      {error}
-                    </p>
-                  ) : null}
-                </m.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
-        </div>
-        </div>
-        <div className="relative mt-2 min-w-0">
-        <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Spreads Table">
-        <div className="inputs-table" role="table" aria-label="Spreads">
-          <div className="spread-row strike-head" role="row">
-            {["Spread", "Buy Level %", "Sell Level %"].map((h) => (
-              <span key={h} role="columnheader">
-                {h}
-              </span>
-            ))}
-            <span className="inline-flex items-center justify-end gap-2" role="columnheader">
-              Participation Rate
-              <StatusTag edited={!terms.participationDerived[n - 1]} testId={`spread-${n - 1}-participation-status`} />
-            </span>
-            <span role="columnheader">Pays</span>
-          </div>
-          {terms.spreads.map((s, j) => {
-            const isTop = j === terms.nSpreads - 1;
-            const derived = terms.participationDerived[j];
-            const participationError = errorFor(`participations.${j}`);
-            const error = participationError ?? errorFor(`spreads.${j}`);
-            return (
-              <div key={j} role="row" className={cn("spread-row", error && "strike-row--error")} data-testid={`spread-card-${j}`}>
-                <span className="font-ui text-body font-bold text-ink" role="cell">
-                  Spread {j + 1}
-                </span>
-                <output className="inputs-readonly inputs-num" role="cell" data-testid={`input-spreads-${j}-buy`}>
-                  {Number.isFinite(s.buy) ? fmtPercent(s.buy) : "-"}
-                </output>
-                <output className="inputs-readonly inputs-num" role="cell" tabIndex={-1} data-testid={`input-spreads-${j}-sell`}>
-                  {Number.isFinite(s.sell) ? fmtPercent(s.sell) : "-"}
-                </output>
-                <span className="flex items-center gap-1" role="cell">
-                  <span className="min-w-0 flex-1">
-                    <NumberInput
-                      value={s.participation}
-                      digits={2}
-                      fixed={derived}
-                      ariaLabel={`Spread ${j + 1} Participation Rate`}
-                      placeholder="-"
-                      invalid={Boolean(errorFor(`participations.${j}`))}
-                      testId={`input-participations-${j}`}
-                      onChange={(v) => setInputs((prev) => ({ participations: setAt(prev.participations, j, v) }))}
-                      onBlankChange={() => setInputs((prev) => ({ participations: setAt(prev.participations, j, isTop ? null : NaN) }))}
-                      {...fix(`participations.${j}`, (v) => setInputs((prev) => ({ participations: setAt(prev.participations, j, v) })))}
-                    />
-                  </span>
-                  {isTop && !derived ? (
-                    <ResetIcon
-                      label="Reset To Calculated"
-                      testId={`spread-${j}-reset`}
-                      onClick={() => {
-                        setNote(`participations.${j}`, null);
-                        setInputs((prev) => ({ participations: setAt(prev.participations, j, null) }));
-                      }}
-                    />
-                  ) : null}
-                </span>
-                <output className="inputs-readonly inputs-num" role="cell">
-                  {Number.isFinite(payouts[j]) ? fmtPercent(payouts[j]!) : "-"}
-                </output>
-                <FieldNote note={notes[`participations.${j}`]} testId={noteTestId(`participations.${j}`)} className="strike-row-note" />
-                {error ? (
-                  <p className="hs-error strike-row-error" role="alert" data-testid={participationError ? `participation-error-${j}` : `spread-error-${j}`}>
-                    {error}
-                  </p>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-        </div>
-        </div>
-        </>
-      ) : null}
-      </>
-      )}
-      <BulkEditDialog<PastedStrike>
-        open={bulk && !custom}
-        title="Bulk Edit Strikes"
-        hint={`Paste ${MIN_SPREADS + 4} to ${MAX_SPREADS + 4} rows from a sheet, highest first: Level %, then Put or Call, then Buy or Sell. Leave Buy Or Sell out to follow the payoff.`}
-        placeholder={"137\tPut\tSell\n127\tPut\tBuy\n125\tPut\tBuy\n85\tPut\tSell\n84\tPut\tBuy\n70\tPut\tBuy"}
-        initialText={k
-          .map((p, i) => [Number.isFinite(p) ? p : "", inputs.strikeOptionTypes[i] === "C" ? "Call" : inputs.strikeOptionTypes[i] === "P" ? "Put" : "", inputs.strikeSides[i] === "B" ? "Buy" : inputs.strikeSides[i] === "S" ? "Sell" : ""].join("\t"))
-          .join("\n")}
-        columns={["Level %", "Option Type", "Buy Or Sell"]}
-        parse={parseStrikePaste}
-        render={(r) => [`${r.percent}%`, r.optionType === "C" ? "Call" : "Put", r.side === "B" ? "Buy" : r.side === "S" ? "Sell" : "Follows Payoff"]}
-        onApply={applyPaste}
-        onClose={() => setBulk(false)}
-        testId="bulk-strikes"
-      />
-    </Group>
-  );
-}
-
-// ------------------------------------------------------------------ 4 Rates
+// ------------------------------------------------------------------ 6 Rates
 
 function RatesGroup({ open }: { open: number }) {
   return (
-    <Group step={4} icon={Percent} open={open}>
+    <Group step={6} icon={Percent} open={open}>
       <div className="inputs-grid">
         <Num k="nbfcRate" label="NBFC Rate" kind="percent" suffix="%" eg="8" />
         <Num k="premiumRate" label="Premium Growth Rate" kind="percent" suffix="%" eg="6.5" />
@@ -757,92 +1033,7 @@ function RatesGroup({ open }: { open: number }) {
   );
 }
 
-// ------------------------------------------------------------------ 5 Product Terms
-
-function TermsGroup({ open }: { open: number }) {
-  const { inputs, setInputs, notes } = useDesk();
-  const errorFor = useFieldError();
-  const fix = useCorrect();
-  const terms = deriveTerms(inputs);
-  const n = terms.nSpreads;
-  const u = underlyingName(inputs);
-  const has = inputs.strikePercents.length > 0;
-  // A Custom Option Book has no target, coupon, protection, decay or floor: those fields are left out, and the note says so.
-  const custom = inputs.bookMode === "custom";
-  /** Protection sets the protection strike and keeps the outflow step below it. */
-  const setProtection = (v: number) =>
-    setInputs((prev) => {
-      const gap = prev.strikePercents[n + 1]! - prev.strikePercents[n + 2]!;
-      const width = Number.isFinite(gap) && gap > 0 ? gap : 1;
-      const next = [...prev.strikePercents];
-      next[n + 1] = 100 * (1 - v);
-      next[n + 2] = next[n + 1]! - width;
-      return { strikePercents: next };
-    });
-  return (
-    <Group step={5} icon={ScrollText} open={open}>
-      <div className="inputs-grid">
-        {custom ? null : (
-        <>
-        <FieldRow label={`Target ${u} Rise`} error={errorFor("strikePercents.0")} note={notes.target} noteTestId={noteTestId("target")}>
-          <NumberInput
-            kind="percent"
-            value={has ? terms.target : NaN}
-            disabled={!has}
-            onChange={(v) => setInputs((prev) => withStrike(prev, 0, 100 * (1 + v)))}
-            onBlankChange={() => setInputs((prev) => withStrike(prev, 0, NaN))}
-            {...fix("target", (v) => setInputs((prev) => withStrike(prev, 0, v == null ? NaN : 100 * (1 + v))))}
-            suffix="%"
-            testId="input-target"
-            placeholder="Eg 37"
-          />
-        </FieldRow>
-        <Num k="coupon" label="Coupon" kind="percent" suffix="%" eg="102.5" />
-        <FieldRow label="Protection" error={errorFor("protection")} note={notes.protection} noteTestId={noteTestId("protection")}>
-          <NumberInput
-            kind="percent"
-            value={has ? terms.protection : NaN}
-            disabled={!has}
-            onChange={setProtection}
-            {...fix("protection", (v) => v != null && setProtection(v))}
-            suffix="%"
-            testId="input-protection"
-            invalid={Boolean(errorFor("protection"))}
-            placeholder="Eg 15"
-          />
-        </FieldRow>
-        <Num k="decay" label="Decay" digits={2} eg="1.6" />
-        <FieldRow label="Decay Floor Level" error={errorFor("floorLevel")} note={notes.floorLevel} noteTestId={noteTestId("floorLevel")}>
-          <NumberInput
-            kind="percent"
-            value={has ? terms.floorLevel : NaN}
-            disabled={!has}
-            onChange={(v) => setInputs((prev) => withStrike(prev, n + 3, 100 * v))}
-            onBlankChange={() => setInputs((prev) => withStrike(prev, n + 3, NaN))}
-            {...fix("floorLevel", (v) => setInputs((prev) => withStrike(prev, n + 3, v == null ? NaN : 100 * v)))}
-            suffix="%"
-            testId="input-floorLevel"
-            invalid={Boolean(errorFor("floorLevel"))}
-            placeholder="Eg 70"
-          />
-        </FieldRow>
-        <Num k="floorUnits" label="Decay Reduction Below Floor" digits={2} eg="1" />
-        </>
-        )}
-        <Num k="tenorDays" label="Tenor In Days" kind="integer" eg="1,940" />
-        <Num k="startLevelUplift" label="Start Level Uplift" kind="percent" suffix="%" eg="0.6" />
-        <Num k="notionalCr" label="Notional In Crore" digits={2} eg="100" />
-      </div>
-      {custom ? (
-        <p className="inputs-slim-row mt-2" data-testid="terms-not-used">
-          Target Rise, Coupon, Protection, Decay, Decay Floor Level And Decay Reduction Below Floor: Not Used In Custom Option Book
-        </p>
-      ) : null}
-    </Group>
-  );
-}
-
-// ------------------------------------------------------------------ 6 Volatility
+// ------------------------------------------------------------------ 7 Volatility
 
 function VolatilityGroup({ open }: { open: number }) {
   const { mode, inputs, setInputs, computeDailyVol, dailyVolStatus, notes } = useDesk();
@@ -852,7 +1043,7 @@ function VolatilityGroup({ open }: { open: number }) {
   const edited = inputs.dailyVolSource !== "calculated";
   const shown = Number.isFinite(inputs.dailyVol);
   return (
-    <Group step={6} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} testId="daily-vol-status" /> : null}>
+    <Group step={7} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} testId="daily-vol-status" /> : null}>
       <div className="inputs-grid">
         <FieldRow label={`${u} Daily Volatility`} error={errorFor("dailyVol")} note={notes.dailyVol} noteTestId={noteTestId("dailyVol")}>
           <NumberInput
@@ -924,15 +1115,33 @@ function VolatilityGroup({ open }: { open: number }) {
   );
 }
 
-// ------------------------------------------------------------------ 7 Margin And Desk Terms
+// ------------------------------------------------------------------ 8 Margin And Desk Terms
+
+const MARGIN_RULES: Array<{ value: MarginRule; label: string }> = [
+  { value: "mtmZeroRow", label: "MTM 0% Row" },
+  { value: "deltaNotional", label: "Delta × Spot × Rate" },
+  { value: "fixedShare", label: "Fixed % Of Notional" },
+  { value: "asCost", label: "As A Cost" },
+];
+const GROWTH_RULES: Array<{ value: ForwardGrowthRule; label: string }> = [
+  { value: "valuationMonth", label: "Valuation Month Fwd Sell Rate" },
+  { value: "perExpiry", label: "Per Expiry, As Day 1 O26" },
+  { value: "expiryRate", label: "Per Expiry Fwd Sell Rate" },
+];
+const CAP_RULES: Array<{ value: RateCapRule; label: string }> = [
+  { value: "lastCurvePoint", label: "Last Curve Point" },
+  { value: "buyingCapPlus", label: "Buying Cap + 0.5%" },
+];
 
 function DeskTermsGroup({ open }: { open: number }) {
+  const { inputs, setInputs } = useDesk();
+  const rule = inputs.marginRule;
   return (
-    <Group step={7} icon={Coins} open={open}>
+    <Group step={8} icon={Coins} open={open}>
       <div className="inputs-grid">
         <Num k="transactionCost" label="Transaction Cost" kind="percent" suffix="%" eg="2.25" />
         <Num k="issuanceCost" label="Issuance Cost" kind="percent" suffix="%" eg="0.13" />
-        <Num k="marginCost" label="Margin Cost" kind="percent" suffix="%" eg="0" />
+        <Num k="marginCost" label="Margin Cost" kind="percent" suffix="%" eg="0" hint={rule === "asCost" ? "Not Used: As A Cost Works The Margin's Cost Out From The Book" : undefined} />
         <Num k="exposureMargin" label="Exposure Margin" kind="percent" suffix="%" eg="5" />
         <Num k="futuresMargin" label="Futures Margin" kind="percent" suffix="%" eg="20" />
         <Num k="exchangeForwardRate" label="Exchange Forward Rate" kind="percent" suffix="%" eg="3.48" />
@@ -942,6 +1151,24 @@ function DeskTermsGroup({ open }: { open: number }) {
         <Num k="stressSigmas" label="Shock Sigmas" digits={0} eg="6" />
         <Num k="stressDays" label="Shock Days" kind="integer" eg="2" />
         <Num k="stressVolMultiplier" label="Volatility Multiplier" digits={2} eg="1.25" />
+        <FieldRow label="Margin Rule" tip="How The Margin Pot Is Sized: The MTM 0% Row, The Book's Delta Notional, A Share Of The Notional, Or A Cost">
+          <ChoiceSelect<MarginRule> value={rule} options={MARGIN_RULES} testId="input-marginRule" ariaLabel="Margin Rule" onChange={(v) => setInputs({ marginRule: v })} />
+        </FieldRow>
+        {rule === "deltaNotional" || rule === "fixedShare" ? (
+          <Num k="marginRate" label={rule === "fixedShare" ? "Margin Share Of Notional" : "Margin Rate"} kind="percent" suffix="%" eg="30" />
+        ) : null}
+        {rule === "asCost" ? (
+          <>
+            <Num k="marginFundingRate" label="Funding Rate" kind="percent" suffix="%" eg="3" />
+            <Num k="marginOutstandingRatio" label="Outstanding Ratio" digits={4} eg="0.2264" hint="Outstanding Margin Over Outstanding Structured Products" />
+          </>
+        ) : null}
+        <FieldRow label="Forward Growth Rule" tip="Pricer Forward Growth: The Valuation Month's Rate For Every Leg, Or Each Expiry's Own">
+          <ChoiceSelect<ForwardGrowthRule> value={inputs.forwardGrowthRule} options={GROWTH_RULES} testId="input-forwardGrowthRule" ariaLabel="Forward Growth Rule" onChange={(v) => setInputs({ forwardGrowthRule: v })} />
+        </FieldRow>
+        <FieldRow label="Rate Cap While Selling Forward" tip="Pricing Params O2: The Last Curve Point, Or The Buying Forward Cap Plus 0.5%">
+          <ChoiceSelect<RateCapRule> value={inputs.rateCapRule} options={CAP_RULES} testId="input-rateCapRule" ariaLabel="Rate Cap While Selling Forward" onChange={(v) => setInputs({ rateCapRule: v })} />
+        </FieldRow>
       </div>
     </Group>
   );
@@ -949,17 +1176,18 @@ function DeskTermsGroup({ open }: { open: number }) {
 
 // ------------------------------------------------------------------ the page body
 
-/** The seven numbered groups in fill order. A group opens once every field of the steps it depends on is filled. */
+/** The eight numbered groups in fill order. A group opens once every field of the steps it depends on is filled. */
 export function InputGroups() {
   const { fieldErrors } = useDesk();
   const open = unlockedSteps(fieldErrors);
   return (
     <div className="inputs-layout">
       <UnderlyingGroup open={open} />
+      <ProductTermsGroup open={open} />
+      <PayoffTermsGroup open={open} />
+      <OptionPositionsGroup open={open} />
       <ExpiriesGroup open={open} />
-      <StrikesGroup open={open} />
       <RatesGroup open={open} />
-      <TermsGroup open={open} />
       <VolatilityGroup open={open} />
       <DeskTermsGroup open={open} />
     </div>

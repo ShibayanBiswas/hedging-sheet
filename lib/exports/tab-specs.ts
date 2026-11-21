@@ -2,12 +2,14 @@ import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { rateCapSellingForward } from "@/lib/engine/rates";
 import { EXPIRY_WEEKDAY, medianExpiryIndex, WEEKDAY_NAMES } from "@/lib/engine/schedule";
-import { deriveTerms, isCustomBook, rupeeStrike, startLevel, strikeUnits } from "@/lib/engine/structure";
+import { spreadAmount } from "@/lib/engine/payoff";
+import { rupeeStrike } from "@/lib/engine/structure";
 import type { HedgingResult, MarketData } from "@/lib/engine/types";
 import { DEEP_MONEYNESS, pricingRowForMonth, referencePriceForUnderlying } from "@/lib/engine/vol-surface";
 import { fullDigits } from "@/lib/format";
 import { inputHash } from "@/lib/input-hash";
-import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
+import { underlyingName, type DeskInputs, type DeskPosition } from "@/lib/inputs/draft";
+import { draftCurve, draftStart, draftUnits, payoffDigest } from "@/lib/inputs/positions";
 import { atlasInsights, atlasOutputs, atlasStages, type VolHistory } from "@/lib/logic-atlas";
 import { NOT_USED, outputTables, type AnySpec, type CellValue, type KeyValueSpec, type TableSpec } from "@/lib/tables";
 import { UNDERLYINGS } from "@/lib/underlyings";
@@ -38,44 +40,22 @@ function inFull(item: KeyValueSpec["items"][number]): KeyValueSpec["items"][numb
   return { ...item, digits: fullDigits([item.kind === "percent" ? item.value * 100 : item.value], item.digits) };
 }
 
-/** The Inputs tab: the seven groups, with expiries and strikes as tables. */
+/** The Inputs tab: the eight groups, with the payoff rows, positions and expiries as tables. */
 function inputsSpecs(i: DeskInputs): AnySpec[] {
   const u = underlyingName(i);
   const n = Number.isInteger(i.expiryCount) ? i.expiryCount : 0;
   const hedge = i.hedgeExpiryIndex ?? medianExpiryIndex(n);
-  const start = Number.isFinite(i.spot) && Number.isFinite(i.startLevelUplift) ? startLevel(i) : NaN;
-  const k = i.strikePercents;
-  const ready = Number.isFinite(start) && [...k, i.coupon, i.decay, i.floorUnits].every(Number.isFinite) && i.participations.every((p) => p == null || Number.isFinite(p));
-  const units = ready && k.length ? strikeUnits(i, start) : [];
-  const terms = deriveTerms(i);
-  const has = k.length > 0;
+  const start = draftStart(i);
   const kv = (id: string, title: string, items: KeyValueSpec["items"]): KeyValueSpec => ({ id, title, items: items.map(inFull) });
-  // A Custom Option Book lists its legs in place of the strikes and spreads, and marks the product terms it does not use.
-  const custom = isCustomBook(i);
-  const legs = i.customLegs ?? [];
-  const customStrikes: TableSpec = {
-    id: "inputs-strikes",
-    title: "3 Strikes And Spreads · Custom Option Book",
-    note: "Each leg is priced as typed: a call is a real call, with no futures leg. Quantity is in units per start level of notional.",
-    columns: [
-      { key: "leg", label: "Leg", kind: "text" },
-      { key: "level", label: "Level %", kind: "number", digits: fullDigits(legs.map((l) => l.percent)) },
-      { key: "points", label: "Level In Points", kind: "integer" },
-      { key: "type", label: "Option Type", kind: "text" },
-      { key: "side", label: "Buy Or Sell", kind: "text" },
-      { key: "quantity", label: "Quantity", kind: "number", digits: fullDigits(legs.map((l) => l.quantity)) },
-    ],
-    rows: legs.map((l, j) => ({
-      leg: `Leg ${j + 1}`,
-      level: num(l.percent),
-      points: Number.isFinite(start) && Number.isFinite(l.percent) ? rupeeStrike(start, l.percent) : null,
-      type: l.optionType === "C" ? "Call" : l.optionType === "P" ? "Put" : null,
-      side: l.side === "B" ? "Buy" : l.side === "S" ? "Sell" : null,
-      quantity: num(l.quantity),
-    })),
-  };
-  const notUsed = (label: string): KeyValueSpec["items"][number] => ({ label, value: NOT_USED, kind: "text" });
-  const specs: AnySpec[] = [
+  const curve = draftCurve(i);
+  const units = draftUnits(i);
+  const digest = payoffDigest(i);
+  const rows = i.payoffRows;
+  const positions = i.positions;
+  const kindName = { spread: "Spread", slope: "Slope", step: "Step" } as const;
+  const typeName = (t: DeskPosition["type"]) => (t === "C" ? "Call" : t === "P" ? "Put" : t === "F" ? "Futures" : null);
+  const ruleName = MARGIN_RULE_NAMES[i.marginRule];
+  return [
     kv("inputs-market", "1 Underlying And Market", [
       { label: "Underlying", value: text(i.underlying), kind: "text" },
       { label: "Valuation Date", value: text(i.valuationDate), kind: "date" },
@@ -84,9 +64,85 @@ function inputsSpecs(i: DeskInputs): AnySpec[] {
       { label: "Hedge Strike", value: num(i.hedgeStrike), kind: "integer" },
       { label: "Hedge Strike Source", value: i.hedgeStrikeAuto ? "Auto From Spot" : "Typed", kind: "text" },
     ]),
+    kv("inputs-terms", "2 Product Terms", [
+      { label: "Product Name", value: text(i.productName), kind: "text" },
+      { label: "Notional In Crore", value: num(i.notionalCr), kind: "number" },
+      { label: "Tenor In Days", value: num(i.tenorDays), kind: "integer" },
+      { label: "Coupon", value: num(i.coupon), kind: "percent" },
+      { label: "Start Level Uplift", value: num(i.startLevelUplift), kind: "percent" },
+      { label: "Start Level Rounding", value: num(i.startLevelRounding), kind: "integer" },
+      { label: "Start Level Rounds", value: i.startLevelDirection === "down" ? "Down" : "Up", kind: "text" },
+      { label: "Start Level Offset", value: num(i.startLevelOffset), kind: "integer" },
+      { label: "Rupee Strikes", value: i.roundRupeeStrikes ? "Rounded To Whole Points" : "Not Rounded", kind: "text" },
+    ]),
+    {
+      id: "inputs-payoff",
+      title: "3 Payoff Terms",
+      note: rows.length
+        ? "Each row adds a slope over its range, as % of the start level, and the rows add up. A Spread and a Step spread their amount over the rupee width; a Slope's slope is exact."
+        : "No payoff rows: the option positions are the product, each with its quantity typed.",
+      columns: [
+        { key: "row", label: "Row", kind: "text" },
+        { key: "kind", label: "Kind", kind: "text" },
+        { key: "from", label: "Lower % Or Level %", kind: "number", digits: 4 },
+        { key: "to", label: "Upper % Or Band", kind: "number", digits: 4 },
+        { key: "rate", label: "Participation, Slope Or Size", kind: "number", digits: 4 },
+        { key: "pays", label: "Pays", kind: "percent", digits: 3 },
+      ],
+      rows: rows.map((r, j) => {
+        const resolved = curve?.rows[j];
+        return {
+          row: `Row ${j + 1}`,
+          kind: kindName[r.kind],
+          from: num(r.kind === "step" ? r.level : r.lower),
+          to: r.kind === "spread" ? num(r.upper) : r.kind === "slope" ? (r.upper == null ? null : num(r.upper)) : num(r.band),
+          rate: r.kind === "spread" ? num(resolved?.kind === "spread" ? resolved.participation : (r.participation ?? NaN)) : r.kind === "slope" ? num(r.slope) : num(r.size),
+          pays: resolved?.kind === "spread" ? num(spreadAmount(resolved)) : resolved?.kind === "step" ? num(-resolved.size) : null,
+        };
+      }),
+    },
+    kv("inputs-payoff-facts", "Payoff", [
+      { label: "Payoff Anchor", value: i.payoffAnchor.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level", kind: "text" },
+      { label: "Anchor Return", value: num(i.payoffAnchor.value), kind: "percent" },
+      { label: "Cash Part", value: digest.cash, kind: "percent" },
+      { label: "Maximum Return", value: digest.max, kind: "percent" },
+      { label: "Minimum Return", value: digest.min, kind: "percent" },
+      { label: "Protection", value: digest.protection, kind: "percent" },
+      { label: "Level Of A 100% Loss", value: digest.lossLevel, kind: "number" },
+      { label: "Residual Futures", value: digest.residual, kind: "number" },
+    ]),
+    {
+      id: "inputs-positions",
+      title: "4 Option Positions",
+      note: "Each quantity follows the payoff unless typed: the change in its slope across the strike, measured on the rupee strikes. Buy Or Sell gives a typed quantity's sign.",
+      columns: [
+        { key: "position", label: "Position", kind: "text" },
+        { key: "level", label: "Strike %", kind: "number", digits: fullDigits(positions.map((p) => p.percent)) },
+        { key: "points", label: "Level In Points", kind: i.roundRupeeStrikes ? "integer" : "number" },
+        { key: "type", label: "Put, Call Or Futures", kind: "text" },
+        { key: "side", label: "Buy Or Sell", kind: "text" },
+        { key: "quantity", label: "Quantity", kind: "number", digits: 4 },
+        { key: "source", label: "Quantity Source", kind: "text" },
+        { key: "bidOffer", label: "Bid Or Offer", kind: "text" },
+      ],
+      rows: positions.map((p, j) => {
+        const unit = units?.units[j];
+        const side = p.side || (unit == null || !(Math.abs(unit) > 1e-9) ? "" : unit < 0 ? "S" : "B");
+        return {
+          position: `Position ${j + 1}`,
+          level: num(p.percent),
+          points: Number.isFinite(start) && Number.isFinite(p.percent) ? rupeeStrike(start, p.percent, i.roundRupeeStrikes) : null,
+          type: typeName(p.type),
+          side: side === "B" ? "Buy" : side === "S" ? "Sell" : null,
+          quantity: p.quantity !== null ? num(p.quantity) : unit != null ? num(Math.abs(unit)) : null,
+          source: p.quantity !== null ? "Typed" : "From The Payoff",
+          bidOffer: p.bidOffer === "O" ? "Offer" : p.bidOffer === "B" ? "Bid" : "Surface",
+        };
+      }),
+    },
     {
       id: "inputs-expiries",
-      title: "2 Observation Expiries",
+      title: "5 Observation Expiries",
       note: i.underlying ? `Every expiry is the last ${WEEKDAY_NAMES[EXPIRY_WEEKDAY[i.underlying]]} of its month.` : undefined,
       columns: [
         { key: "expiry", label: "Expiry", kind: "text" },
@@ -97,68 +153,21 @@ function inputsSpecs(i: DeskInputs): AnySpec[] {
         date: isValidYmd(i.expiryDates[j]) ? i.expiryDates[j]! : null,
       })),
     },
-    custom ? customStrikes : {
-      id: "inputs-strikes",
-      title: "3 Strikes And Spreads",
-      columns: [
-        { key: "strike", label: "Strike", kind: "text" },
-        { key: "level", label: "Level %", kind: "number", digits: fullDigits(k) },
-        { key: "points", label: "Level In Points", kind: "integer" },
-        { key: "type", label: "Option Type", kind: "text" },
-        { key: "side", label: "Buy Or Sell", kind: "text" },
-        { key: "units", label: "Units", kind: "number", digits: 3 },
-      ],
-      rows: k.map((pct, j) => ({
-        strike: `Strike ${j + 1}`,
-        level: num(pct),
-        points: Number.isFinite(start) && Number.isFinite(pct) ? rupeeStrike(start, pct) : null,
-        type: i.strikeOptionTypes[j] === "C" ? "Call" : i.strikeOptionTypes[j] === "P" ? "Put" : null,
-        side: i.strikeSides[j] === "B" ? "Buy" : i.strikeSides[j] === "S" ? "Sell" : null,
-        units: units.length ? num(units[j]!) : null,
-      })),
-    },
-    {
-      id: "inputs-spreads",
-      title: "Spreads",
-      columns: [
-        { key: "spread", label: "Spread", kind: "text" },
-        { key: "buy", label: "Buy Level", kind: "percent", digits: fullDigits(terms.spreads.map((s) => s.buy * 100)) },
-        { key: "sell", label: "Sell Level", kind: "percent", digits: fullDigits(terms.spreads.map((s) => s.sell * 100)) },
-        // Typed rates only: the page rounds the calculated top spread to 2 decimals, so it never widens the column.
-        { key: "participation", label: "Participation Rate", kind: "number", digits: fullDigits(i.participations.map((p) => p ?? NaN)) },
-      ],
-      rows: has ? terms.spreads.map((s, j) => ({ spread: `Spread ${j + 1}`, buy: num(s.buy), sell: num(s.sell), participation: num(s.participation) })) : [],
-    },
-    kv("inputs-rates", "4 Rates", [
+    kv("inputs-rates", "6 Rates", [
       { label: "NBFC Rate", value: num(i.nbfcRate), kind: "percent" },
       { label: "Premium Growth Rate", value: num(i.premiumRate), kind: "percent" },
       { label: "Margin Growth Rate", value: num(i.marginGrowthRate), kind: "percent", digits: 3 },
     ]),
-    kv("inputs-terms", "5 Product Terms", [
-      ...(custom
-        ? [notUsed(`Target ${u} Rise`), notUsed("Coupon"), notUsed("Protection"), notUsed("Decay"), notUsed("Decay Floor Level"), notUsed("Decay Reduction Below Floor")]
-        : ([
-            { label: `Target ${u} Rise`, value: has ? num(terms.target) : null, kind: "percent" },
-            { label: "Coupon", value: num(i.coupon), kind: "percent" },
-            { label: "Protection", value: has ? num(terms.protection) : null, kind: "percent" },
-            { label: "Decay", value: num(i.decay), kind: "number" },
-            { label: "Decay Floor Level", value: has ? num(terms.floorLevel) : null, kind: "percent", digits: 0 },
-            { label: "Decay Reduction Below Floor", value: num(i.floorUnits), kind: "number" },
-          ] satisfies KeyValueSpec["items"])),
-      { label: "Tenor In Days", value: num(i.tenorDays), kind: "integer" },
-      { label: "Start Level Uplift", value: num(i.startLevelUplift), kind: "percent" },
-      { label: "Notional In Crore", value: num(i.notionalCr), kind: "number" },
-    ]),
-    kv("inputs-volatility", "6 Volatility", [
+    kv("inputs-volatility", "7 Volatility", [
       { label: `${u} Daily Volatility`, value: num(i.dailyVol), kind: "percent", digits: 3 },
       { label: `${u} Annual Volatility`, value: num(annualVolFromDaily(i.dailyVol)), kind: "percent", digits: 3 },
       { label: "Volatility Source", value: Number.isFinite(i.dailyVol) ? (i.dailyVolSource === "calculated" ? "Calculated" : "Edited") : null, kind: "text" },
       { label: "History Window In Days", value: num(i.historyWindowDays), kind: "integer" },
     ]),
-    kv("inputs-desk", "7 Margin And Desk Terms", [
+    kv("inputs-desk", "8 Margin And Desk Terms", [
       { label: "Transaction Cost", value: num(i.transactionCost), kind: "percent" },
       { label: "Issuance Cost", value: num(i.issuanceCost), kind: "percent" },
-      { label: "Margin Cost", value: num(i.marginCost), kind: "percent" },
+      { label: "Margin Cost", value: i.marginRule === "asCost" ? NOT_USED : num(i.marginCost), kind: i.marginRule === "asCost" ? "text" : "percent" },
       { label: "Exposure Margin", value: num(i.exposureMargin), kind: "percent" },
       { label: "Futures Margin", value: num(i.futuresMargin), kind: "percent" },
       { label: "Exchange Forward Rate", value: num(i.exchangeForwardRate), kind: "percent" },
@@ -168,10 +177,33 @@ function inputsSpecs(i: DeskInputs): AnySpec[] {
       { label: "Shock Sigmas", value: num(i.stressSigmas), kind: "number" },
       { label: "Shock Days", value: num(i.stressDays), kind: "integer" },
       { label: "Volatility Multiplier", value: num(i.stressVolMultiplier), kind: "number" },
+      { label: "Margin Rule", value: ruleName, kind: "text" },
+      ...(i.marginRule === "deltaNotional" || i.marginRule === "fixedShare"
+        ? [{ label: i.marginRule === "fixedShare" ? "Margin Share Of Notional" : "Margin Rate", value: num(i.marginRate), kind: "percent" as const }]
+        : []),
+      ...(i.marginRule === "asCost"
+        ? [
+            { label: "Funding Rate", value: num(i.marginFundingRate), kind: "percent" as const },
+            { label: "Outstanding Ratio", value: num(i.marginOutstandingRatio), kind: "number" as const },
+          ]
+        : []),
+      { label: "Forward Growth Rule", value: GROWTH_RULE_NAMES[i.forwardGrowthRule], kind: "text" },
+      { label: "Rate Cap While Selling Forward", value: i.rateCapRule === "buyingCapPlus" ? "Buying Cap + 0.5%" : "Last Curve Point", kind: "text" },
     ]),
   ];
-  return custom ? specs.filter((spec) => spec.id !== "inputs-spreads") : specs;
 }
+
+const MARGIN_RULE_NAMES: Record<DeskInputs["marginRule"], string> = {
+  mtmZeroRow: "MTM 0% Row",
+  deltaNotional: "Delta × Spot × Rate",
+  fixedShare: "Fixed % Of Notional",
+  asCost: "As A Cost",
+};
+const GROWTH_RULE_NAMES: Record<DeskInputs["forwardGrowthRule"], string> = {
+  valuationMonth: "Valuation Month Fwd Sell Rate",
+  perExpiry: "Per Expiry, As Day 1 O26",
+  expiryRate: "Per Expiry Fwd Sell Rate",
+};
 
 /** The Market Data tab: headline, the surface with its reference strikes, the parameters and the rate curve. */
 function marketDataSpecs(market: MarketData, i: Pick<DeskInputs, "valuationDate" | "premiumRate" | "underlying">): AnySpec[] {

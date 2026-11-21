@@ -3,13 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
-import { autoHedgeStrike, defaultExpiryDates, defaultInputs, seedMarketData } from "@/lib/engine/defaults";
+import { autoHedgeStrike, defaultExpiryDates, seedMarketData } from "@/lib/engine/defaults";
 import { istTodayYmd } from "@/lib/engine/dates";
 import { priceBook } from "@/lib/engine/run-engine";
 import { deriveInputs } from "@/lib/inputs/derive";
 import type { HedgingFailure, HedgingResult, MarketData, PricingParams, Underlying, VolSurface } from "@/lib/engine/types";
 import { forwardMarket, normalizeVolSurface } from "@/lib/engine/vol-surface";
-import { blankInputs, isPriceable, type DeskInputs, type InputMode } from "@/lib/inputs/draft";
+import { blankInputs, defaultDraft, isPriceable, type DeskInputs, type InputMode } from "@/lib/inputs/draft";
 import { splitKeys } from "@/lib/inputs/run-keys";
 import type { CorrectionContext } from "@/lib/validation/corrections";
 import { fieldSection, fieldTestId, groupBySection, INPUT_SECTIONS, validateDeskInputs, type FieldError } from "@/lib/validation/inputRules";
@@ -97,7 +97,7 @@ const WARNING_TITLES: Record<string, string> = {
 function startInputs(mode: InputMode, levels: MarketLevels | null): DeskInputs {
   if (mode === "blank") return blankInputs();
   const spot = levels?.sensexLevel != null && levels.sensexLevel > 0 ? levels.sensexLevel : undefined;
-  return defaultInputs({ valuationDate: levels?.valuationDate ?? istTodayYmd(), spot });
+  return defaultDraft({ valuationDate: levels?.valuationDate ?? istTodayYmd(), spot });
 }
 
 /** Scroll to and focus the input of a field; a field not on the page yet, such as a row of an unpicked count, goes to its group. */
@@ -119,7 +119,7 @@ export function DeskProvider({ today, children }: {
 }) {
   const { alert, toast } = useDeskDialog();
   const [mode, setModeState] = useState<InputMode>("default");
-  const [inputs, setInputsState] = useState<DeskInputs>(() => defaultInputs({ valuationDate: today }));
+  const [inputs, setInputsState] = useState<DeskInputs>(() => defaultDraft({ valuationDate: today }));
   const [levels, setLevels] = useState<MarketLevels | null>(null);
   const [levelsLoading, setLevelsLoading] = useState(true);
   const [market, setMarket] = useState<MarketData>(() => seedMarketData());
@@ -343,7 +343,7 @@ export function DeskProvider({ today, children }: {
     }
     const u: Underlying = prev.underlying || "Sensex";
     const spot = spotFor(u, levelsRef.current) ?? (Number.isFinite(prev.spot) ? prev.spot : undefined);
-    const base = defaultInputs({ valuationDate: levelsRef.current?.valuationDate ?? istTodayYmd(), spot });
+    const base = defaultDraft({ valuationDate: levelsRef.current?.valuationDate ?? istTodayYmd(), spot });
     // The defaults are built for Sensex; a kept Nifty takes its own expiry weekday and hedge strike rule.
     setInputsState({ ...base, underlying: u, expiryDates: defaultExpiryDates(base.valuationDate, u), hedgeStrike: Number.isFinite(base.spot) ? autoHedgeStrike(base.spot, u) : NaN });
     void computeDailyVol({ underlying: u, windowDays: 365 });

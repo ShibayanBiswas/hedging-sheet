@@ -1,10 +1,11 @@
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { MAX_EXPIRIES, MIN_EXPIRIES, snapExpiry } from "@/lib/engine/schedule";
-import { MAX_LEG_QUANTITY, MAX_LEGS, MAX_SPREADS, MIN_LEGS, MIN_SPREADS } from "@/lib/engine/structure";
-import type { CustomLeg, OptionType, StrikeSide, Underlying } from "@/lib/engine/types";
+import { MAX_LEVEL, MAX_POSITION_QUANTITY, MAX_POSITIONS } from "@/lib/engine/payoff";
+import type { PositionType, StrikeSide, Underlying } from "@/lib/engine/types";
+import type { DeskPosition } from "@/lib/inputs/draft";
 
-/** At most this many rows in one paste: 10 expiries, or 10 strikes for 6 spreads. */
-const MAX_PASTE_ROWS = Math.max(MAX_EXPIRIES, MAX_SPREADS + 4);
+/** At most this many expiries in one paste. */
+const MAX_PASTE_ROWS = MAX_EXPIRIES;
 
 type BulkRow<T> = { raw: string; value: T | null; note?: string; error?: string };
 export type BulkResult<T> = { rows: Array<BulkRow<T>>; error: string | null; ok: boolean };
@@ -60,65 +61,34 @@ export function parseExpiryPaste(text: string, ctx: { valuationDate: string; und
   return { rows, error: tooFew ? `Paste at least ${MIN_EXPIRIES} expiry.` : null, ok: !tooFew && rows.every((r) => !r.error) };
 }
 
-export type PastedStrike = { percent: number; optionType: OptionType; side: StrikeSide | "" };
-
-const TYPE: Record<string, OptionType> = { p: "P", put: "P", c: "C", call: "C" };
+const TYPE: Record<string, PositionType> = { p: "P", put: "P", c: "C", call: "C", f: "F", fut: "F", futures: "F", future: "F" };
 const SIDE: Record<string, StrikeSide> = { b: "B", buy: "B", s: "S", sell: "S" };
 
 /**
- * Pasted strikes, one per line: Level %, then optionally Option Type (Put or Call) and Buy Or Sell.
- * 5 to 10 rows, one per strike of 1 to 6 spreads, in strictly descending order of level.
+ * Pasted option positions, one per line, in any order: Level %, then Put, Call or Futures, then optionally Buy Or Sell, then
+ * optionally the Quantity. A Quantity turns that position's Override on, Buy Or Sell giving its sign; without one the quantity
+ * follows the payoff. 1 to 20 rows; a level may repeat, as a straddle needs.
  */
-export function parseStrikePaste(text: string): BulkResult<PastedStrike> {
+export function parsePositionPaste(text: string): BulkResult<DeskPosition> {
   const lines = splitRows(text);
-  if (!lines.length) return { rows: [], error: "Paste one strike per line: Level %, Option Type, Buy Or Sell.", ok: false };
-  if (lines.length > MAX_PASTE_ROWS) return { rows: [], error: `At most ${MAX_PASTE_ROWS} strikes can be pasted; this paste has ${lines.length}.`, ok: false };
-  let prev = Infinity;
-  const rows = lines.map((cells): BulkRow<PastedStrike> => {
+  if (!lines.length) return { rows: [], error: "Paste one position per line: Level %, Put, Call Or Futures, Buy Or Sell, Quantity.", ok: false };
+  if (lines.length > MAX_POSITIONS) return { rows: [], error: `At most ${MAX_POSITIONS} positions can be pasted; this paste has ${lines.length}.`, ok: false };
+  const rows = lines.map((cells): BulkRow<DeskPosition> => {
     const raw = cells.join(" · ");
     const percent = Number((cells[0] ?? "").replace(/[%\s]/g, ""));
     if (!cells[0] || !Number.isFinite(percent)) return { raw, value: null, error: "The level is not a number." };
-    if (!(percent > 0 && percent <= 500)) return { raw, value: null, error: "The level must be above 0% and at most 500%." };
-    const typeText = (cells[1] ?? "p").toLowerCase();
-    const optionType = TYPE[typeText];
-    if (!optionType) return { raw, value: null, error: "Option Type must be Put or Call." };
+    if (!(percent > 0 && percent <= MAX_LEVEL)) return { raw, value: null, error: `The level must be above 0% and at most ${MAX_LEVEL}%.` };
+    const type = TYPE[(cells[1] ?? "p").toLowerCase()];
+    if (!type) return { raw, value: null, error: "The type must be Put, Call or Futures." };
     const sideText = (cells[2] ?? "").toLowerCase();
     const side: StrikeSide | "" | undefined = sideText ? SIDE[sideText] : "";
-    if (side === undefined) return { raw, value: null, error: "Buy Or Sell must be Buy or Sell." };
-    const value = { percent, optionType, side };
-    if (!(percent < prev)) return { raw, value, error: "Levels must fall from one row to the next." };
-    prev = percent;
-    return { raw, value };
-  });
-  const min = MIN_SPREADS + 4;
-  const max = MAX_SPREADS + 4;
-  const countError = rows.length < min || rows.length > max ? `Paste ${min} to ${max} strikes, for 1 to ${MAX_SPREADS} spreads.` : null;
-  return { rows, error: countError, ok: !countError && rows.every((r) => !r.error) };
-}
-
-/**
- * Pasted Custom Option Book legs, one per line: Level %, Put or Call, Buy or Sell, then the Quantity, 1 when left out.
- * 1 to 10 rows in any order; a level may repeat.
- */
-export function parseLegPaste(text: string): BulkResult<CustomLeg> {
-  const lines = splitRows(text);
-  if (!lines.length) return { rows: [], error: "Paste one leg per line: Level %, Put Or Call, Buy Or Sell, Quantity.", ok: false };
-  if (lines.length > MAX_LEGS) return { rows: [], error: `At most ${MAX_LEGS} legs can be pasted; this paste has ${lines.length}.`, ok: false };
-  const rows = lines.map((cells): BulkRow<CustomLeg> => {
-    const raw = cells.join(" · ");
-    const percent = Number((cells[0] ?? "").replace(/[%\s]/g, ""));
-    if (!cells[0] || !Number.isFinite(percent)) return { raw, value: null, error: "The level is not a number." };
-    if (!(percent > 0 && percent <= 500)) return { raw, value: null, error: "The level must be above 0% and at most 500%." };
-    const optionType = TYPE[(cells[1] ?? "").toLowerCase()];
-    if (!optionType) return { raw, value: null, error: "Option Type must be Put or Call." };
-    const side = SIDE[(cells[2] ?? "").toLowerCase()];
-    if (!side) return { raw, value: null, error: "Buy Or Sell must be Buy or Sell." };
-    const quantity = cells[3] ? Number(cells[3].replace(/,/g, "")) : 1;
-    if (!(Number.isFinite(quantity) && quantity > 0 && quantity <= MAX_LEG_QUANTITY)) {
-      return { raw, value: null, error: `The quantity must be above 0 and at most ${MAX_LEG_QUANTITY}; Buy Or Sell gives the sign.` };
+    if (side === undefined) return { raw, value: null, error: "Buy Or Sell must be Buy or Sell, or left out to follow the payoff." };
+    if (!cells[3]) return { raw, value: { percent, type, side, quantity: null } };
+    const quantity = Number(cells[3].replace(/,/g, ""));
+    if (!(Number.isFinite(quantity) && quantity > 0 && quantity <= MAX_POSITION_QUANTITY)) {
+      return { raw, value: null, error: `The quantity must be above 0 and at most ${MAX_POSITION_QUANTITY}; Buy Or Sell gives the sign.` };
     }
-    return { raw, value: { percent, optionType, side, quantity } };
+    return { raw, value: { percent, type, side, quantity } };
   });
-  const countError = rows.length < MIN_LEGS ? `Paste ${MIN_LEGS} to ${MAX_LEGS} legs.` : null;
-  return { rows, error: countError, ok: !countError && rows.every((r) => !r.error) };
+  return { rows, error: null, ok: rows.every((r) => !r.error) };
 }

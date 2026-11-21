@@ -824,14 +824,3 @@ export function totalLossFall(inputs: PricingInputs): number | null {
   return Number.isFinite(level) ? 1 - level / 100 : null;
 }
 
-// ------------------------------------------------------------------ older Custom Option Book, while the Inputs page edits legs
-
-/** The older Custom Option Book's leg bounds. The Option Positions section replaces them with MIN_POSITIONS and MAX_POSITIONS. */
-export const MIN_LEGS = 1;
-export const MAX_LEGS = 10;
-export const MAX_LEG_QUANTITY = MAX_POSITION_QUANTITY;
-
-/** The older inputs' Custom Option Book: empty Payoff Terms with every quantity typed. */
-export function isCustomBook(inputs: Pick<PricingInputs, "bookMode">): boolean {
-  return inputs.bookMode === "custom";
-}

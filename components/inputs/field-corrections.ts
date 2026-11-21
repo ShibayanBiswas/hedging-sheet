@@ -8,17 +8,15 @@ import { focusField, useDesk } from "@/lib/context/desk-provider";
 import { correctNumber } from "@/lib/validation/corrections";
 import { allowedRange, numberFieldRules } from "@/lib/validation/inputRules";
 
-/** The note testid of a field: note-floorUnits, note-strikePercents-1. */
+/** The note testid of a field: note-coupon, note-positions-1-percent. */
 export const noteTestId = (field: string) => `note-${field.replace(/\./g, "-")}`;
 
-/** Notes on the strike, spread, leg and term fields go when those rows are rebuilt: a new count, a paste or the other book. */
-export const isStrikeNote = (f: string) => /^(strikePercents|strikeSides|participations|customLegs)\./.test(f) || f === "target" || f === "protection" || f === "floorLevel";
 
 /**
  * The rules behind each typed number. A value that breaks one never reaches the inputs while it is typed; on leaving the
  * field or Enter it becomes the corrected value, through `apply`, with a note under the field until the field is edited
  * again. Only this field changes. Text that is no number goes back to the last value with a popup.
- * `field` names the rule, such as target or strikePercents.0, and `noteField` the note, when a row shares one.
+ * `field` names the rule, such as coupon or positions.0.percent, and `noteField` the note, when a row shares one.
  */
 export function useCorrect() {
   const { inputs, setNote, correctionContext } = useDesk();

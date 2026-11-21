@@ -1,10 +1,11 @@
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { EXPIRY_WEEKDAY, medianExpiryIndex, WEEKDAY_NAMES } from "@/lib/engine/schedule";
-import { deriveTerms, isCustomBook, startLevel } from "@/lib/engine/structure";
+import { startLevel } from "@/lib/engine/structure";
 import type { HedgingResult, MarketData, Underlying } from "@/lib/engine/types";
 import { fmtCrore, fmtNumber, fmtPercent } from "@/lib/format";
 import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
+import { payoffDigest } from "@/lib/inputs/positions";
 import { marginHeadline, pricerHeadline, productHeadline, summaryHeadline, vegaHeadline, displayCell, type OutputTab, type TableSpec } from "@/lib/tables";
 
 /** Input: typed or fetched. Calculation: derived from earlier stages. Check: tests a result. Output: what a result tab shows. */
@@ -53,6 +54,13 @@ export function expiryRuleText(u: Underlying | ""): string {
   return u ? `Last ${WEEKDAY_NAMES[EXPIRY_WEEKDAY[u]]} Of Each Month` : "Last Expiry Day Of Each Month";
 }
 
+/** The payoff in a sentence: the coupon and where it is reached, the protection, and the decay below it when there is one. */
+function payoffWords(coupon: number, target: number, protection: number | null, leverage: number | null): string {
+  const guard = protection != null && protection > 0 ? `, is protected down to -${pct(protection)}` : "";
+  const decay = leverage != null ? `, and loses at a decay of ${num(leverage)} below it` : "";
+  return `The client gets the ${pct(coupon)} coupon at or above a ${pct(target)} rise${guard}${decay}.`;
+}
+
 /** Every stage of the pipeline, in the order the simulation runs them. */
 export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market: MarketData } | null, opts: { market: MarketData; history?: VolHistory | null }): AtlasStage[] {
   const u = underlyingName(i);
@@ -60,20 +68,23 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
   const n = Number.isInteger(i.expiryCount) ? i.expiryCount : 0;
   const dates = i.expiryDates.slice(0, n).filter((d) => isValidYmd(d));
   const hedgeIndex = i.hedgeExpiryIndex ?? medianExpiryIndex(n);
-  const k = i.strikePercents;
-  const has = k.length > 0;
-  const terms = deriveTerms(i);
+  const book = i.positions;
+  const levels = book.map((p) => p.percent).filter(Number.isFinite);
+  const has = levels.length > 0;
   const start = Number.isFinite(i.spot) && Number.isFinite(i.startLevelUplift) ? startLevel(i) : NaN;
-  const calls = i.strikeOptionTypes.filter((t) => t === "C").length;
-  const puts = i.strikeOptionTypes.filter((t) => t === "P").length;
+  const count = (pick: (p: (typeof book)[number]) => boolean) => book.filter(pick).length;
+  const calls = count((p) => p.type === "C");
+  const puts = count((p) => p.type === "P");
+  const futures = count((p) => p.type === "F");
   const s = opts.market.surface;
   const legs = r?.pricer.legs ?? [];
   const last = <T>(build: (res: HedgingResult) => T): T | null => (r ? build(r) : null);
-  // A Custom Option Book prices its typed legs: no coupon, spreads, protection or decay.
-  const custom = isCustomBook(i);
-  const book = i.customLegs ?? [];
-  const bookLevels = book.map((l) => l.percent).filter(Number.isFinite);
-  const count = (pick: (l: (typeof book)[number]) => boolean) => book.filter(pick).length;
+  // With no payoff rows the positions are the product: no coupon, spreads, protection or decay.
+  const custom = i.payoffRows.length === 0;
+  const digest = payoffDigest(i);
+  // The goal seek's target: the cash part once the positions are in, else the typed Coupon.
+  const target = digest.cash ?? i.coupon;
+  const kinds = `${calls} call and ${puts} put${futures ? `, ${futures} futures` : ""}`;
 
   const stages: Array<Omit<AtlasStage, "feeds">> = [
     {
@@ -81,12 +92,12 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       title: "Inputs",
       kind: "Input",
       description: custom
-        ? `${u} custom option book of ${num(i.notionalCr)} Crore valued on ${date(i.valuationDate)}: ${book.length} ${book.length === 1 ? "leg" : "legs"}, tenor ${num(i.tenorDays, 0)} days, NBFC rate ${pct(i.nbfcRate)} and premium growth rate ${pct(i.premiumRate)}.`
-        : `${u} product of ${num(i.notionalCr)} Crore valued on ${date(i.valuationDate)}: coupon ${pct(i.coupon)}, tenor ${num(i.tenorDays, 0)} days, NBFC rate ${pct(i.nbfcRate)} and premium growth rate ${pct(i.premiumRate)}.`,
+        ? `${u} custom option book of ${num(i.notionalCr)} Crore valued on ${date(i.valuationDate)}: ${book.length} ${book.length === 1 ? "position" : "positions"}, tenor ${num(i.tenorDays, 0)} days, NBFC rate ${pct(i.nbfcRate)} and premium growth rate ${pct(i.premiumRate)}.`
+        : `${u} ${i.productName.trim() || "product"} of ${num(i.notionalCr)} Crore valued on ${date(i.valuationDate)}: coupon ${pct(target)}, tenor ${num(i.tenorDays, 0)} days, NBFC rate ${pct(i.nbfcRate)} and premium growth rate ${pct(i.premiumRate)}.`,
       uses: [],
       rule: "Every Value Typed Or Defaulted On The Inputs Tab, Checked Against Its Allowed Range",
       lastRun: last((res) => [
-        isCustomBook(res.inputs) ? { label: "Book", value: "Custom Option Book" } : { label: "Coupon", value: pct(res.inputs.coupon) },
+        res.structure.payoff.bookOnly ? { label: "Book", value: "Custom Option Book" } : { label: "Coupon", value: pct(res.pricer.header.coupon) },
         { label: "Notional In Crore", value: num(res.inputs.notionalCr) },
         { label: "Tenor In Days", value: num(res.inputs.tenorDays, 0) },
       ]),
@@ -97,7 +108,9 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       kind: "Input",
       description: `The ${u} close of ${num(i.spot)} on ${date(i.valuationDate)} sets the start level of ${num(start, 0)}.`,
       uses: ["inputs"],
-      rule: `Start Level: Spot Times ${num(1 + i.startLevelUplift, 3)}, Rounded Up To The Next 100`,
+      rule: `Start Level: Spot Times ${num(1 + i.startLevelUplift, 3)}, Rounded ${i.startLevelDirection === "down" ? "Down" : "Up"} To The Next ${num(i.startLevelRounding, 0)}${
+        Number.isFinite(i.startLevelOffset) && i.startLevelOffset !== 0 ? `, Plus ${num(i.startLevelOffset, 0)} Points` : ""
+      }`,
       lastRun: last((res) => [
         { label: `${res.underlyingLabel} Spot`, value: num(res.inputs.spot) },
         { label: "Start Level", value: num(res.structure.startLevel, 0) },
@@ -119,19 +132,19 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
     },
     {
       id: "strikes",
-      title: "Strikes And Spreads",
+      title: "Option Positions",
       kind: "Calculation",
       description: custom
-        ? bookLevels.length
-          ? `${book.length} custom option book ${book.length === 1 ? "leg" : "legs"}, from ${num(Math.max(...bookLevels))}% down to ${num(Math.min(...bookLevels))}% of the start level: ${count((l) => l.optionType === "C")} call and ${count((l) => l.optionType === "P")} put, ${count((l) => l.side === "B")} bought and ${count((l) => l.side === "S")} sold.`
-          : "No legs until the number of legs is picked."
+        ? has
+          ? `${book.length} custom option book ${book.length === 1 ? "position" : "positions"}, from ${num(Math.max(...levels))}% down to ${num(Math.min(...levels))}% of the start level: ${kinds}, ${count((p) => p.side === "B")} bought and ${count((p) => p.side === "S")} sold.`
+          : "No positions until one is added."
         : has
-          ? `${k.length} strikes for ${terms.nSpreads} ${terms.nSpreads === 1 ? "spread" : "spreads"}, from ${num(Math.max(...k))}% down to ${num(Math.min(...k))}% of the start level: ${calls} call and ${puts} put.`
-          : "No strikes until the number of spreads is picked.",
+          ? `${book.length} ${book.length === 1 ? "position" : "positions"} for ${i.payoffRows.length} payoff ${i.payoffRows.length === 1 ? "row" : "rows"}, from ${num(Math.max(...levels))}% down to ${num(Math.min(...levels))}% of the start level: ${kinds}.`
+          : "No positions until one is added, or Positions From Payoff is pressed.",
       uses: ["inputs", "live-close"],
       rule: custom
-        ? "Strike In Points: Start Level Times Level %, Rounded; Units: Each Leg's Quantity, Negative Where Sold"
-        : "Strike In Points: Start Level Times Strike %, Rounded; Strikes: Spreads Plus 4",
+        ? "Strike In Points: Start Level Times Strike %, Rounded; Units: Each Position's Typed Quantity, Negative Where Sold"
+        : "Strike In Points: Start Level Times Strike %, Rounded; Units: The Change In The Payoff's Slope Across The Strike",
       lastRun: last((res) => [
         { label: "Strikes", value: num(res.structure.strikes.length, 0) },
         { label: "Highest In Points", value: num(Math.max(...res.structure.strikes.map((x) => x.strike)), 0) },
@@ -179,8 +192,8 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       title: "Option Pricing",
       kind: "Calculation",
       description: custom
-        ? `${book.length && n ? book.length * n : "-"} legs: ${book.length || "-"} book legs times ${n || "-"} expiries, each priced on its forward with the surface volatility; a call is priced as a call, with no futures leg.`
-        : `${has && n ? k.length * n : "-"} legs: ${has ? k.length : "-"} strikes times ${n || "-"} expiries, each priced on its forward with the surface volatility.`,
+        ? `${book.length && n ? book.length * n : "-"} legs: ${book.length || "-"} book positions times ${n || "-"} expiries, each priced on its forward with the surface volatility; a call is priced as a call, with no futures leg.`
+        : `${has && n ? book.length * n : "-"} legs: ${has ? book.length : "-"} positions times ${n || "-"} expiries, each priced on its forward with the surface volatility.`,
       uses: ["strikes", "surface", "forwards", "volatility"],
       rule: custom ? "Black Price On The Forward, Discounted, For The Leg's Own Put Or Call; Each Greek By Bumping Its Input" : "Black Price On The Forward, Discounted; Each Greek By Bumping Its Input",
       lastRun: last((res) => [
@@ -194,12 +207,12 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       kind: "Check",
       description: custom
         ? "Finds the Inbuilt that makes the pots return the notional at maturity; the legs pay the book's own payoff on top."
-        : `Finds the Inbuilt that makes the achieved coupon equal the target coupon of ${pct(i.coupon)}.`,
+        : `Finds the Inbuilt that makes the achieved coupon equal the target coupon of ${pct(target)}.`,
       uses: ["option-pricing", "inputs"],
       rule: custom ? "The Pots Return The Notional Within One Billionth" : "Achieved Coupon Equals The Target Coupon Within One Billionth",
       lastRun: last((res) => [
         { label: "Inbuilt", value: pct(res.summary.actualInbuilt, 3) },
-        ...(isCustomBook(res.inputs) ? [] : [{ label: "Achieved Coupon", value: pct(res.pricer.header.achievedCoupon) }]),
+        ...(res.structure.payoff.bookOnly ? [] : [{ label: "Achieved Coupon", value: pct(res.pricer.header.achievedCoupon) }]),
         { label: "Iterations", value: num(res.diagnostics.solverIterations, 0) },
       ]),
     },
@@ -247,16 +260,16 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       kind: "Output",
       description: custom
         ? "The client gets the book's own payoff: each leg's units times its put or call payoff at expiry, summed, on top of the notional the pots return."
-        : has
-          ? `The client gets the ${pct(i.coupon)} coupon at or above a ${pct(terms.target)} rise, is protected down to -${pct(terms.protection)}, and loses at a decay of ${num(i.decay)} below it.`
-          : "The payoff needs the strikes.",
+        : digest.kinks.length
+          ? payoffWords(digest.reach ?? target, digest.kinks[0]!.level / 100 - 1, digest.protection, digest.leverage)
+          : "The payoff needs its rows.",
       uses: ["inputs", "strikes", "goal-seek"],
       rule: custom
         ? "Book Payoff: Each Leg's Units Times Its Payoff At Expiry, Summed; No Coupon, Protection Or Decay"
         : "Coupon At Or Above The Target; Protection Down To The Protection Level; Decay Below It",
       lastRun: last((res) => {
         const zero = res.productDescription.payoff.find((p) => Math.abs(p.performance) < 1e-9);
-        if (isCustomBook(res.inputs)) {
+        if (res.structure.payoff.bookOnly) {
           const returns = res.productDescription.payoff.map((p) => p.clientReturn);
           return [
             { label: "Return At 0%", value: pct(zero!.clientReturn) },
@@ -286,9 +299,9 @@ export function atlasInsights(run: { result: HedgingResult; market: MarketData }
   out.push({
     id: "inbuilt",
     title: "What Drives The Inbuilt",
-    text: isCustomBook(r.inputs)
+    text: r.structure.payoff.bookOnly
       ? `The Inbuilt of ${pct(s.actualInbuilt, 3)} is what is left once the ${crore(r.productDescription.nbfcCr)} NBFC pot and the option book worth ${crore(s.totalPremiumCr)} return the notional; the custom option book pays its own payoff on top.`
-      : `The Inbuilt of ${pct(s.actualInbuilt, 3)} buys an option book worth ${crore(s.totalPremiumCr)}, which has to pay the ${pct(r.inputs.coupon)} coupon on top of the ${crore(r.productDescription.nbfcCr)} NBFC pot.`,
+      : `The Inbuilt of ${pct(s.actualInbuilt, 3)} buys an option book worth ${crore(s.totalPremiumCr)}, which has to pay the ${pct(r.pricer.header.coupon)} coupon on top of the ${crore(r.productDescription.nbfcCr)} NBFC pot.`,
   });
 
   const legs = [...s.legs].sort((a, b) => Math.abs(b.premiumCr) - Math.abs(a.premiumCr));
@@ -298,7 +311,7 @@ export function atlasInsights(run: { result: HedgingResult; market: MarketData }
     out.push({
       id: "top-strike",
       title: "The Strike With The Most Premium",
-      text: `The ${num(top.strikePercent)}% ${top.optionType === "C" ? "call" : "put"} at ${num(top.strike, 0)}, ${top.side === "B" ? "bought" : "sold"}, carries ${crore(top.premiumCr)}: ${pct(share)} of the gross premium.`,
+      text: `The ${num(top.strikePercent)}% ${top.optionType === "C" ? "call" : top.optionType === "F" ? "futures" : "put"} at ${num(top.strike, 0)}, ${top.side === "B" ? "bought" : "sold"}, carries ${crore(top.premiumCr)}: ${pct(share)} of the gross premium.`,
     });
   }
 

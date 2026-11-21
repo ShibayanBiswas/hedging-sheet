@@ -1,10 +1,11 @@
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
+import { MAX_LEVEL, MAX_POSITION_QUANTITY, MAX_POSITIONS } from "@/lib/engine/payoff";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { MAX_EXPIRIES, MIN_EXPIRIES, validateSchedule } from "@/lib/engine/schedule";
-import { MAX_LEG_QUANTITY, MAX_LEGS, MAX_SPREADS, MIN_LEGS, MIN_SPREADS, validateStructure } from "@/lib/engine/structure";
-import type { HedgeInputs } from "@/lib/engine/types";
+import { validateStructure } from "@/lib/engine/structure";
+import type { PricingInputs } from "@/lib/engine/types";
 import { NUMBER_LOCALE } from "@/lib/format";
-import { blankInputs, underlyingName, type DeskInputs } from "@/lib/inputs/draft";
+import { blankInputs, underlyingName, type DeskInputs, type DeskRow } from "@/lib/inputs/draft";
 
 /**
  * Every input rule, shared by the field check on each edit and the full check behind Run Simulation.
@@ -12,10 +13,11 @@ import { blankInputs, underlyingName, type DeskInputs } from "@/lib/inputs/draft
  */
 export const INPUT_SECTIONS = [
   "Underlying And Market",
-  "Observation Expiries",
-  "Strikes And Spreads",
-  "Rates",
   "Product Terms",
+  "Payoff Terms",
+  "Option Positions",
+  "Observation Expiries",
+  "Rates",
   "Volatility",
   "Margin And Desk Terms",
 ] as const;
@@ -23,7 +25,7 @@ export const INPUT_SECTIONS = [
 export type InputSection = (typeof INPUT_SECTIONS)[number];
 
 export type FieldError = {
-  /** Input key, such as spot, strikePercents.2 or expiryDates.0. The field's test id is input-<key with dots as dashes>. */
+  /** Input key, such as spot, positions.2.percent or expiryDates.0. The field's test id is input-<key with dots as dashes>. */
   field: string;
   label: string;
   message: string;
@@ -46,20 +48,25 @@ type NumberRule = {
   percent?: boolean;
   /** A whole multiple of this step, such as 100 points for the hedge strike. */
   step?: number;
+  /** Optional: blank is allowed, and only a typed value is checked. */
+  optional?: boolean;
+  /** Read only under these margin rules; otherwise never required and never checked. */
+  rules?: Array<DeskInputs["marginRule"]>;
 };
 
 const rules: NumberRule[] = [
   { key: "spot", label: (u) => `${u} Spot`, section: "Underlying And Market", min: 0, max: 1_000_000 },
   { key: "hedgeStrike", label: () => "Hedge Strike", section: "Underlying And Market", min: 0, max: 1_000_000, step: 100 },
+  { key: "notionalCr", label: () => "Notional In Crore", section: "Product Terms", min: 0, max: 100_000 },
+  { key: "tenorDays", label: () => "Tenor In Days", section: "Product Terms", min: 1, max: 3650, minInclusive: true, integer: true },
+  // Optional: a Spread whose participation is blank takes what is left of it, and a typed one is checked against the payoff.
+  { key: "coupon", label: () => "Coupon", section: "Product Terms", min: -1, max: 10, minInclusive: true, percent: true, optional: true },
+  { key: "startLevelUplift", label: () => "Start Level Uplift", section: "Product Terms", min: 0, max: 0.1, minInclusive: true, percent: true },
+  { key: "startLevelRounding", label: () => "Start Level Rounding", section: "Product Terms", min: 1, max: 10_000, minInclusive: true, integer: true },
+  { key: "startLevelOffset", label: () => "Start Level Offset", section: "Product Terms", min: -100_000, max: 100_000, minInclusive: true },
   { key: "nbfcRate", label: () => "NBFC Rate", section: "Rates", min: 0, max: 1, minInclusive: true, percent: true },
   { key: "premiumRate", label: () => "Premium Growth Rate", section: "Rates", min: 0, max: 1, minInclusive: true, percent: true },
   { key: "marginGrowthRate", label: () => "Margin Growth Rate", section: "Rates", min: 0, max: 1, minInclusive: true, percent: true },
-  { key: "coupon", label: () => "Coupon", section: "Product Terms", min: 0, max: 10, percent: true },
-  { key: "decay", label: () => "Decay", section: "Product Terms", min: 0, max: 10 },
-  { key: "floorUnits", label: () => "Decay Reduction Below Floor", section: "Product Terms", min: 0, max: 10, minInclusive: true },
-  { key: "tenorDays", label: () => "Tenor In Days", section: "Product Terms", min: 1, max: 3650, minInclusive: true, integer: true },
-  { key: "startLevelUplift", label: () => "Start Level Uplift", section: "Product Terms", min: 0, max: 0.1, minInclusive: true, percent: true },
-  { key: "notionalCr", label: () => "Notional In Crore", section: "Product Terms", min: 0, max: 100_000 },
   { key: "dailyVol", label: (u) => `${u} Daily Volatility`, section: "Volatility", min: 0, max: 0.1, percent: true },
   { key: "transactionCost", label: () => "Transaction Cost", section: "Margin And Desk Terms", min: 0, max: 0.2, minInclusive: true, percent: true },
   { key: "issuanceCost", label: () => "Issuance Cost", section: "Margin And Desk Terms", min: 0, max: 0.2, minInclusive: true, percent: true },
@@ -73,13 +80,19 @@ const rules: NumberRule[] = [
   { key: "stressVolMultiplier", label: () => "Volatility Multiplier", section: "Margin And Desk Terms", min: 0, max: 10 },
   { key: "exposureMargin", label: () => "Exposure Margin", section: "Margin And Desk Terms", min: 0, max: 1, minInclusive: true, percent: true },
   { key: "futuresMargin", label: () => "Futures Margin", section: "Margin And Desk Terms", min: 0, max: 1, minInclusive: true, percent: true },
+  { key: "marginRate", label: () => "Margin Rate", section: "Margin And Desk Terms", min: 0, max: 1, minInclusive: true, percent: true, rules: ["deltaNotional", "fixedShare"] },
+  { key: "marginFundingRate", label: () => "Funding Rate", section: "Margin And Desk Terms", min: 0, max: 1, minInclusive: true, percent: true, rules: ["asCost"] },
+  { key: "marginOutstandingRatio", label: () => "Outstanding Ratio", section: "Margin And Desk Terms", min: 0, max: 10, minInclusive: true, rules: ["asCost"] },
 ];
 
-const STRIKE_RULE = { min: 0, max: 500 } as const;
-const PARTICIPATION_RULE = { min: 0, max: 100 } as const;
-const QUANTITY_RULE = { min: 0, max: MAX_LEG_QUANTITY } as const;
-/** Product terms a Custom Option Book does not use: they are never required and never checked there. */
-const PRODUCT_ONLY_KEYS = new Set<keyof DeskInputs>(["coupon", "decay", "floorUnits"]);
+/** Levels run above 0% to 500% of start, a Slope from 0%. */
+const LEVEL_RULE = { min: 0, max: MAX_LEVEL } as const;
+/** A Spread's participation, a Slope's slope and a Step's size: any sign, a give-back being negative. */
+const RATE_RULE = { min: -100, max: 100, minInclusive: true } as const;
+const QUANTITY_RULE = { min: 0, max: MAX_POSITION_QUANTITY } as const;
+const BAND_RULE = { min: 0, max: MAX_LEVEL } as const;
+/** The payoff anchor's return: from a 100% loss to 1,000%. */
+const ANCHOR_RULE = { min: -1, max: 10, minInclusive: true, percent: true } as const;
 
 export type NumberFieldRule = {
   field: string;
@@ -94,7 +107,34 @@ export type NumberFieldRule = {
   step?: number;
 };
 
-/** Every number field and its range for the inputs in hand: the fixed fields, then each strike and typed participation. */
+const rowName = (i: number) => `Row ${i + 1}`;
+const positionName = (i: number) => `Position ${i + 1}`;
+
+/** The number fields of a payoff row: [field, label, rule], in the row's order. */
+function rowFields(row: DeskRow, i: number): Array<[string, string, { min: number; max: number; minInclusive?: boolean; percent?: boolean }]> {
+  const f = (k: string) => `payoffRows.${i}.${k}`;
+  if (row.kind === "spread") {
+    const out: Array<[string, string, { min: number; max: number; minInclusive?: boolean }]> = [
+      [f("lower"), `${rowName(i)} Lower %`, LEVEL_RULE],
+      [f("upper"), `${rowName(i)} Upper %`, LEVEL_RULE],
+    ];
+    if (row.participation !== null) out.push([f("participation"), `${rowName(i)} Participation`, RATE_RULE]);
+    return out;
+  }
+  if (row.kind === "slope") {
+    const out: Array<[string, string, { min: number; max: number; minInclusive?: boolean }]> = [[f("lower"), `${rowName(i)} Lower %`, { ...LEVEL_RULE, minInclusive: true }]];
+    if (row.upper !== null) out.push([f("upper"), `${rowName(i)} Upper %`, LEVEL_RULE]);
+    out.push([f("slope"), `${rowName(i)} Slope`, RATE_RULE]);
+    return out;
+  }
+  return [
+    [f("level"), `${rowName(i)} Level %`, LEVEL_RULE],
+    [f("band"), `${rowName(i)} Band In Points`, BAND_RULE],
+    [f("size"), `${rowName(i)} Size`, { ...RATE_RULE, percent: true }],
+  ];
+}
+
+/** Every number field and its range for the inputs in hand: the fixed fields, then each payoff row's and each position's. */
 export function numberFieldRules(inputs: DeskInputs): NumberFieldRule[] {
   const u = underlyingName(inputs);
   const out: NumberFieldRule[] = rules.map((r) => ({
@@ -108,35 +148,32 @@ export function numberFieldRules(inputs: DeskInputs): NumberFieldRule[] {
     percent: Boolean(r.percent),
     step: r.step,
   }));
-  inputs.strikePercents.forEach((_, i) =>
-    out.push({ field: `strikePercents.${i}`, label: `Strike ${i + 1}`, section: "Strikes And Spreads", ...STRIKE_RULE, minInclusive: false, integer: false, percent: false }),
-  );
-  inputs.participations.forEach((p, j) => {
-    if (p === null) return;
-    out.push({ field: `participations.${j}`, label: `Spread ${j + 1} Participation Rate`, section: "Strikes And Spreads", ...PARTICIPATION_RULE, minInclusive: false, integer: false, percent: false });
+  inputs.payoffRows.forEach((row, i) => {
+    for (const [field, label, rule] of rowFields(row, i)) {
+      out.push({ field, label, section: "Payoff Terms", min: rule.min, max: rule.max, minInclusive: Boolean(rule.minInclusive), integer: false, percent: Boolean(rule.percent) });
+    }
   });
-  (inputs.customLegs ?? []).forEach((_, i) => {
-    out.push(
-      { field: `customLegs.${i}.percent`, label: `Leg ${i + 1} Level %`, section: "Strikes And Spreads", ...STRIKE_RULE, minInclusive: false, integer: false, percent: false },
-      { field: `customLegs.${i}.quantity`, label: `Leg ${i + 1} Quantity`, section: "Strikes And Spreads", ...QUANTITY_RULE, minInclusive: false, integer: false, percent: false },
-    );
+  out.push({ field: "payoffAnchor.value", label: inputs.payoffAnchor.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level", section: "Payoff Terms", ...ANCHOR_RULE, integer: false });
+  inputs.positions.forEach((p, i) => {
+    out.push({ field: `positions.${i}.percent`, label: `${positionName(i)} Strike %`, section: "Option Positions", ...LEVEL_RULE, minInclusive: false, integer: false, percent: false });
+    if (p.quantity !== null) out.push({ field: `positions.${i}.quantity`, label: `${positionName(i)} Quantity`, section: "Option Positions", ...QUANTITY_RULE, minInclusive: false, integer: false, percent: false });
   });
   return out;
 }
 
 /**
- * Every field Run Simulation requires, for a product with this many expiries and spreads:
- * the fields that are empty in Blank Inputs, plus the expiry and strike rows the counts create.
+ * Every field Run Simulation requires for a product with this many expiries, payoff rows and positions: the fields that are
+ * empty in Blank Inputs, plus the expiry, row and position fields the counts create.
  */
-export function requiredFields(expiryCount: number, nSpreads: number): FieldError[] {
+export function requiredFields(expiryCount: number, rows: DeskRow["kind"][] = [], positions = 0): FieldError[] {
+  const blankRow = (kind: DeskRow["kind"]): DeskRow =>
+    kind === "spread" ? { kind, lower: NaN, upper: NaN, participation: NaN } : kind === "slope" ? { kind, lower: NaN, upper: NaN, slope: NaN } : { kind, level: NaN, band: NaN, size: NaN };
   const sized: DeskInputs = {
     ...blankInputs(),
     expiryCount,
     expiryDates: Array.from({ length: expiryCount }, () => ""),
-    strikePercents: Array.from({ length: nSpreads + 4 }, () => NaN),
-    strikeOptionTypes: Array.from({ length: nSpreads + 4 }, () => ""),
-    strikeSides: Array.from({ length: nSpreads + 4 }, () => ""),
-    participations: [...Array.from({ length: nSpreads - 1 }, () => NaN), null],
+    payoffRows: rows.map(blankRow),
+    positions: Array.from({ length: positions }, () => ({ percent: NaN, type: "", side: "", quantity: null })),
   };
   const fields = new Map<string, FieldError>();
   for (const e of [...validateDeskInputs(blankInputs(), { today: "9999-12-31" }), ...validateDeskInputs(sized, { today: "9999-12-31" })]) {
@@ -214,45 +251,32 @@ export const INLINE_ONLY_CODES = new Set(["coupon-exceeded", "strike-side"]);
 
 /** Engine issue fields mapped to input keys. */
 function mapEngineField(field: string): { field: string; section: InputSection; label: string } {
-  const strike = /^strikes\.(\d+)$/.exec(field);
-  if (strike) return { field: `strikePercents.${strike[1]}`, section: "Strikes And Spreads", label: `Strike ${Number(strike[1]) + 1}` };
-  const side = /^strikeSides\.(\d+)$/.exec(field);
-  if (side) return { field, section: "Strikes And Spreads", label: `Strike ${Number(side[1]) + 1} Buy Or Sell` };
-  const spread = /^spreads\.(\d+)$/.exec(field);
-  if (spread) return { field, section: "Strikes And Spreads", label: `Spread ${Number(spread[1]) + 1}` };
-  const participation = /^participations\.(\d+)$/.exec(field);
-  if (participation) return { field, section: "Strikes And Spreads", label: `Spread ${Number(participation[1]) + 1} Participation Rate` };
+  const position = /^positions\.(\d+)\.(\w+)$/.exec(field);
+  if (position) {
+    const names: Record<string, string> = { percent: "Strike %", type: "Put, Call Or Futures", side: "Buy Or Sell", quantity: "Quantity" };
+    return { field, section: "Option Positions", label: `${positionName(Number(position[1]))} ${names[position[2]!] ?? position[2]}` };
+  }
+  const row = /^payoffRows\.(\d+)\.(\w+)$/.exec(field);
+  if (row) return { field, section: "Payoff Terms", label: `${rowName(Number(row[1]))} ${row[2]![0]!.toUpperCase()}${row[2]!.slice(1)}` };
   const expiry = /^expiryDates\.(\d+)$/.exec(field);
   if (expiry) return { field, section: "Observation Expiries", label: `Expiry ${Number(expiry[1]) + 1}` };
   const map: Record<string, { section: InputSection; label: string; field?: string }> = {
-    spreads: { section: "Strikes And Spreads", label: "Number Of Spreads", field: "spreadCount" },
+    positions: { section: "Option Positions", label: "Option Positions", field: "positionCount" },
+    positionCount: { section: "Option Positions", label: "Number Of Positions" },
+    payoffRows: { section: "Payoff Terms", label: "Payoff Terms" },
+    "payoffAnchor.value": { section: "Payoff Terms", label: "Payoff Anchor" },
+    "payoffAnchor.kind": { section: "Payoff Terms", label: "Payoff Anchor", field: "payoffAnchor.value" },
     coupon: { section: "Product Terms", label: "Coupon" },
-    protection: { section: "Product Terms", label: "Protection" },
-    floorUnits: { section: "Product Terms", label: "Decay Reduction Below Floor" },
     tenorDays: { section: "Product Terms", label: "Tenor In Days" },
+    startLevelOffset: { section: "Product Terms", label: "Start Level Offset" },
+    marginRate: { section: "Margin And Desk Terms", label: "Margin Rate" },
+    marginFundingRate: { section: "Margin And Desk Terms", label: "Funding Rate" },
+    marginOutstandingRatio: { section: "Margin And Desk Terms", label: "Outstanding Ratio" },
     expiryCount: { section: "Observation Expiries", label: "Number Of Expiry Dates" },
     expiryDates: { section: "Observation Expiries", label: "Expiries" },
   };
   const m = map[field];
   return { field: m?.field ?? field, section: m?.section ?? "Product Terms", label: m?.label ?? field };
-}
-
-/** The field rules of a Custom Option Book: 1 to 10 legs, each with a Level %, a Put or Call, a Buy or Sell and a quantity. */
-function legErrors(legs: NonNullable<DeskInputs["customLegs"]>): FieldError[] {
-  const out: FieldError[] = [];
-  const section: InputSection = "Strikes And Spreads";
-  if (!legs.length) out.push({ field: "legCount", label: "Number Of Legs", section, kind: "required", message: "Pick the number of legs." });
-  else if (legs.length > MAX_LEGS) out.push({ field: "legCount", label: "Number Of Legs", section, kind: "invalid", message: `Use ${MIN_LEGS} to ${MAX_LEGS} legs.` });
-  legs.forEach((leg, i) => {
-    const name = `Leg ${i + 1}`;
-    const level = checkNumber(leg.percent, STRIKE_RULE, `${name} Level %`);
-    if (level) out.push({ field: `customLegs.${i}.percent`, label: `${name} Level %`, section, ...level });
-    if (!leg.optionType) out.push({ field: `customLegs.${i}.optionType`, label: `${name} Option Type`, section, kind: "required", message: "Select Put or Call." });
-    if (!leg.side) out.push({ field: `customLegs.${i}.side`, label: `${name} Buy Or Sell`, section, kind: "required", message: "Select Buy or Sell." });
-    const quantity = checkNumber(leg.quantity, QUANTITY_RULE, `${name} Quantity`);
-    if (quantity) out.push({ field: `customLegs.${i}.quantity`, label: `${name} Quantity`, section, ...quantity });
-  });
-  return out;
 }
 
 /**
@@ -275,13 +299,44 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
     push({ field: "valuationDate", label: "Valuation Date", section: "Underlying And Market", kind: "invalid", message: "Valuation Date cannot be in the future.", fix: "Use today or an earlier date." });
   }
 
-  const custom = inputs.bookMode === "custom";
   for (const rule of rules) {
-    if (custom && PRODUCT_ONLY_KEYS.has(rule.key)) continue;
+    if (rule.rules && !rule.rules.includes(inputs.marginRule)) continue;
+    const value = inputs[rule.key] as number;
+    if (rule.optional && Number.isNaN(value)) continue;
     const label = rule.label(u);
-    const r = checkNumber(inputs[rule.key] as number, rule, label);
+    const r = checkNumber(value, rule, label);
     if (r) push({ field: String(rule.key), label, section: rule.section, ...r });
   }
+
+  // Payoff Terms: each row's numbers; then the anchor, once there is a row to anchor.
+  inputs.payoffRows.forEach((row, i) => {
+    for (const [field, label, rule] of rowFields(row, i)) {
+      const r = checkNumber((row as unknown as Record<string, number>)[field.split(".")[2]!]!, rule, label);
+      if (r) push({ field, label, section: "Payoff Terms", ...r });
+    }
+  });
+  if (inputs.payoffRows.length) {
+    const label = inputs.payoffAnchor.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level";
+    const r = checkNumber(inputs.payoffAnchor.value, ANCHOR_RULE, label);
+    if (r) push({ field: "payoffAnchor.value", label, section: "Payoff Terms", ...r });
+  }
+
+  // Option Positions: 1 to 20, each with a strike and a type, and a typed quantity where the Override is on.
+  if (!inputs.positions.length) {
+    push({ field: "positionCount", label: "Option Positions", section: "Option Positions", kind: "required", message: "Add a position, or press Positions From Payoff." });
+  } else if (inputs.positions.length > MAX_POSITIONS) {
+    push({ field: "positionCount", label: "Option Positions", section: "Option Positions", kind: "invalid", message: `Use 1 to ${MAX_POSITIONS} positions.` });
+  }
+  inputs.positions.forEach((p, i) => {
+    const name = positionName(i);
+    const level = checkNumber(p.percent, LEVEL_RULE, `${name} Strike %`);
+    if (level) push({ field: `positions.${i}.percent`, label: `${name} Strike %`, section: "Option Positions", ...level });
+    if (!p.type) push({ field: `positions.${i}.type`, label: `${name} Put, Call Or Futures`, section: "Option Positions", kind: "required", message: "Select Put, Call or Futures." });
+    if (p.quantity !== null) {
+      const q = checkNumber(p.quantity, QUANTITY_RULE, `${name} Quantity`);
+      if (q) push({ field: `positions.${i}.quantity`, label: `${name} Quantity`, section: "Option Positions", ...q });
+    }
+  });
 
   // Observation expiries
   const count = inputs.expiryCount;
@@ -303,44 +358,12 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
     }
   }
 
-  // Strikes and spreads. A Custom Option Book has its legs instead, and none of the product's rules across fields.
-  if (custom) {
-    for (const e of legErrors(inputs.customLegs ?? [])) push(e);
-  } else {
-    const k = inputs.strikePercents;
-    const n = k.length - 4;
-    const spreadsOk = n >= MIN_SPREADS && n <= MAX_SPREADS;
-    if (!k.length) {
-      push({ field: "spreadCount", label: "Number Of Spreads", section: "Strikes And Spreads", kind: "required", message: "Pick the number of spreads." });
-    } else if (!spreadsOk) {
-      push({ field: "spreadCount", label: "Number Of Spreads", section: "Strikes And Spreads", kind: "invalid", message: `Use ${MIN_SPREADS} to ${MAX_SPREADS} spreads.` });
-    }
-    k.forEach((v, i) => {
-      const label = `Strike ${i + 1}`;
-      const r = checkNumber(v, STRIKE_RULE, label);
-      if (r) push({ field: `strikePercents.${i}`, label, section: "Strikes And Spreads", ...r });
-      if (!inputs.strikeOptionTypes[i]) {
-        push({ field: `strikeOptionTypes.${i}`, label: `Strike ${i + 1} Option Type`, section: "Strikes And Spreads", kind: "required", message: "Select Put or Call." });
-      }
-      if (!inputs.strikeSides[i]) {
-        push({ field: `strikeSides.${i}`, label: `Strike ${i + 1} Buy Or Sell`, section: "Strikes And Spreads", kind: "required", message: "Select Buy or Sell." });
-      }
-    });
-    inputs.participations.forEach((p, j) => {
-      if (p == null) return;
-      const label = `Spread ${j + 1} Participation Rate`;
-      const r = checkNumber(p, PARTICIPATION_RULE, label);
-      if (r) push({ field: `participations.${j}`, label, section: "Strikes And Spreads", ...r });
-    });
-
-    // Rules across fields, once the fields they read are filled.
-    const strikesFilled = spreadsOk && k.every((v) => Number.isFinite(v) && v > 0);
-    const termsFilled = strikesFilled && Number.isFinite(inputs.coupon) && Number.isFinite(inputs.decay) && Number.isFinite(inputs.floorUnits);
-    if (termsFilled && inputs.participations.every((p) => p == null || Number.isFinite(p))) {
-      for (const issue of validateStructure(inputs as HedgeInputs)) {
-        const mapped = mapEngineField(issue.field);
-        push({ ...mapped, kind: "invalid", message: issue.message, code: issue.code, fix: issue.fix });
-      }
+  // Rules across rows and positions, once every field they read is in.
+  const filled = !errors.some((e) => (e.section === "Payoff Terms" || e.section === "Option Positions") && e.kind === "required") && Number.isFinite(inputs.spot) && Number.isFinite(inputs.startLevelUplift);
+  if (filled && inputs.positions.length) {
+    for (const issue of validateStructure(inputs as unknown as PricingInputs)) {
+      const mapped = mapEngineField(issue.field);
+      push({ ...mapped, kind: "invalid", message: issue.message, code: issue.code, fix: issue.fix });
     }
   }
   const scheduleFilled =
@@ -351,7 +374,7 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
     inputs.tenorDays > 0 &&
     inputs.expiryDates.slice(0, count).every((d) => isValidYmd(d));
   if (scheduleFilled) {
-    for (const issue of validateSchedule(inputs as HedgeInputs).errors) {
+    for (const issue of validateSchedule(inputs as unknown as PricingInputs).errors) {
       const mapped = mapEngineField(issue.field);
       push({ ...mapped, kind: "invalid", message: issue.message, code: issue.code, fix: issue.fix });
     }
@@ -362,16 +385,19 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
 }
 
 /**
- * The fill order: step 2 opens once the Underlying and Valuation Date are filled, step 3 once every expiry is,
- * and steps 4 to 7 together once the strikes and spreads are. Only empty fields hold a step: a rule across
- * fields broken later never locks the step being typed in.
+ * The fill order: Product Terms opens once the Underlying and Valuation Date are filled, Payoff Terms once Product Terms is,
+ * Option Positions once every payoff row is, Observation Expiries once there is a position and each is filled, and the last
+ * three together once every expiry is. Only empty fields hold a step: a rule across fields broken later never locks the step
+ * being typed in.
  */
 export function unlockedSteps(errors: FieldError[]): number {
   const missing = errors.filter((e) => e.kind === "required");
   const clean = (section: InputSection) => !missing.some((e) => e.section === section);
   if (missing.some((e) => e.field === "underlying" || e.field === "valuationDate")) return 1;
-  if (!clean("Observation Expiries")) return 2;
-  if (!clean("Strikes And Spreads")) return 3;
+  if (!clean("Product Terms")) return 2;
+  if (!clean("Payoff Terms")) return 3;
+  if (!clean("Option Positions")) return 4;
+  if (!clean("Observation Expiries")) return 5;
   return INPUT_SECTIONS.length;
 }
 
@@ -385,7 +411,10 @@ export function fieldSection(field: string): InputSection {
   const key = field.split(".")[0]!;
   const rule = rules.find((r) => r.key === key);
   if (rule) return rule.section;
-  if (/^(strike|participations|spreads|spreadCount|customLegs|legCount)/.test(key)) return "Strikes And Spreads";
+  if (/^(positions|positionCount)$/.test(key)) return "Option Positions";
+  if (/^(payoffRows|payoffAnchor)$/.test(key)) return "Payoff Terms";
+  if (/^(productName|startLevelDirection|roundRupeeStrikes)$/.test(key)) return "Product Terms";
+  if (/^(marginRule|forwardGrowthRule|rateCapRule)$/.test(key)) return "Margin And Desk Terms";
   if (key.startsWith("expiry") || key === "hedgeExpiryIndex") return "Observation Expiries";
   if (key === "underlying" || key === "valuationDate") return "Underlying And Market";
   if (key === "dailyVol" || key === "historyWindowDays") return "Volatility";
@@ -394,8 +423,6 @@ export function fieldSection(field: string): InputSection {
 
 /** The data-testid of the input that holds a field. */
 export function fieldTestId(field: string): string {
-  const spread = /^spreads\.(\d+)$/.exec(field);
-  if (spread) return `input-spreads-${spread[1]}-sell`;
-  if (field === "spreadCount") return "input-spreadCount";
+  if (field === "positionCount") return "positions-add";
   return `input-${field.replace(/\./g, "-")}`;
 }
