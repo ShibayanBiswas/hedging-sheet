@@ -15,7 +15,7 @@ import type { Underlying } from "@/lib/engine/types";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { volatilityFetch } from "@/lib/test/mocks/volatility";
 
-export type MarketVolatility = {
+type MarketVolatility = {
   underlying: Underlying;
   /** A fraction: 0.0086 is 0.86% a day. */
   dailyVol: number;
@@ -32,7 +32,7 @@ export type VolatilityAnswer = MarketVolatility | { error: string };
 export const MAX_WALK_BACK_DAYS = 10;
 
 /** Each underlying's symbol in the file. */
-export const FOVOLT_SYMBOL = { Nifty: "NIFTY", Sensex: "SENSEX" } as const satisfies Record<Underlying, string>;
+const FOVOLT_SYMBOL = { Nifty: "NIFTY", Sensex: "SENSEX" } as const satisfies Record<Underlying, string>;
 
 /** NSE Clearing's archive: one file per trading day, named for its date. */
 export function fovoltUrl(ymd: string): string {
