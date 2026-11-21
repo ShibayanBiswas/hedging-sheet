@@ -1,13 +1,57 @@
 export type Underlying = "Nifty" | "Sensex";
 export type OptionType = "P" | "C";
+/** What an option position holds: a Put, a Call or a Futures position. */
+export type PositionType = OptionType | "F";
 /** Buy or Sell at a strike. */
 export type StrikeSide = "B" | "S";
 export type BidOffer = "B" | "O";
 type DailyVolSource = "calculated" | "overridden" | "fallback";
-/** Product Payoff prices the workbook product from its terms; Custom Option Book prices the typed legs as they are. */
+/**
+ * Older saved inputs only. "custom" was the Custom Option Book: it is now empty Payoff Terms with every position's quantity
+ * typed, and converts to that on the way in.
+ */
 export type BookMode = "product" | "custom";
 
-/** One leg of a Custom Option Book. The quantity is in units per start level of notional, as Pricer row 47; Sell makes it negative. */
+/**
+ * One payoff row. Levels are % of the start level. Every row adds a slope over its range, and the rows add up.
+ * A Spread and a Step spread their amount over the rupee width; a Slope row's slope is exact.
+ */
+export type PayoffRow =
+  /** Pays Participation × (Upper − Lower) ÷ 100 between the two levels; a blank Participation takes what is left of the Coupon. */
+  | { kind: "spread"; lower: number; upper: number; participation: number | null }
+  /** Adds the slope from Lower to Upper; a blank Upper runs without limit. */
+  | { kind: "slope"; lower: number; upper: number | null; slope: number }
+  /** A drop of Size across the Band points below the Level, as the protection outflow step. */
+  | { kind: "step"; level: number; band: number; size: number };
+
+/** What fixes the payoff's height: the return at the start level, or the return on the top plateau above every row. */
+export type PayoffAnchor = { kind: "start" | "plateau"; value: number };
+
+/** One option position: a Put, Call or Futures at a strike, its quantity from the payoff unless typed. */
+export type OptionPosition = {
+  /** Strike as % of start. */
+  percent: number;
+  type: PositionType;
+  /** "" follows the payoff's sign. A typed side against it is the strike-side error, unless the quantity is typed. */
+  side: StrikeSide | "";
+  /** Null is automatic, from the payoff. A number is the Override: above zero, in units per start level of notional; Buy Or Sell gives the sign. */
+  quantity: number | null;
+  /** Absent is the surface parameter's Bid Or Offer. */
+  bidOffer?: BidOffer;
+};
+
+/** How the margin pot V is sized, Pricer V5. */
+export type MarginRule = "mtmZeroRow" | "deltaNotional" | "fixedShare" | "asCost";
+/**
+ * Pricer row 28: one Fwd Sell rate for the valuation month (G0's 'Pricing Params'!H69); the Day 1 O26 rule at each expiry's own
+ * Fwd Sell rate (workbooks 1, 2, 5 and 6, row 36); or each expiry's Fwd Sell rate as it is (workbooks 3 and 4, row 36's INDEX).
+ */
+export type ForwardGrowthRule = "valuationMonth" | "perExpiry" | "expiryRate";
+/** 'Pricing Params'!O2: the last curve point, or the buying forward cap plus 0.5%. */
+export type RateCapRule = "lastCurvePoint" | "buyingCapPlus";
+export type RoundingDirection = "up" | "down";
+
+/** One leg of a Custom Option Book, older saved inputs only. The quantity is in units per start level of notional, as Pricer row 47; Sell makes it negative. */
 export type CustomLeg = {
   /** Level as percent of start, 100 for at the start level. */
   percent: number;
@@ -26,7 +70,11 @@ export type SpreadInput = {
   participation: number;
 };
 
-export type HedgeInputs = {
+/**
+ * What the engine prices: Payoff Terms and Option Positions, or the older strike fields, which convert to rows on the way in
+ * (legacyPayoffRows). Every older field is optional here.
+ */
+export type PricingInputs = {
   underlying: Underlying;
   /** YYYY-MM-DD, today in IST by default. */
   valuationDate: string;
@@ -39,27 +87,55 @@ export type HedgeInputs = {
   premiumRate: number;
   marginGrowthRate: number;
 
-  /** Maximum coupon, 1.025 for 102.5 percent. */
+  /** Maximum coupon, 1.025 for 102.5 percent. Optional with Payoff Terms: NaN when not set; a blank Spread participation derives from it. */
   coupon: number;
-  decay: number;
   tenorDays: number;
 
+  /** The Product Description title, such as Accelerator. Absent reads Accelerator, or Custom Option Book for a payoff with no rows. */
+  productName?: string;
+  /** The payoff as rows. Absent prices the older strike fields below, converted by legacyPayoffRows. */
+  payoffRows?: PayoffRow[];
+  /** Absent is a return of 0 at the start level. */
+  payoffAnchor?: PayoffAnchor;
+  /** 1 to 20 positions in any order, independent of the rows. */
+  positions?: OptionPosition[];
+  /** Rupee strikes rounded to whole points, Pricer row 27; absent is true. Workbook 5 does not round. */
+  roundRupeeStrikes?: boolean;
+  /** The Start Level rounds up (absent) or down to the rounding step. */
+  startLevelDirection?: RoundingDirection;
+  /** Points added after the rounding, such as +100 for QUOTIENT(spot, 100) × 100 + 100. Absent is 0. */
+  startLevelOffset?: number;
+  /** Absent is mtmZeroRow, today's MTM 0% row. */
+  marginRule?: MarginRule;
+  /** Delta × Spot × Rate: the rate; Fixed % Of Notional: the share. */
+  marginRate?: number;
+  /** As A Cost: the funding rate the futures margin costs, 3% in workbooks 5 and 6. */
+  marginFundingRate?: number;
+  /** As A Cost: outstanding margin ÷ outstanding structured products, averaged with the book's own futures margin. */
+  marginOutstandingRatio?: number;
+  /** Absent is valuationMonth, 'Pricing Params'!H69. */
+  forwardGrowthRule?: ForwardGrowthRule;
+  /** Absent is lastCurvePoint. */
+  rateCapRule?: RateCapRule;
+
+  /** Older inputs: the downside participation below protection. */
+  decay?: number;
   /**
-   * Strikes as percent of start, highest first. The first nSpreads + 1 are the spread levels,
+   * Older inputs: strikes as percent of start, highest first. The first nSpreads + 1 are the spread levels,
    * then the protection strike, the protection outflow step and the decay floor.
    */
-  strikePercents: number[];
-  /** One per spread, bottom spread first. Null is derived: 1 below the top, coupon-derived at the top. */
-  participations: Array<number | null>;
-  /** Units bought at the floor strike. Slope below the floor is decay minus this. */
-  floorUnits: number;
-  /** One per strike, highest first. A call strike carries a futures leg, so the book replicates the same payoff. */
-  strikeOptionTypes: OptionType[];
-  /** One per strike, highest first. It must match the sign of the derived units: Sell below zero, Buy above. */
-  strikeSides: StrikeSide[];
-  /** Absent is Product Payoff, so every saved and fixture input prices as it always has. */
+  strikePercents?: number[];
+  /** Older inputs: one per spread, bottom spread first. Null is derived: 1 below the top, coupon-derived at the top. */
+  participations?: Array<number | null>;
+  /** Older inputs: units bought at the floor strike. Slope below the floor is decay minus this. */
+  floorUnits?: number;
+  /** Older inputs: one per strike, highest first. A call strike carries a futures leg, so the book replicates the same payoff. */
+  strikeOptionTypes?: OptionType[];
+  /** Older inputs: one per strike, highest first. It must match the sign of the derived units: Sell below zero, Buy above. */
+  strikeSides?: StrikeSide[];
+  /** Older inputs: absent is Product Payoff. */
   bookMode?: BookMode;
-  /** Custom Option Book only: 1 to 10 legs in any order; a level may repeat, as a straddle needs. */
+  /** Older inputs, Custom Option Book only: the legs in any order; a level may repeat, as a straddle needs. */
   customLegs?: CustomLeg[];
 
   expiryCount: number;
@@ -95,9 +171,21 @@ export type HedgeInputs = {
   hedgeVolOverride: number | null;
 };
 
+/** The older inputs, every strike field filled: what defaultInputs builds and the fixtures hold. The engine prices them as rows. */
+export type HedgeInputs = PricingInputs & {
+  decay: number;
+  strikePercents: number[];
+  participations: Array<number | null>;
+  floorUnits: number;
+  strikeOptionTypes: OptionType[];
+  strikeSides: StrikeSide[];
+};
+
 export type PricingParamPoint = {
   date: string;
   volBump: number;
+  /** 'Pricing Params' column D, the Vol - Bid/Offer add-on an Offer leg takes on top of the bump. Absent is 0. */
+  volBidOffer?: number;
   fwdSellRate: number;
   incMargin?: number;
   fullMargin?: number;
@@ -149,6 +237,7 @@ export type OptionPricing = {
   spot: number;
   strike: number;
   maturity: string;
+  /** A Futures position prices with a call's caps and dividend factor, so it reads "C" here and futures below. */
   optionType: OptionType;
   days: number;
   upperMaturity: string | null;
@@ -173,21 +262,32 @@ export type OptionPricing = {
   rho: number;
 };
 
-/** A Custom Option Book strike is a "leg": it has no product role. */
-export type StrikeRole = "spread" | "protection" | "outflow" | "floor" | "leg";
+/**
+ * The payoff rows a strike bounds: a spread level, the top (protection) or foot (outflow) of a step, the end of a negative
+ * slope (floor) or of a positive one (slope). A position with no payoff rows around it is a "leg".
+ */
+export type StrikeRole = "spread" | "protection" | "outflow" | "floor" | "slope" | "leg";
 
 export type StrikeSlot = {
   /** Strike as percent of start, 137. */
   percent: number;
-  /** Rupee strike, ROUND(start × percent / 100). */
+  /** Rupee strike, ROUND(start × percent / 100), unrounded when the rupee strikes are not rounded. */
   strike: number;
   roles: StrikeRole[];
   units: number;
-  optionType: OptionType;
+  optionType: PositionType;
   side: StrikeSide;
+  /** The position's own Bid Or Offer, absent for the surface parameter's. */
+  bidOffer?: BidOffer;
+  /** A call where the payoff wants a put: it carries a short futures leg, so call plus futures is the put. */
+  parityFutures: boolean;
+  /** The quantity is typed rather than derived from the payoff. */
+  overridden: boolean;
 };
 
 export type PricerLeg = OptionPricing & {
+  /** A Futures position: valued at the parity value discount × (forward − strike), with no vega. */
+  futures: boolean;
   /** What the surface gives this leg, whether or not it is overridden; the Pricer cell goes back to it on a reset. */
   surfaceVolatility: number;
   strikePercent: number;
@@ -258,7 +358,7 @@ export type MarginRow = {
   totalRequirementPercent: number;
 };
 
-type PayoffRow = {
+type PayoffGridRow = {
   performance: number;
   clientReturn: number;
   maturityValueCr: number;
@@ -268,7 +368,7 @@ type PayoffRow = {
 export type SummaryLeg = {
   strikePercent: number;
   strike: number;
-  optionType: OptionType;
+  optionType: PositionType;
   side: StrikeSide;
   units: number;
   quantityLakh: number;
@@ -285,13 +385,53 @@ export type ValidationIssue = {
   fix?: string;
 };
 
-export type HedgingResult = {
+/** The payoff as the outputs show it, whichever way it was entered. */
+export type PayoffSummary = {
+  /** No payoff rows: the positions are the product, as the Custom Option Book was. */
+  bookOnly: boolean;
+  /** Compiled from the older strike fields. */
+  legacy: boolean;
+  /** The rows, each Spread's participation resolved. */
+  rows: Array<
+    | { kind: "spread"; lower: number; upper: number; participation: number; derived: boolean }
+    | { kind: "slope"; lower: number; upper: number | null; slope: number }
+    | { kind: "step"; level: number; band: number; size: number }
+  >;
+  /** Where the payoff bends, % of start, highest first: each needs a position. */
+  kinks: number[];
+  /** A − 1: what the pots pay on top of the book, the goal seek's target. */
+  cashPart: number;
+  /** B, the futures left over: 0 for a book that replicates the payoff. */
+  residualFutures: number;
+  /** The slope above every row. Null with no payoff rows, as every value here that does not apply. */
+  topSlope: number | null;
+  /** 1 − the lowest level down to which the start level's return holds. */
+  protection: number | null;
+  /** Pricer E14: the protection drop, the Steps' sizes summed. */
+  protectionLoss: number | null;
+  /** The highest level, % of start, at which the client has lost everything; null when it never happens. */
+  totalLossLevel: number | null;
+  /** The steepest downside slope: the decay. Null for a payoff with none. */
+  leverage: number | null;
+  /** The highest kink less 100%. */
+  targetLevel: number | null;
+  /** The decay floor as a fraction of start: the highest level below 100% where a falling Slope row ends. */
+  floorLevel: number | null;
+  /** The return the upside spreads reach, or the top plateau: what the Coupon is checked against. */
+  couponReach: number | null;
+  /** The highest return up to 500% of start; null when the payoff rises without limit. */
+  maxReturn: number | null;
+  /** Bottom spread first, as typed. */
+  spreads: Array<{ lower: number; upper: number; participation: number; derived: boolean; amount: number }>;
+};
+
+export type HedgingResult<I extends PricingInputs = PricingInputs> = {
   ok: true;
-  inputs: HedgeInputs;
+  inputs: I;
   underlyingLabel: Underlying;
   warnings: ValidationIssue[];
   schedule: { expiries: string[]; hedgeExpiry: string; maturityDate: string };
-  structure: { startLevel: number; strikes: StrikeSlot[]; spreadParticipations: number[]; maxCoupon: number };
+  structure: { startLevel: number; strikes: StrikeSlot[]; spreadParticipations: number[]; maxCoupon: number; payoff: PayoffSummary };
   pricer: {
     header: {
       startLevel: number;
@@ -386,7 +526,7 @@ export type HedgingResult = {
       leverage: number;
       targetLevel: number;
     };
-    payoff: PayoffRow[];
+    payoff: PayoffGridRow[];
   };
   dayOneVegaHedge: {
     quantity: number;

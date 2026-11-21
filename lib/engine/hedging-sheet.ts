@@ -7,19 +7,21 @@ import { brentSolve } from "@/lib/engine/solver";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import {
   buildStrikes,
+  cashPart,
   clientReturn,
-  deriveTerms,
-  isCustomBook,
   payoffBookGap,
   payoffLevels,
+  payoffSummary,
   preTaxIrr,
+  resolvePayoff,
   startLevel,
-  upsideCash,
+  structureWarnings,
+  totalLossFall,
   validateStructure,
 } from "@/lib/engine/structure";
 import type {
   BidOffer,
-  HedgeInputs,
+  PricingInputs,
   HedgeMarginRow,
   HedgeRow,
   HedgingFailure,
@@ -28,6 +30,7 @@ import type {
   MarketData,
   OptionPricing,
   OptionType,
+  PositionType,
   PricerLeg,
   SummaryLeg,
   ValidationIssue,
@@ -58,7 +61,7 @@ type PriceRequest = {
   spot: number;
   strike: number;
   maturity: string;
-  optionType: OptionType;
+  optionType: PositionType;
   bidOffer: BidOffer;
   growth: number;
   discount: number;
@@ -69,25 +72,40 @@ type PriceRequest = {
   curve: ReturnType<typeof readRateCurve>;
 };
 
+/**
+ * A Futures position's value per contract: the parity value discount × (forward − strike), with the same bump-and-reprice
+ * Greeks as an option. Delta is the discounted forward's, about 1; it has no gamma and no vega.
+ */
+function futuresGreeks(args: { spot: number; strike: number; days: number; growth: number; discount: number }) {
+  const value = (spot: number, days: number, growth: number, discount: number) =>
+    Math.exp((-1 * discount * days) / 365) * (Math.exp((growth * days) / 365) * spot - args.strike);
+  const { spot, days, growth, discount } = args;
+  const price = value(spot, days, growth, discount);
+  return {
+    price,
+    delta: value(spot + 0.5, days, growth, discount) - value(spot - 0.5, days, growth, discount),
+    gamma: value(spot + 1, days, growth, discount) + value(spot - 1, days, growth, discount) - 2 * price,
+    theta: value(spot, days - 1, growth, discount) - price,
+    vega: 0,
+    rho: value(spot, days, growth + 0.01, discount + 0.01) - price,
+  };
+}
+
+/** The rules of an option type for a Futures position, which is a call less a put: a call's caps and dividend factor. */
+const asOption = (type: PositionType): OptionType => (type === "P" ? "P" : "C");
+
 function priceOption(req: PriceRequest): OptionPricing {
   // Pricer B20 − B26: days to maturity.
   const days = daysBetween(req.valuationDate, req.maturity);
   // Pricer rows 35 and 49 to 53: price and bump-and-reprice Greeks.
-  const g = bsGreeks({
-    spot: req.spot,
-    strike: req.strike,
-    days,
-    growth: req.growth,
-    discount: req.discount,
-    vol: req.vol,
-    type: req.optionType,
-  });
+  const args = { spot: req.spot, strike: req.strike, days, growth: req.growth, discount: req.discount };
+  const g = req.optionType === "F" ? futuresGreeks(args) : bsGreeks({ ...args, vol: req.vol, type: req.optionType });
   return {
     valuationDate: req.valuationDate,
     spot: req.spot,
     strike: req.strike,
     maturity: req.maturity,
-    optionType: req.optionType,
+    optionType: asOption(req.optionType),
     days,
     upperMaturity: req.curve.upperMaturity,
     lowerMaturity: req.curve.lowerMaturity,
@@ -114,7 +132,7 @@ function priceOption(req: PriceRequest): OptionPricing {
 }
 
 /** Dividend points are Sensex index points; Nifty scales them by the ratio of the two anchors. */
-function dividendScale(inputs: HedgeInputs, market: MarketData): number {
+function dividendScale(inputs: PricingInputs, market: MarketData): number {
   if (inputs.underlying === "Sensex") return 1;
   const nifty = referenceUnderlyingPrice(market.surface, inputs.spot);
   const sensex = referenceSensexPrice(market.surface);
@@ -122,42 +140,32 @@ function dividendScale(inputs: HedgeInputs, market: MarketData): number {
 }
 
 // Pricer B30 bid or offer factor: IF(P, IF(O, 'Pricing Params'!M2, 1), IF(O, 1, M2))
-function dividendMultiplier(type: OptionType, bidOffer: BidOffer, multiplier: number): number {
+function dividendMultiplier(type: PositionType, bidOffer: BidOffer, multiplier: number): number {
   if (type === "P") return bidOffer === "O" ? multiplier : 1;
   return bidOffer === "O" ? 1 : multiplier;
 }
 
-// Day1 Vega Hedge O26 = IF(B, IF(P, MAX(P26 − R26, fwd sell), MIN(fwd sell − 0.5%, P26 − R26)), …)
-function hedgeGrowth(type: OptionType, bidOffer: BidOffer, discount: number, dividends: number, fwdSell: number): number {
+// Day1 Vega Hedge O26 = IF(B, IF(P, MAX(P26 − R26, fwd sell), MIN(fwd sell − 0.5%, P26 − R26)), …); the workbooks' Pricer row 36
+// applies the same rule to every leg at its own expiry's Fwd Sell rate.
+function hedgeGrowth(type: PositionType, bidOffer: BidOffer, discount: number, dividends: number, fwdSell: number): number {
   const net = discount - dividends;
   if (bidOffer === "B") return type === "P" ? Math.max(net, fwdSell) : Math.min(fwdSell - 0.005, net);
   return type === "P" ? Math.min(fwdSell - 0.005, net) : Math.max(net, fwdSell);
 }
 
-/**
- * The fall at which the decayed loss reaches 100%, when that happens before a 90% fall. The payoff stops at
- * a 100% loss there, while the option book keeps losing, so the two part below that level.
- */
-export function totalLossFall(inputs: HedgeInputs): number | null {
-  const { floorLevel } = deriveTerms(inputs);
-  const floorPerf = floorLevel - 1;
-  const below = inputs.decay - inputs.floorUnits;
-  const at = (p: number) => (p >= floorPerf ? p * inputs.decay : floorPerf * inputs.decay + (p - floorPerf) * below);
-  if (!(at(-0.9) < -1)) return null;
-  const p = floorPerf * inputs.decay <= -1 ? -1 / inputs.decay : floorPerf + (-1 - floorPerf * inputs.decay) / below;
-  return -p;
-}
+export { totalLossFall };
 
 function validateInputs(
-  inputs: HedgeInputs,
+  inputs: PricingInputs,
   market?: MarketData,
 ): { errors: ValidationIssue[]; warnings: ValidationIssue[]; dates: string[] } {
   const warnings: ValidationIssue[] = [];
   const shape = checkInputShape(inputs);
   if (shape.length) return { errors: shape, warnings, dates: [] };
   const errors: ValidationIssue[] = [];
-  const custom = isCustomBook(inputs);
-  const positive: Array<[keyof HedgeInputs, string, string]> = [
+  // The older inputs need their coupon and decay; Payoff Terms take the Coupon only to derive a blank participation.
+  const legacy = resolvePayoff(inputs).legacy;
+  const positive: Array<[keyof PricingInputs, string, string]> = [
     ["spot", "Spot", "Click Refresh From Yahoo or type the spot."],
     ["notionalCr", "Notional in Crore", "Enter the notional, such as 100."],
     ["coupon", "Coupon", "Enter the maximum coupon, such as 102.5%."],
@@ -165,24 +173,43 @@ function validateInputs(
     ["hedgeStrike", "Hedge Strike", "Turn on Auto From Spot or type the strike."],
     ["decay", "Decay", "Enter the downside participation, such as 1.6."],
   ];
-  // A Custom Option Book has no coupon and no decay.
-  for (const [key, label, fix] of positive.filter(([key]) => !custom || (key !== "coupon" && key !== "decay"))) {
+  for (const [key, label, fix] of positive.filter(([key]) => legacy || (key !== "coupon" && key !== "decay"))) {
     const v = inputs[key] as number;
     if (!(typeof v === "number" && Number.isFinite(v) && v > 0)) {
       errors.push({ field: key, code: `${key}-positive`, message: `${label} must be above zero.`, fix });
     }
   }
+  // The rates a margin rule reads, checked only under that rule.
+  const rule = inputs.marginRule ?? "mtmZeroRow";
+  const ruleRates: Array<[keyof PricingInputs, string, number, number]> =
+    rule === "deltaNotional" || rule === "fixedShare"
+      ? [["marginRate", rule === "fixedShare" ? "Margin Share Of Notional" : "Margin Rate", 0, 1]]
+      : rule === "asCost"
+        ? [
+            ["marginFundingRate", "Funding Rate", 0, 1],
+            ["marginOutstandingRatio", "Outstanding Ratio", 0, 10],
+          ]
+        : [];
+  for (const [key, label, min, max] of ruleRates) {
+    const v = inputs[key] as number | undefined;
+    if (!(typeof v === "number" && Number.isFinite(v) && v >= min && v <= max)) {
+      errors.push({ field: key, code: "margin-rule", message: `${label} must be from ${min * 100}% to ${max * 100}% under this Margin Rule.`, fix: `Enter the ${label}.` });
+    }
+  }
+  if (inputs.startLevelOffset != null && !Number.isFinite(inputs.startLevelOffset)) {
+    errors.push({ field: "startLevelOffset", code: "start-level", message: "Start Level Offset must be a number of points.", fix: "Enter 0 for no offset." });
+  }
   const schedule = validateSchedule(inputs);
   errors.push(...schedule.errors);
   errors.push(...validateStructure(inputs));
-  if (!errors.length && !custom) {
+  if (!errors.length) {
     const fall = totalLossFall(inputs);
     if (fall != null) {
       warnings.push({
-        field: "floorUnits",
+        field: legacy ? "floorUnits" : "payoffRows",
         code: "loss-cap",
         message: `The Client Loss Reaches 100% At A ${(fall * 100).toFixed(1)}% Fall; Below That The Option Book Loses More Than The Payoff`,
-        fix: "Raise the Decay Reduction Below Floor, or lower the Decay.",
+        fix: legacy ? "Raise the Decay Reduction Below Floor, or lower the Decay." : "Add a Slope row that flattens the payoff where it reaches a 100% loss, or lower the downside slope.",
       });
     }
   }
@@ -218,7 +245,7 @@ function validateInputs(
  */
 export type ComputeOptions = { forwardGrowth?: number };
 
-export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, options?: ComputeOptions): HedgingResult | HedgingFailure {
+export function computeHedgingSheet<I extends PricingInputs>(inputs: I, market: MarketData, options?: ComputeOptions): HedgingResult<I> | HedgingFailure {
   const validated = validateInputs(inputs, market);
   const { errors, warnings } = validated;
   if (errors.length) return { ok: false, errors, warnings };
@@ -232,16 +259,22 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
     mark = now;
   };
 
-  const { surface, params } = market;
-  const bidOffer: BidOffer = params.bidOffer ?? "B";
+  const { surface } = market;
+  // 'Pricing Params'!O2: the last curve point, or under the workbooks' rule the buying forward cap plus 0.5%.
+  const params =
+    inputs.rateCapRule === "buyingCapPlus" ? { ...market.params, rateCapSellingForward: market.params.rateCapBuyingForward + 0.005 } : market.params;
+  const surfaceBidOffer: BidOffer = params.bidOffer ?? "B";
   // The listed hedge option follows the downside legs, which are always puts.
   const hedgeType: OptionType = "P";
-  // A Custom Option Book prices its legs as typed: no spreads, no upside cash, and a call is a real call.
-  const custom = isCustomBook(inputs);
-  const terms = deriveTerms(inputs);
-  const cash = custom ? 0 : upsideCash(terms);
+  // With no payoff rows the positions are the product: no upside cash, every call a real call, and the pots return the notional.
+  const resolved = resolvePayoff(inputs);
+  const bookOnly = resolved.bookOnly;
   const start = startLevel(inputs);
   const strikes = buildStrikes(inputs, start);
+  const terms = payoffSummary(inputs, strikes, start);
+  // A - 1: what the pots pay on top of the book. The older inputs' spread payouts; 0 with no payoff rows.
+  const cash = cashPart(inputs, strikes, start);
+  warnings.push(...structureWarnings(inputs, strikes, start));
   const underlying = inputs.underlying;
   // Pricer E5 = Summary C15 × 1e7
   const notional = inputs.notionalCr * CRORE;
@@ -257,15 +290,19 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
   const curvePoints = anchoredCurve(params.rateCurve, inputs.valuationDate, premiumRate, longest);
   // Pricer B28 = 'Pricing Params'!H69: the Forward Sell Rate of the valuation month, one value for every leg.
   const pricerGrowth = options?.forwardGrowth ?? forwardSellRateForMonth(surface.pricingParams, inputs.valuationDate);
+  const growthRule = inputs.forwardGrowthRule ?? "valuationMonth";
 
   // ------------------------------------------------------------ Pricer legs
   type LegSetup = { slotIndex: number; expiryIndex: number; maturity: string; vol: number; surfaceVol: number; volBump: number; overridden: boolean };
   const setups: LegSetup[] = [];
   strikes.forEach((slot, blockIndex) => {
+    const legBidOffer = slot.bidOffer ?? surfaceBidOffer;
     dates.forEach((maturity, expiryIndex) => {
       const override = inputs.legVolOverrides[legKey(blockIndex, expiryIndex)];
-      // Pricer B33 = the Pricing Params vol bump of the expiry; B32: bilinear lookup on the surface, then + B33.
-      const volBump = lookupVolBump(surface.pricingParams, maturity);
+      // Pricer B33 = the Pricing Params vol bump of the expiry; B32: bilinear lookup on the surface, then + B33. An Offer leg adds
+      // the Vol - Bid/Offer column, workbook row 41.
+      const volBump =
+        lookupVolBump(surface.pricingParams, maturity) + (legBidOffer === "O" ? (pricingParamOnOrBefore(surface.pricingParams, maturity)?.volBidOffer ?? 0) : 0);
       const surfaceVol = interpolateVolPercent(surface, slot.strike, maturity, underlying, inputs.spot) / 100 + volBump;
       const overridden = typeof override === "number" && Number.isFinite(override);
       setups.push({ slotIndex: blockIndex, expiryIndex, maturity, vol: overridden ? override : surfaceVol, surfaceVol, volBump, overridden });
@@ -276,17 +313,26 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
   const priceBook = (spotBump: number): PricerLeg[] =>
     setups.map(({ slotIndex, expiryIndex, maturity, vol, surfaceVol, volBump, overridden }) => {
       const slot = strikes[slotIndex]!;
+      const bidOffer = slot.bidOffer ?? surfaceBidOffer;
       const spot = inputs.spot * (1 + spotBump);
       const curve = readRateCurve(curvePoints, maturity);
-      const discount = pricerDiscountYield(curve.rate, slot.optionType, bidOffer, params, premiumRate);
+      const discount = pricerDiscountYield(curve.rate, asOption(slot.optionType), bidOffer, params, premiumRate);
       const dividends = dividendYield(
         params.dividends,
         maturity,
         inputs.valuationDate,
         spot,
         divScale,
-        dividendMultiplier(slot.optionType, bidOffer, params.dividendBidOfferMultiplier),
+        dividendMultiplier(asOption(slot.optionType), bidOffer, params.dividendBidOfferMultiplier),
       );
+      // Per Expiry, workbook row 36: the Day 1 O26 rule at the leg's own expiry, VLOOKUP(maturity, 'Pricing Params'!B:H, 7); or that
+      // expiry's rate as it is, INDEX('Pricing Params'!B:H, MATCH(maturity, B, 1), 7).
+      const growth =
+        growthRule === "perExpiry"
+          ? hedgeGrowth(asOption(slot.optionType), bidOffer, discount, dividends, lookupFwdSellRate(surface.pricingParams, maturity))
+          : growthRule === "expiryRate"
+            ? lookupFwdSellRate(surface.pricingParams, maturity)
+            : pricerGrowth;
       const request: PriceRequest = {
         valuationDate: inputs.valuationDate,
         spot,
@@ -294,7 +340,7 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
         maturity,
         optionType: slot.optionType,
         bidOffer,
-        growth: pricerGrowth,
+        growth,
         discount,
         vol,
         volOverridden: overridden,
@@ -303,10 +349,10 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
         curve,
       };
       const priced = priceOption(request);
-      // A call strike holds the call and a short futures leg worth discount × (forward − strike): together the put.
-      // Its Greeks are the combined position's, which by parity are the put's; vega and gamma are the same either way.
-      // A Custom Option Book call is the call alone, with its own Greeks.
-      const combined = slot.optionType === "C" && !custom ? priceOption({ ...request, optionType: "P" }) : priced;
+      // A call where the payoff wants a put holds the call and a short futures leg worth discount × (forward − strike): together
+      // the put. Its Greeks are the combined position's, which by parity are the put's; vega and gamma are the same either way.
+      // A real call, as the give-back calls or any call with no payoff rows, is the call alone, with its own Greeks.
+      const combined = slot.parityFutures ? priceOption({ ...request, optionType: "P" }) : priced;
       // Pricer B55 = B47 × E5 ÷ B5 ÷ (2 × COUNTIF(B25:I25, "P"))
       const contracts = (slot.units * notional) / start / (HALVES * nLive);
       const pp = pricingParamOnOrBefore(surface.pricingParams, maturity);
@@ -320,6 +366,7 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
       const fullCost = fullMargin != null && marginCost != null ? fullMargin * spot * marginCost * t : null;
       return {
         ...priced,
+        futures: slot.optionType === "F",
         surfaceVolatility: surfaceVol,
         strikePercent: slot.percent,
         blockIndex: slotIndex,
@@ -555,8 +602,14 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
 
   stamp("Stress And Margin");
   // ------------------------------------------------------------ pots, margin loop and Macro2
+  const marginRule = inputs.marginRule ?? "mtmZeroRow";
+  // As A Cost, workbooks 5 and 6: Z = AVERAGE((Q × B2 × 20%) × ((1 + 3%)^(N/365) − 1) ÷ E, ratio × ((1 + 3%)^(N/365) − 1)), the
+  // Margin Cost row of the product's cost. The futures margin is the desk's Futures Margin.
+  const funding = (1 + (inputs.marginFundingRate ?? 0)) ** (inputs.tenorDays / 365) - 1;
+  const marginAsCost =
+    marginRule === "asCost" ? ((bookDelta * inputs.spot * inputs.futuresMargin * funding) / notional + (inputs.marginOutstandingRatio ?? 0) * funding) / 2 : 0;
   // Pricer G5 = SUM(B8:B10); I5 = G5 × E5
-  const costRate = inputs.transactionCost + inputs.issuanceCost + inputs.marginCost;
+  const costRate = inputs.transactionCost + inputs.issuanceCost + (marginRule === "asCost" ? marginAsCost : inputs.marginCost);
   const transactionCostInr = costRate * notional;
   const tenor = inputs.tenorDays;
   const nbfcGrowth = (1 + inputs.nbfcRate) ** (tenor / 365);
@@ -566,9 +619,13 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
   const payoutFor = (inbuilt: number, marginInr: number) =>
     (notional - inbuilt - transactionCostInr - marginInr) * nbfcGrowth + premium * premiumGrowth + marginInr * marginGrowth;
 
-  // Summary Q10 = MTM K16 ÷ −notional. The Inbuilt does not move it in this book.
+  // Pricer V5 ÷ E5 by the Margin Rule. MTM 0% Row: Summary Q10 = MTM K16 ÷ −notional. Delta × Spot × Rate, workbooks 1 and 2:
+  // V = Q × $B$2 × R. Fixed % Of Notional, workbooks 3 and 4: V = E × R. As A Cost: no margin pot. The Inbuilt moves none of them.
   const marginFractionFor = (inbuiltInr: number): number => {
     void inbuiltInr;
+    if (marginRule === "deltaNotional") return (bookDelta * inputs.spot * (inputs.marginRate ?? 0)) / notional;
+    if (marginRule === "fixedShare") return inputs.marginRate ?? 0;
+    if (marginRule === "asCost") return 0;
     return -zeroRow.totalRequirementCr / inputs.notionalCr;
   };
 
@@ -605,19 +662,21 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
     marginFraction = next;
     if (loopResidual < 1e-9) break;
   }
-  // A Custom Option Book's pots return the notional; its legs pay the book's payoff on top.
-  const target = `${(inputs.coupon * 100).toFixed(2)}%`;
+  // With no payoff rows the pots return the notional; the positions pay the book's payoff on top.
+  const legacy = resolved.legacy;
+  const custom = bookOnly;
+  const target = `${((legacy ? inputs.coupon : cash) * 100).toFixed(2)}%`;
   if (!converged) {
     return {
       ok: false,
       errors: [
         {
-          field: custom ? "legCount" : "coupon",
+          field: custom ? "positions" : "coupon",
           code: "goal-seek",
           message: custom
             ? `Could Not Solve: no Inbuilt makes the pots return the notional after ${solverIterations} tries.`
             : `Could Not Solve: no Inbuilt makes the achieved coupon equal the target of ${target} after ${solverIterations} tries.`,
-          fix: custom ? "Check the leg quantities and the rates, then run again." : "Lower the Coupon, widen the spreads or raise their participation, then run again.",
+          fix: custom ? "Check the position quantities and the rates, then run again." : "Lower the Coupon, widen the spreads or raise their participation, then run again.",
         },
       ],
       warnings,
@@ -630,13 +689,13 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
       ok: false,
       errors: [
         {
-          field: custom ? "legCount" : "coupon",
+          field: custom ? "positions" : "coupon",
           code: "goal-seek",
           message: custom
             ? `Could Not Solve: the Inbuilt that returns the notional is ${share}% of the notional, outside -100% to 100%.`
             : `Could Not Solve: the Inbuilt that pays the target of ${target} is ${share}% of the notional, outside -100% to 100%.`,
           fix: custom
-            ? "Lower the leg quantities, or check the Premium Growth Rate and the Margin Growth Rate, then run again."
+            ? "Lower the position quantities, or check the Premium Growth Rate and the Margin Growth Rate, then run again."
             : "Check the Premium Growth Rate, the Margin Growth Rate and the Coupon, then run again.",
         },
       ],
@@ -695,9 +754,10 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
   // Product Description H35 = H33 × Summary M24; H36 = H32 − H35
   const optionsDelta = hedgeQty * hedgeDelta;
   const years = Math.round(tenor / 365);
+  const name = inputs.productName?.trim() || (custom ? "Custom Option Book" : "Accelerator");
   const title = custom
-    ? `${years} Year ${underlying} Custom Option Book For ₹${inputs.notionalCr} Crore`
-    : `${years} Year ${underlying} Accelerator Senior Debt For ₹${inputs.notionalCr} Crore With ${inputs.decay} Times Leverage`;
+    ? `${years} Year ${underlying} ${name} For ₹${inputs.notionalCr} Crore`
+    : `${years} Year ${underlying} ${name} Senior Debt For ₹${inputs.notionalCr} Crore${terms.leverage != null ? ` With ${terms.leverage} Times Leverage` : ""}`;
 
   const payoff = payoffLevels(inputs, strikes).map((performance) => {
     const value = clientReturn(inputs, performance);
@@ -709,8 +769,10 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
     };
   });
 
-  // Pricer C13 = (H10 − G10) × K10; C14 = L10 × (J10 − I10)
-  const spreadPayouts = custom ? [] : terms.spreads.map((s) => (s.sell - s.buy) * s.participation);
+  // Pricer C13 = (H10 − G10) × K10; C14 = L10 × (J10 − I10): each Spread row's pay, bottom spread first for the older inputs.
+  const spreadPayouts = terms.spreads.map((s) => s.amount);
+  // The Pricer's Total Coupon, C5: the older inputs' typed Coupon, otherwise the cash part the goal seek pays.
+  const coupon = legacy ? inputs.coupon : cash;
 
   return {
     ok: true,
@@ -721,13 +783,14 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
     structure: {
       startLevel: start,
       strikes,
-      spreadParticipations: custom ? [] : terms.spreads.map((s) => s.participation),
-      maxCoupon: productOnly(spreadPayouts.reduce((a, b) => a + b, 0)),
+      spreadParticipations: terms.spreads.map((s) => s.participation),
+      maxCoupon: productOnly(legacy ? spreadPayouts.reduce((a, b) => a + b, 0) : (terms.couponReach ?? NaN)),
+      payoff: terms,
     },
     pricer: {
       header: {
         startLevel: start,
-        coupon: productOnly(inputs.coupon),
+        coupon: productOnly(coupon),
         expiry: hedgeExpiry,
         mobilisation: notional,
         actualInbuilt,
@@ -752,7 +815,7 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
         spreadPayouts,
         futuresAdjustment,
         // Pricer E14 = E13 × E12
-        protectionLoss: productOnly(terms.protection * inputs.decay),
+        protectionLoss: productOnly(terms.protectionLoss ?? NaN),
       },
       legs,
       halves: HALVES,
@@ -760,7 +823,7 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
     summary: {
       actualInbuilt,
       // Summary F10 = (1 + D10)^(365/O10) − 1
-      irr: productOnly((1 + inputs.coupon) ** (365 / tenor) - 1),
+      irr: productOnly((1 + coupon) ** (365 / tenor) - 1),
       margin: marginFraction,
       optionExpiry: hedgeExpiry,
       // Summary E15 = Pricer Q5; F15 = Q5 × B2 ÷ E5
@@ -819,8 +882,8 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
         vegaCr: (bookVega / CRORE) * -1,
         rhoWeightedForward,
         rhoCr: (bookRho / CRORE) * -1,
-        leverage: productOnly(inputs.decay),
-        targetLevel: productOnly(terms.target),
+        leverage: productOnly(terms.leverage ?? NaN),
+        targetLevel: productOnly(terms.targetLevel ?? NaN),
       },
       payoff,
     },
@@ -830,8 +893,8 @@ export function computeHedgingSheet(inputs: HedgeInputs, market: MarketData, opt
       timings,
       solverIterations,
       solverTrace,
-      // A Custom Option Book's goal seek targets an achieved coupon of 0: the pots return the notional.
-      goalSeekResidual: custom ? achievedCoupon : achievedCoupon - inputs.coupon,
+      // With no payoff rows the goal seek targets an achieved coupon of 0: the pots return the notional.
+      goalSeekResidual: custom ? achievedCoupon : achievedCoupon - coupon,
       curvePoints,
       loopPasses,
       loopResidual,

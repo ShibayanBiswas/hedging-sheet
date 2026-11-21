@@ -51,7 +51,7 @@ test.describe("per strike Option Type and Buy Or Sell", () => {
       await inputs.run();
       const r = (await hook(page)).result as HedgingResult;
       expect(r.structure.strikes).toHaveLength(n + 4);
-      expect(r.structure.strikes.every((s, i) => s.side === r.inputs.strikeSides[i])).toBe(true);
+      expect(r.structure.strikes.every((s, i) => s.side === r.inputs.strikeSides?.[i])).toBe(true);
       await page.getByTestId("nav-inputs").click();
     }
   });

@@ -1,6 +1,6 @@
-import type { HedgeInputs, HedgingFailure, HedgingResult, MarketData } from "@/lib/engine/types";
+import type { HedgingFailure, HedgingResult, MarketData, PricingInputs } from "@/lib/engine/types";
 
-export type EngineRequest = { id: number; inputs: HedgeInputs; market: MarketData };
+export type EngineRequest = { id: number; inputs: PricingInputs; market: MarketData };
 export type EngineResponse = { id: number; result?: HedgingResult | HedgingFailure; error?: string };
 
 /** A book prices in well under a second; past this the worker is taken as lost, so a run never hangs on Running. */
@@ -43,7 +43,7 @@ function engineWorker(): Worker | null {
  * Prices the book in a Web Worker, so the page never freezes during Run. Where workers are not available, such as in
  * component tests, the engine loads on demand and runs here instead.
  */
-export async function priceBook(inputs: HedgeInputs, market: MarketData): Promise<HedgingResult | HedgingFailure> {
+export async function priceBook(inputs: PricingInputs, market: MarketData): Promise<HedgingResult | HedgingFailure> {
   const w = engineWorker();
   if (!w) {
     const { computeHedgingSheet } = await import("@/lib/engine/hedging-sheet");

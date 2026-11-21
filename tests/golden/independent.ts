@@ -69,7 +69,7 @@ export function termSheetPayoff(inputs: HedgeInputs, performance: number): numbe
 }
 
 /** The option book at expiry, from the priced legs: spreads' cash plus each strike's payoff, a call with its futures leg. */
-export function bookPayoff(r: HedgingResult, performance: number): number {
+export function bookPayoff(r: HedgingResult<HedgeInputs>, performance: number): number {
   const start = r.structure.startLevel;
   const level = 1 + performance;
   const k = r.inputs.strikePercents.map((x) => x / 100);

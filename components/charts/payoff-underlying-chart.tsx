@@ -5,7 +5,7 @@ import { m, useReducedMotion } from "framer-motion";
 import { deskFade } from "@/lib/motion";
 import { Area, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import { clientReturn, deriveTerms, isCustomBook } from "@/lib/engine/structure";
+import { clientReturn } from "@/lib/engine/structure";
 import { useMediaQuery } from "@/lib/hooks/use-media-query";
 import type { HedgingResult } from "@/lib/engine/types";
 import { fmtNumber, fmtPercent } from "@/lib/format";
@@ -38,25 +38,27 @@ export function PayoffUnderlyingChart({ result }: { result: HedgingResult }) {
   const inputs = result.inputs;
   const start = result.structure.startLevel;
   const u = result.underlyingLabel;
-  const terms = useMemo(() => deriveTerms(inputs), [inputs]);
+  const payoff = result.structure.payoff;
   const [moveText, setMoveText] = useState("0");
   const move = Number.isFinite(Number.parseFloat(moveText)) ? Number.parseFloat(moveText) / 100 : 0;
 
-  // A Custom Option Book draws its own payoff, with no protection band, over its legs give or take 20 points.
-  const custom = isCustomBook(inputs);
+  // With no payoff rows the book draws its own payoff, with no protection band, over its positions give or take 20 points.
+  const custom = payoff.bookOnly;
+  const protection = payoff.protection ?? 0;
   const levels = useMemo(() => result.structure.strikes.map((s) => s.percent / 100 - 1), [result.structure.strikes]);
   const bottom = custom ? Math.min(-0.6, Math.min(...levels) - 0.2) : -0.6;
 
   const data = useMemo(() => {
-    const top = custom ? Math.max(0.6, Math.max(...levels) + 0.2) : Math.max(terms.target + 0.2, 0.3);
+    const top = custom ? Math.max(0.6, Math.max(...levels) + 0.2) : Math.max((payoff.targetLevel ?? 0) + 0.2, 0.3);
     const points = new Set<number>();
     for (let x = bottom; x <= top + 1e-9; x += 0.005) points.add(Math.round(x * 10000) / 10000);
     for (const z of levels) points.add(Math.round(z * 10000) / 10000);
-    if (!custom) points.add(Math.round((-terms.protection - 0.0001) * 10000) / 10000);
+    // Just below each Step, where the payoff drops.
+    for (const row of payoff.rows) if (row.kind === "step") points.add(Math.round((row.level / 100 - 1 - 0.0001) * 10000) / 10000);
     return [...points]
       .sort((a, b) => a - b)
       .map((z) => ({ z, payoff: clientReturn(inputs, z), level: start * (1 + z) }));
-  }, [bottom, custom, inputs, levels, start, terms]);
+  }, [bottom, custom, inputs, levels, start, payoff]);
 
   // A level two legs share is one kink.
   const kinks = useMemo(() => [...new Set(levels)].filter((z) => z >= bottom), [bottom, levels]);
@@ -99,9 +101,9 @@ export function PayoffUnderlyingChart({ result }: { result: HedgingResult }) {
                   <stop offset="100%" stopColor={PAYOFF} stopOpacity={0.03} />
                 </linearGradient>
               </defs>
-              {custom ? null : (
+              {custom || !(protection > 0) ? null : (
                 <ReferenceArea
-                  x1={-terms.protection}
+                  x1={-protection}
                   x2={0}
                   yAxisId="payoff"
                   fill="#10b981"
@@ -188,7 +190,7 @@ export function PayoffUnderlyingChart({ result }: { result: HedgingResult }) {
           <span className="inline-block h-2.5 w-2.5 rounded-full border-2" style={{ borderColor: PAYOFF }} aria-hidden />
           Strikes · Where The Slope Turns
         </span>
-        {custom ? null : (
+        {custom || !(protection > 0) ? null : (
           <span className="inline-flex items-center gap-2">
             <span className="inline-block h-2.5 w-4 rounded-sm border border-emerald-600" aria-hidden />
             Protection Band

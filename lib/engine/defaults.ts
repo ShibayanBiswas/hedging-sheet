@@ -46,6 +46,10 @@ export function defaultExpiryDates(valuationDate: string, underlying: Underlying
   return DEFAULT_TERMS.expiryMonths.map((m) => expiryForMonth(valuationDate, m, underlying));
 }
 
+/**
+ * The G0 product in the older strike fields, which the engine converts to payoff rows (legacyPayoffRows). The Inputs page edits
+ * the same product as Payoff Terms and Option Positions: lib/inputs/draft.ts converts it, and both price the same book.
+ */
 export function defaultInputs(options?: { valuationDate?: string; spot?: number; dailyVol?: number }): HedgeInputs {
   const spot = options?.spot ?? NaN;
   const valuationDate = options?.valuationDate ?? istTodayYmd();

@@ -12,7 +12,7 @@ export function tracePipeline(r: HedgingResult, out: Pick<Console, "groupCollaps
     body();
     out.groupEnd();
   };
-  group("Inputs", () => out.table({ ...r.inputs, expiryDates: r.inputs.expiryDates.join(", "), strikePercents: r.inputs.strikePercents.join(", ") }));
+  group("Inputs", () => out.table({ ...r.inputs, expiryDates: r.inputs.expiryDates.join(", "), strikePercents: r.structure.strikes.map((s) => s.percent).join(", ") }));
   group("Schedule", () => out.table(r.schedule));
   group("Strikes", () => out.table(r.structure.strikes));
   group("Legs", () =>

@@ -13,7 +13,7 @@ export function g0Inputs(): HedgeInputs {
   return { ...defaultInputs({ valuationDate: "2026-08-04", spot: 76799, dailyVol: 0.00895071 }), hedgeStrike: 76800 };
 }
 
-export function run(inputs: HedgeInputs, market: MarketData = seedMarketData(), options?: Parameters<typeof computeHedgingSheet>[2]): HedgingResult {
+export function run(inputs: HedgeInputs, market: MarketData = seedMarketData(), options?: Parameters<typeof computeHedgingSheet>[2]): HedgingResult<HedgeInputs> {
   const r = computeHedgingSheet(inputs, market, options);
   if (!r.ok) throw new Error(r.errors.map((e) => e.message).join("; "));
   return r;

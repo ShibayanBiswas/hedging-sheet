@@ -1,6 +1,6 @@
 import { lastWeekdayOfMonth, snapToLastWeekday } from "@/lib/dates";
 import { addDays, isValidYmd, parseYmd } from "@/lib/engine/dates";
-import type { HedgeInputs, Underlying, ValidationIssue } from "@/lib/engine/types";
+import type { PricingInputs, Underlying, ValidationIssue } from "@/lib/engine/types";
 
 export const MIN_EXPIRIES = 1;
 export const MAX_EXPIRIES = 10;
@@ -21,7 +21,7 @@ export function resizeList<T>(current: T[], length: number, fill: T): T[] {
   return Array.from({ length }, (_, i) => current[i] ?? fill);
 }
 
-export function maturityDate(inputs: Pick<HedgeInputs, "valuationDate" | "tenorDays">): string {
+export function maturityDate(inputs: Pick<PricingInputs, "valuationDate" | "tenorDays">): string {
   return addDays(inputs.valuationDate, Math.round(inputs.tenorDays));
 }
 
@@ -65,7 +65,7 @@ export function medianExpiryIndex(count: number): number {
   return Math.max(0, Math.floor((count - 1) / 2));
 }
 
-export function validateSchedule(inputs: HedgeInputs): { dates: string[]; errors: ValidationIssue[] } {
+export function validateSchedule(inputs: PricingInputs): { dates: string[]; errors: ValidationIssue[] } {
   const errors: ValidationIssue[] = [];
   if (!(inputs.tenorDays > 0)) {
     errors.push({

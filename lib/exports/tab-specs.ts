@@ -307,6 +307,6 @@ export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string):
         { label: "Inbuilt", value: r.summary.actualInbuilt, kind: "percent", digits: 3 },
       ],
     },
-    ...inputsSpecs({ ...i }),
+    ...inputsSpecs({ ...(i as DeskInputs) }),
   ];
 }

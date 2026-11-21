@@ -1,22 +1,37 @@
 import { formatDate } from "@/lib/engine/dates";
-import { deriveTerms, isCustomBook } from "@/lib/engine/structure";
-import type { HedgeRow, HedgingResult, MarginRow, OptionPricing, OptionType, PricerLeg, StrikeSide } from "@/lib/engine/types";
+import type { HedgeRow, HedgingResult, MarginRow, OptionPricing, PositionType, PricerLeg, StrikeSide } from "@/lib/engine/types";
 import { blank, croreText, dateText, fmtCrore, fmtNumber, fmtPercent, fullDigits, numberText, percentText, volText, type Display } from "@/lib/format";
 
-function optionTypeLabel(type: OptionType): string {
-  return type === "C" ? "Call" : "Put";
+export function optionTypeLabel(type: PositionType): string {
+  return type === "C" ? "Call" : type === "F" ? "Futures" : "Put";
 }
+
+/** A Pricer leg's instrument: a Futures position prices with a call's rules, so its option type alone would read Call. */
+function legTypeLabel(l: OptionPricing): string {
+  return "futures" in l && l.futures ? "Futures" : optionTypeLabel(l.optionType);
+}
+
+/** No payoff rows: the positions alone are the product, as the Custom Option Book was, and the pots return the notional. */
+const bookOnly = (r: HedgingResult) => r.structure.payoff.bookOnly;
+const orNaN = (v: number | null) => v ?? NaN;
 
 function sideLabel(side: StrikeSide): string {
   return side === "S" ? "Sell" : "Buy";
 }
 
-/** "Put" or "Call" when every strike agrees, otherwise the call strikes: "Call At Strikes 1 And 3, Put Elsewhere". */
-export function strikeTypesLabel(types: OptionType[]): string {
+/**
+ * "Put" or "Call" when every position agrees, otherwise the call positions: "Call At Strikes 1 And 3, Put Elsewhere". A Futures
+ * position is named the same way: "Futures At Strike 7".
+ */
+export function strikeTypesLabel(types: PositionType[]): string {
   if (types.every((t) => t === types[0])) return optionTypeLabel(types[0] ?? "P");
-  const calls = types.flatMap((t, i) => (t === "C" ? [String(i + 1)] : []));
-  const list = calls.length > 1 ? `${calls.slice(0, -1).join(", ")} And ${calls[calls.length - 1]}` : calls[0];
-  return `Call At Strike${calls.length > 1 ? "s" : ""} ${list}, Put Elsewhere`;
+  const at = (want: PositionType) => types.flatMap((t, i) => (t === want ? [String(i + 1)] : []));
+  const named = (label: string, list: string[]) =>
+    `${label} At Strike${list.length > 1 ? "s" : ""} ${list.length > 1 ? `${list.slice(0, -1).join(", ")} And ${list[list.length - 1]}` : list[0]}`;
+  const calls = at("C");
+  const futures = at("F");
+  const parts = [calls.length ? named("Call", calls) : "", futures.length ? named("Futures", futures) : ""].filter(Boolean);
+  return `${parts.join(", ")}, Put Elsewhere`;
 }
 
 /** How a value is shown on screen and written to Excel. */
@@ -196,7 +211,7 @@ export function strikeLabel(percent: number, strike: number): string {
 
 export function summaryHeadline(r: HedgingResult): TableSpec {
   const s = r.summary;
-  const custom = isCustomBook(r.inputs);
+  const custom = bookOnly(r);
   return headlineTable("summary-headline", "Headline", [
     { label: "Actual Inbuilt", value: s.actualInbuilt, kind: "percent" },
     { label: "Option Premium In Crore", value: s.totalPremiumCr, kind: "crore" },
@@ -213,7 +228,7 @@ export function summaryHeadline(r: HedgingResult): TableSpec {
 
 export function pricerHeadline(r: HedgingResult): TableSpec {
   const h = r.pricer.header;
-  const custom = isCustomBook(r.inputs);
+  const custom = bookOnly(r);
   return headlineTable("pricer-headline", "Headline", [
     { label: `Start ${r.underlyingLabel} Level`, value: h.startLevel, kind: "number", digits: 0 },
     { label: "Actual Inbuilt", value: h.actualInbuilt, kind: "percent" },
@@ -228,7 +243,7 @@ export function pricerHeadline(r: HedgingResult): TableSpec {
 
 export function productHeadline(r: HedgingResult): TableSpec {
   const d = r.productDescription;
-  const custom = isCustomBook(r.inputs);
+  const custom = bookOnly(r);
   return headlineTable("product-headline", "Headline", [
     { label: "Maturity Value In Crore", value: d.maturityCr, kind: "crore" },
     { label: "Internal Rate Of Return", value: custom ? null : d.irr, kind: "percent" },
@@ -274,25 +289,25 @@ export function summaryTables(r: HedgingResult): Array<TableSpec | KeyValueSpec>
   const u = r.underlyingLabel;
   const i = r.inputs;
   const s = r.summary;
-  const terms = deriveTerms(i);
-  const custom = isCustomBook(i);
+  const payoff = r.structure.payoff;
+  const custom = bookOnly(r);
 
   const specItems: Item[] = [
-    { label: `Target ${u} Rise`, value: terms.target, kind: "percent" },
-    { label: "Coupon", value: i.coupon, kind: "percent" },
+    { label: `Target ${u} Rise`, value: orNaN(payoff.targetLevel), kind: "percent" },
+    { label: "Coupon", value: r.pricer.header.coupon, kind: "percent" },
     { label: "Actual Inbuilt", value: s.actualInbuilt, kind: "percent" },
     { label: "Internal Rate Of Return", value: s.irr, kind: "percent" },
   ];
-  terms.spreads.forEach((sp, j) => {
+  payoff.spreads.forEach((sp, j) => {
     specItems.push(
-      { label: `Spread ${j + 1} Buy Level`, value: sp.buy, kind: "percent" },
-      { label: `Spread ${j + 1} Sell Level`, value: sp.sell, kind: "percent" },
+      { label: `Spread ${j + 1} Buy Level`, value: sp.lower / 100 - 1, kind: "percent" },
+      { label: `Spread ${j + 1} Sell Level`, value: sp.upper / 100 - 1, kind: "percent" },
       { label: `Spread ${j + 1} Participation Rate`, value: sp.participation, kind: "number" },
     );
   });
   specItems.push(
-    { label: "Protection", value: terms.protection, kind: "percent" },
-    { label: "Decay", value: i.decay, kind: "number" },
+    { label: "Protection", value: orNaN(payoff.protection), kind: "percent" },
+    { label: "Decay", value: orNaN(payoff.leverage), kind: "number" },
     { label: "Tenor In Days", value: i.tenorDays, kind: "integer" },
     { label: "Margin", value: s.margin, kind: "percent" },
   );
@@ -372,7 +387,8 @@ export function summaryTables(r: HedgingResult): Array<TableSpec | KeyValueSpec>
       items: [
         { label: "Transaction Cost", value: i.transactionCost, kind: "percent" },
         { label: "Issuance Cost", value: i.issuanceCost, kind: "percent" },
-        { label: "Margin Cost", value: i.marginCost, kind: "percent" },
+        // As A Cost, the margin's cost is worked out from the book and replaces the typed Margin Cost.
+        { label: "Margin Cost", value: i.marginRule === "asCost" ? r.pricer.header.productCost - i.transactionCost - i.issuanceCost : i.marginCost, kind: "percent" },
         { label: "Product Cost", value: r.pricer.header.productCost, kind: "percent" },
       ],
     },
@@ -461,13 +477,14 @@ export function pricerPotTable(r: HedgingResult): KeyValueSpec {
     id: "pricer-pots",
     title: "Pot Computation",
     // A Custom Option Book's pots return the notional, with no coupon to reach.
-    items: isCustomBook(r.inputs) ? [BOOK_ITEM, ...markNotUsed(items, ["Coupon", "Achieved Coupon", "Internal Rate Of Return"])] : items,
+    items: bookOnly(r) ? [BOOK_ITEM, ...markNotUsed(items, ["Coupon", "Achieved Coupon", "Internal Rate Of Return"])] : items,
   };
 }
 
 export function pricerPayoutTable(r: HedgingResult): KeyValueSpec {
   const h = r.pricer.header;
-  if (isCustomBook(r.inputs)) {
+  const payoff = r.structure.payoff;
+  if (bookOnly(r)) {
     return {
       id: "pricer-payout",
       title: "Payout Construction",
@@ -488,8 +505,8 @@ export function pricerPayoutTable(r: HedgingResult): KeyValueSpec {
     items: [
       { label: "Total Coupon", value: h.coupon, kind: "percent", digits: typedPct(h.coupon, 1) },
       ...h.spreadPayouts.map((p, j): Item => ({ label: `Payout From Spread ${j + 1}`, value: p, kind: "percent", digits: 3 })),
-      { label: "Decay", value: r.inputs.decay, kind: "number" },
-      { label: "Protection Till", value: deriveTerms(r.inputs).protection, kind: "percent", digits: typedPct(deriveTerms(r.inputs).protection) },
+      { label: "Decay", value: orNaN(payoff.leverage), kind: "number" },
+      { label: "Protection Till", value: orNaN(payoff.protection), kind: "percent", digits: typedPct(orNaN(payoff.protection)) },
       { label: "Loss At The Protection Point", value: h.protectionLoss, kind: "percent", digits: 1 },
     ],
   };
@@ -517,7 +534,7 @@ const OPTION_FIELDS: Array<Field<OptionPricing>> = [
   { label: "Lower Maturity", kind: "date", pick: (l) => l.lowerMaturity },
   { label: "Upper Forward", kind: "percent", digits: 4, pick: (l) => l.upperForward },
   { label: "Lower Forward", kind: "percent", digits: 4, pick: (l) => l.lowerForward },
-  { label: "Option Type", kind: "text", pick: (l) => optionTypeLabel(l.optionType) },
+  { label: "Option Type", kind: "text", pick: (l) => legTypeLabel(l) },
   { label: "Valuation Date", kind: "date", pick: (l) => l.valuationDate },
   { label: "Spot Price", kind: "number", pick: (l) => l.spot },
   { label: "Forward Growth", kind: "percent", digits: 4, pick: (l) => l.forwardGrowth },
@@ -568,7 +585,7 @@ const PRICER_FIELDS: Array<Field<PricerLeg>> = [...OPTION_FIELDS, ...MARGIN_FIEL
 
 export function pricerGrid(r: HedgingResult): GridSpec {
   const legs = r.pricer.legs;
-  const custom = isCustomBook(r.inputs);
+  const custom = bookOnly(r);
   // A Custom Option Book may repeat a level, so each band names its leg.
   const groups = r.structure.strikes.map((s, b) => ({
     label: custom ? `Leg ${b + 1} · ${strikeLabel(s.percent, s.strike)}` : strikeLabel(s.percent, s.strike),
@@ -632,10 +649,13 @@ function customTermSheet(r: HedgingResult): KeyValueSpec {
 }
 
 function termSheet(r: HedgingResult): KeyValueSpec {
-  if (isCustomBook(r.inputs)) return customTermSheet(r);
+  if (bookOnly(r)) return customTermSheet(r);
   const i = r.inputs;
   const u = r.underlyingLabel;
-  const terms = deriveTerms(i);
+  const payoff = r.structure.payoff;
+  const target = orNaN(payoff.targetLevel);
+  const protection = orNaN(payoff.protection);
+  const floor = orNaN(payoff.floorLevel);
   const items: Item[] = [
     { label: "Underlying", value: u, kind: "text" },
     { label: "Notional", value: `${fmtCrore(i.notionalCr)} Cr`, kind: "text" },
@@ -643,21 +663,23 @@ function termSheet(r: HedgingResult): KeyValueSpec {
     { label: "Maturity Date", value: r.schedule.maturityDate, kind: "date" },
     { label: "Tenor", value: `${fmtNumber(i.tenorDays, 0)} Days`, kind: "text" },
     { label: `Start ${u} Level`, value: r.structure.startLevel, kind: "number", digits: 0 },
-    { label: "Maximum Coupon", value: i.coupon, kind: "percent" },
-    { label: `Target ${u} Rise`, value: terms.target, kind: "percent", digits: typedPct(terms.target) },
+    { label: "Maximum Coupon", value: r.pricer.header.coupon, kind: "percent" },
+    { label: `Target ${u} Rise`, value: target, kind: "percent", digits: typedPct(target) },
   ];
-  terms.spreads.forEach((s, j) => {
+  payoff.spreads.forEach((s, j) => {
+    const buy = s.lower / 100 - 1;
+    const sell = s.upper / 100 - 1;
     items.push({
       label: `Spread ${j + 1}`,
-      value: `${fmtPercent(s.buy, typedPct(s.buy))} To ${fmtPercent(s.sell, typedPct(s.sell))} At ${fmtNumber(s.participation, 2)} Times`,
+      value: `${fmtPercent(buy, typedPct(buy))} To ${fmtPercent(sell, typedPct(sell))} At ${fmtNumber(s.participation, 2)} Times`,
       kind: "text",
     });
   });
   items.push(
-    { label: "Capital Protection", value: `Down To ${fmtPercent(-terms.protection, typedPct(terms.protection))}`, kind: "text" },
-    { label: "Downside Decay", value: `${fmtNumber(i.decay, 2)} Times Below Protection`, kind: "text" },
-    { label: "Decay Floor", value: `${fmtPercent(terms.floorLevel, typedPct(terms.floorLevel))} Of Start Level`, kind: "text" },
-    { label: "Option Type", value: strikeTypesLabel(i.strikeOptionTypes), kind: "text" },
+    { label: "Capital Protection", value: Number.isFinite(protection) ? `Down To ${fmtPercent(-protection, typedPct(protection))}` : null, kind: "text" },
+    { label: "Downside Decay", value: payoff.leverage != null ? `${fmtNumber(payoff.leverage, 2)} Times Below Protection` : null, kind: "text" },
+    { label: "Decay Floor", value: Number.isFinite(floor) ? `${fmtPercent(floor, typedPct(floor))} Of Start Level` : null, kind: "text" },
+    { label: "Option Type", value: strikeTypesLabel(r.structure.strikes.map((x) => x.optionType)), kind: "text" },
     { label: "Observation Expiries", value: r.schedule.expiries.map((d) => formatDate(d)).join(", "), kind: "text" },
     { label: "Client Internal Rate Of Return", value: r.productDescription.irr, kind: "percent" },
   );
@@ -675,7 +697,7 @@ export function productTables(r: HedgingResult): {
   const d = r.productDescription;
   const u = r.underlyingLabel;
   const g = d.greeks;
-  const custom = isCustomBook(r.inputs);
+  const custom = bookOnly(r);
   const productOnly = (items: Item[], labels: string[]) => (custom ? markNotUsed(items, labels) : items);
   return {
     termSheet: termSheet(r),
@@ -773,7 +795,7 @@ export function vegaHedgeInputs(r: HedgingResult): KeyValueSpec {
       { label: `${u} Spot`, value: i.spot, kind: "number" },
       { label: "Hedge Strike", value: i.hedgeStrike, kind: "number", digits: 0 },
       { label: "Option Expiry", value: r.summary.hedgeExpiry, kind: "date" },
-      { label: "Option Type", value: optionTypeLabel(fair.optionType), kind: "text" },
+      { label: "Option Type", value: legTypeLabel(fair), kind: "text" },
       { label: fair.volOverridden ? "Fair Volatility · Overridden" : "Fair Volatility · Surface", value: fair.volatility, kind: "percent" },
       { label: `${u} Daily Volatility`, value: i.dailyVol, kind: "percent", digits: 3 },
       { label: `${u} Annual Volatility`, value: r.summary.annualVol, kind: "percent" },

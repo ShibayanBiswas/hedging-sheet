@@ -1,43 +1,49 @@
 import { z } from "zod";
 
-import type { HedgeInputs, ValidationIssue } from "@/lib/engine/types";
+import type { PricingInputs, ValidationIssue } from "@/lib/engine/types";
 
 const finite = (label: string) => z.number({ error: `${label} must be a number.` }).refine(Number.isFinite, `${label} must be a number.`);
 const rate = (label: string) => finite(label).min(-0.5, `${label} looks too low.`).max(1, `${label} looks too high.`);
+/** A number the engine's own rules check, with a popup code: it may be blank (NaN) here. */
+const loose = z.union([z.number(), z.nan()]);
 
 /** Types and ranges only. Business rules, with popup codes, live in the schedule and structure checks. */
-const hedgeInputSchema = z.object({
+const coreSchema = z.object({
   underlying: z.enum(["Nifty", "Sensex"]),
   valuationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the Valuation Date as a calendar date."),
   // NaN until the live close arrives; the positive check names it.
-  spot: z.union([z.number(), z.nan()]),
+  spot: loose,
   startLevelUplift: finite("Start Level Uplift").min(0).max(0.2),
   startLevelRounding: finite("Start Level Rounding").positive(),
+  startLevelDirection: z.enum(["up", "down"]).optional(),
+  startLevelOffset: loose.optional(),
   nbfcRate: rate("NBFC Rate"),
   premiumRate: rate("Premium Growth Rate"),
   marginGrowthRate: rate("Margin Growth Rate"),
-  coupon: z.union([z.number(), z.nan()]),
-  decay: z.union([z.number(), z.nan()]),
-  tenorDays: z.union([z.number(), z.nan()]),
-  strikePercents: z.array(z.union([z.number(), z.nan()])),
-  participations: z.array(z.union([z.number(), z.nan(), z.null()])),
-  floorUnits: finite("Decay Reduction Below Floor"),
-  // A strike without an entry is a put; a side without one is checked by the engine.
-  strikeOptionTypes: z.array(z.enum(["P", "C"])),
-  strikeSides: z.array(z.enum(["B", "S"])),
+  coupon: loose,
+  tenorDays: loose,
   expiryCount: z.number().int(),
   expiryDates: z.array(z.string()),
   hedgeExpiryIndex: z.number().int().min(0).nullable(),
-  notionalCr: z.union([z.number(), z.nan()]),
+  notionalCr: loose,
   transactionCost: rate("Transaction Cost"),
   issuanceCost: rate("Issuance Cost"),
   marginCost: rate("Margin Cost"),
-  dailyVol: z.union([z.number(), z.nan()]),
+  marginRule: z.enum(["mtmZeroRow", "deltaNotional", "fixedShare", "asCost"]).optional(),
+  // Read only under the rule that uses them, which checks them with a popup code; blank under any other rule.
+  marginRate: loose.optional(),
+  marginFundingRate: loose.optional(),
+  marginOutstandingRatio: loose.optional(),
+  forwardGrowthRule: z.enum(["valuationMonth", "perExpiry", "expiryRate"]).optional(),
+  rateCapRule: z.enum(["lastCurvePoint", "buyingCapPlus"]).optional(),
+  roundRupeeStrikes: z.boolean().optional(),
+  productName: z.string().max(120).optional(),
+  dailyVol: loose,
   dailyVolSource: z.enum(["calculated", "overridden", "fallback"]),
   historyWindowDays: z.number().int().min(30).max(3650),
   exposureMargin: rate("Exposure Margin"),
   futuresMargin: rate("Futures Margin"),
-  hedgeStrike: z.union([z.number(), z.nan()]),
+  hedgeStrike: loose,
   hedgeStrikeAuto: z.boolean(),
   exchangeForwardRate: rate("Exchange Forward Rate"),
   exchangeDiscountRate: rate("Exchange Discount Rate"),
@@ -51,26 +57,56 @@ const hedgeInputSchema = z.object({
   bookMode: z.enum(["product", "custom"]).optional(),
 });
 
-/**
- * A Custom Option Book prices only its legs: the product's strikes, sides and Decay Reduction Below Floor are kept for a switch
- * back but never read, so they may be blank. The legs' own rules, with popup codes, live in validateCustomBook.
- */
-const customInputSchema = hedgeInputSchema.extend({
-  floorUnits: z.union([z.number(), z.nan()]),
-  strikeOptionTypes: z.array(z.enum(["P", "C", ""])),
-  strikeSides: z.array(z.enum(["B", "S", ""])),
+/** The older strike fields, every one present: a strike without a type is a put; a side without one is checked by the engine. */
+const legacySchema = coreSchema.extend({
+  decay: loose,
+  strikePercents: z.array(loose),
+  participations: z.array(z.union([z.number(), z.nan(), z.null()])),
+  floorUnits: finite("Decay Reduction Below Floor"),
+  strikeOptionTypes: z.array(z.enum(["P", "C"])),
+  strikeSides: z.array(z.enum(["B", "S"])),
+});
+
+/** The older Custom Option Book: only its legs are read, so the strike fields may be blank or absent. */
+const customSchema = coreSchema.extend({
   customLegs: z.array(
     z.object({
-      percent: z.union([z.number(), z.nan()]),
+      percent: loose,
       optionType: z.enum(["P", "C", ""]),
       side: z.enum(["B", "S", ""]),
-      quantity: z.union([z.number(), z.nan()]),
+      quantity: loose,
     }),
   ),
 });
 
-export function checkInputShape(inputs: HedgeInputs): ValidationIssue[] {
-  const parsed = (inputs.bookMode === "custom" ? customInputSchema : hedgeInputSchema).safeParse(inputs);
+/** Payoff Terms and Option Positions. The rules across them, with popup codes, live in validateStructure. */
+const payoffSchema = coreSchema.extend({
+  payoffRows: z
+    .array(
+      z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("spread"), lower: loose, upper: loose, participation: z.union([z.number(), z.nan(), z.null()]) }),
+        z.object({ kind: z.literal("slope"), lower: loose, upper: z.union([z.number(), z.nan(), z.null()]), slope: loose }),
+        z.object({ kind: z.literal("step"), level: loose, band: loose, size: loose }),
+      ]),
+    )
+    .optional(),
+  payoffAnchor: z.object({ kind: z.enum(["start", "plateau"]), value: loose }).optional(),
+  positions: z
+    .array(
+      z.object({
+        percent: loose,
+        type: z.enum(["P", "C", "F", ""]),
+        side: z.enum(["B", "S", ""]),
+        quantity: z.union([z.number(), z.nan(), z.null()]),
+        bidOffer: z.enum(["B", "O"]).optional(),
+      }),
+    )
+    .optional(),
+});
+
+export function checkInputShape(inputs: PricingInputs): ValidationIssue[] {
+  const schema = inputs.payoffRows || inputs.positions ? payoffSchema : inputs.bookMode === "custom" ? customSchema : legacySchema;
+  const parsed = schema.safeParse(inputs);
   if (parsed.success) return [];
   return parsed.error.issues.map((issue) => ({ field: issue.path.join("."), message: issue.message, code: "shape" }));
 }
