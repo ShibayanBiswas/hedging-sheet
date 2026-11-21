@@ -62,9 +62,9 @@ test.describe("B13 Full valid fill", () => {
     const fromDefaults = await readAllOutputs(page);
     await nav.go("inputs");
     await inputs.setMode("blank");
-    await inputs.fillAll(FILL);
-    await page.getByTestId("compute-volatility").click();
-    await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
+    // The volatility is left to NSE FOVOLT, as in Default Values.
+    await inputs.fillAll(FILL.filter(([id]) => id !== "input-dailyVol"));
+    await expect(page.getByTestId("daily-vol-status")).toHaveText("Fetched");
     await inputs.dialog.dismissAll();
     await inputs.run();
     const fromBlank = await readAllOutputs(page);

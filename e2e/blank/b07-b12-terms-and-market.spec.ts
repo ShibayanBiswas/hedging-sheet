@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { MOCK_FOVOLT } from "../../lib/test/mocks/volatility";
 import { expect, test } from "../fixtures";
 import { hook } from "../pipeline/helpers";
 import { OUTPUT_TAB_IDS, readCells, schema } from "../support/tables";
@@ -177,13 +178,13 @@ test.describe("B10 Protection and floor", () => {
 });
 
 test.describe("B11 Volatility", () => {
-  test("B11.1 to B11.3 Compute From History fills both volatilities; editing either moves the other and tags the card Edited", async ({ page, inputs }) => {
-    // Volatility is step 6, open once the strikes are in.
-    await fillBlank(inputs);
-    await page.getByTestId("compute-volatility").click();
-    await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
+  test("B11.1 to B11.3 NSE FOVOLT fills both volatilities once the underlying and date are in; editing either moves the other and tags the card Edited", async ({ page, inputs }) => {
+    // Volatility is step 6, open once the strikes are in. Every field but the volatility is typed, so the fetched figure stands.
+    await fillBlank(inputs, ["input-dailyVol"]);
+    await expect(page.getByTestId("daily-vol-status")).toHaveText("Fetched");
+    await expect(page.getByTestId("vol-source-note")).toHaveText("NSE FOVOLT · 27-Oct-2026");
     const daily = await value(page, "input-dailyVol");
-    expect(daily).toBeGreaterThan(0);
+    expect(daily).toBeCloseTo(MOCK_FOVOLT.Sensex, 12);
     expect(Math.abs((await value(page, "input-annualVol")) - daily * Math.sqrt(365))).toBeLessThan(1e-9);
     await inputs.fill("annualVol", "20");
     expect(Math.abs((await value(page, "input-dailyVol")) - 0.2 / Math.sqrt(365))).toBeLessThan(1e-12);

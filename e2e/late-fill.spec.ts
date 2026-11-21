@@ -51,26 +51,27 @@ test.describe("A late automatic fill never overwrites what was typed", () => {
     await expect(inputs.field("valuationDate")).toHaveValue("28-Oct-2026");
   });
 
-  test("a Daily Volatility typed before the history arrives is kept, and the card says Edited", async ({ page, inputs }) => {
-    const release = await hold(page, "**/api/market/daily-vol**");
+  test("a Daily Volatility typed before the NSE FOVOLT answer arrives is kept, and the card says Edited", async ({ page, inputs }) => {
+    const release = await hold(page, "**/api/market/volatility**");
     await page.goto("/");
     await hydrated(page);
     await inputs.fill("input-dailyVol", "1.25");
-    const landed = page.waitForResponse("**/api/market/daily-vol**");
+    const landed = page.waitForResponse("**/api/market/volatility**");
     release();
     await landed;
     await page.waitForLoadState("networkidle");
     await expect(inputs.field("dailyVol")).toHaveValue("1.250");
     await expect(page.getByTestId("daily-vol-status")).toHaveText("Edited");
+    await expect(page.getByTestId("vol-source-note")).toHaveText("NSE FOVOLT · 27-Oct-2026");
   });
 
-  test("a volatility typed while a new underlying's history is on its way is kept", async ({ page, inputs }) => {
+  test("a volatility typed while a new underlying's file is on its way is kept", async ({ page, inputs }) => {
     await inputs.goto();
     await page.waitForLoadState("networkidle");
-    const release = await hold(page, "**/api/market/daily-vol**");
+    const release = await hold(page, "**/api/market/volatility**");
     await inputs.fill("input-underlying", "Nifty");
     await inputs.fill("input-dailyVol", "1.1");
-    const landed = page.waitForResponse("**/api/market/daily-vol**");
+    const landed = page.waitForResponse("**/api/market/volatility**");
     release();
     await landed;
     await page.waitForLoadState("networkidle");

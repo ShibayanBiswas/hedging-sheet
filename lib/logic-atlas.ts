@@ -312,7 +312,7 @@ export function atlasInsights(run: { result: HedgingResult; market: MarketData }
   out.push({
     id: "volatility",
     title: "Volatility Against The Saved Surface",
-    text: `History gives an annual volatility of ${pct(s.annualVol)}; the saved ${run.market.surface.label.replace(" Volatility Surface", "")} surface gives ${pct(fair)} at the hedge strike, ${pct(fair - s.annualVol)} ${fair >= s.annualVol ? "above" : "below"} it.`,
+    text: `${r.inputs.dailyVolSource === "calculated" ? "NSE FOVOLT gives" : "The typed daily volatility gives"} an annual volatility of ${pct(s.annualVol)}; the saved ${run.market.surface.label.replace(" Volatility Surface", "")} surface gives ${pct(fair)} at the hedge strike, ${pct(fair - s.annualVol)} ${fair >= s.annualVol ? "above" : "below"} it.`,
   });
 
   const worst = r.markToMarket.worstCase;

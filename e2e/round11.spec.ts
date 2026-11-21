@@ -112,15 +112,16 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.getByTestId("input-spot")).toBeFocused();
   });
 
-  test("volatility tag: one for the card, Calculated, Edited after a change, Calculated after Compute From History", async ({ page, inputs }) => {
+  test("volatility tag: one for the card, Fetched, Edited after a change, Fetched again after Reset To Defaults", async ({ page, inputs }) => {
     await inputs.goto();
-    await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
+    await expect(page.getByTestId("daily-vol-status")).toHaveText("Fetched");
     await expect(page.getByTestId("annual-vol-status")).toHaveCount(0);
+    await expect(page.getByTestId("vol-source-note")).toHaveText("NSE FOVOLT · 27-Oct-2026");
     await inputs.fill("input-annualVol", "18");
     await expect(page.getByTestId("daily-vol-status")).toHaveText("Edited");
-    await page.getByTestId("compute-history").click();
-    await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
-    await expect(page.getByTestId("vol-history-note")).toHaveText(/^\d+ Daily Returns From \d{2}-[A-Z][a-z]{2}-\d{4} To \d{2}-[A-Z][a-z]{2}-\d{4}$/);
+    await inputs.resetButton.click();
+    await expect(page.getByTestId("daily-vol-status")).toHaveText("Fetched");
+    await expect(page.getByTestId("vol-source-note")).toHaveText("NSE FOVOLT · 27-Oct-2026");
   });
 
   test("hedge strike helper follows the underlying", async ({ page, inputs }) => {

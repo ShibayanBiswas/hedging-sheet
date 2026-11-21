@@ -215,10 +215,11 @@ test.describe("Market Data behaviour", () => {
 });
 
 test.describe("Inputs page units and buttons", () => {
-  test("Compute From History has no icon, and Shock Sigmas, Shock Days and Volatility Multiplier show no unit", async ({ page }) => {
+  test("the Volatility card has no compute button or window, and Shock Sigmas, Shock Days and Volatility Multiplier show no unit", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByTestId("compute-history")).toBeVisible({ timeout: 30_000 });
-    expect(await page.getByTestId("compute-history").locator("svg").count()).toBe(0);
+    await expect(page.getByTestId("input-dailyVol")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("group-6").locator("button")).toHaveCount(0);
+    await expect(page.getByTestId("input-historyWindowDays")).toHaveCount(0);
     for (const id of ["input-stressSigmas", "input-stressDays", "input-stressVolMultiplier", "input-decay", "input-tenorDays", "input-notionalCr"]) {
       const extra = await page.getByTestId(id).evaluate((input) => (input.parentElement?.innerText ?? "").trim());
       expect(extra, id).toBe("");

@@ -20,7 +20,7 @@ function measure(page: Page) {
     const mainStyle = getComputedStyle(main);
     const content = main.clientWidth - parseFloat(mainStyle.paddingLeft) - parseFloat(mainStyle.paddingRight);
     const cards = [...document.querySelectorAll<HTMLElement>('main section[id^="group-"]')];
-    const chipsIn = (root: Element) => [...root.querySelectorAll("*")].filter((e) => e.children.length === 0 && /^(Calculated|Edited)$/.test((e.textContent ?? "").trim()));
+    const chipsIn = (root: Element) => [...root.querySelectorAll("*")].filter((e) => e.children.length === 0 && /^(Fetched|Calculated|Edited)$/.test((e.textContent ?? "").trim()));
     const narrow: string[] = [];
     const vacant: string[] = [];
     const overlaps: string[] = [];
@@ -127,9 +127,9 @@ async function expectSound(page: Page) {
   for (const n of m.headerChips) expect(n, "status chips in one column heading").toBeLessThanOrEqual(1);
 }
 
-async function expectOneChipTopRight(page: Page, text: "Calculated" | "Edited") {
+async function expectOneChipTopRight(page: Page, text: "Fetched" | "Edited") {
   const card = page.getByTestId("group-6");
-  await expect(card.getByText(/^(Calculated|Edited)$/)).toHaveCount(1);
+  await expect(card.getByText(/^(Fetched|Calculated|Edited)$/)).toHaveCount(1);
   const chip = page.getByTestId("daily-vol-status");
   await expect(chip).toHaveText(text);
   const c = (await chip.boundingBox())!;
@@ -147,12 +147,9 @@ for (const width of WIDTHS) {
     test("Default Values: full width, no vacant space, single lines, one chip, one number and date style", async ({ page, inputs }) => {
       await inputs.goto();
       await expectSound(page);
-      await expectOneChipTopRight(page, "Calculated");
+      await expectOneChipTopRight(page, "Fetched");
       await inputs.fill("input-annualVol", "18");
       await expectOneChipTopRight(page, "Edited");
-      await page.getByTestId("compute-history").click();
-      await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
-      await expectOneChipTopRight(page, "Calculated");
       await expectSound(page);
     });
 
@@ -227,10 +224,9 @@ for (const width of WIDTHS) {
 
       await fillBlank(inputs);
       await expectSound(page);
-      await page.getByTestId("compute-volatility").click();
-      await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
-      await expectOneChipTopRight(page, "Calculated");
-      await expect(page.getByTestId("vol-history-note")).toHaveText(/^\d+ Daily Returns From \d{2}-[A-Z][a-z]{2}-\d{4} To \d{2}-[A-Z][a-z]{2}-\d{4}$/);
+      // The fill types the volatility, so the card reads Edited; the line under the fields still names the file for the date.
+      await expectOneChipTopRight(page, "Edited");
+      await expect(page.getByTestId("vol-source-note")).toHaveText("NSE FOVOLT · 27-Oct-2026");
     });
 
     test("the Run bar runs edge to edge, sticks to the bottom and leaves no gap below it", async ({ page, inputs }) => {
