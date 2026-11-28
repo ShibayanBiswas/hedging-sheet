@@ -16,6 +16,7 @@ const market = seedMarketData();
  * The Inputs tab of the default book in the payoff rows and positions layout. Every value it shares with the strike layout
  * of commit 7c799d4 is the value printed there: the spot, start level, strikes in points, quantities (a Sell's -10.050 now
  * 10.050 with Sell), participations (now to 3 decimals, as the page shows them), rates and expiries.
+ * The volatility is now fetched from NSE FOVOLT, and there is no History Window.
  */
 const DEFAULT_BOOK: Record<string, string> = {
   "Underlying::Value": "Sensex",
@@ -136,8 +137,7 @@ const DEFAULT_BOOK: Record<string, string> = {
   "Margin Growth Rate::Value": "6.579%",
   "Sensex Daily Volatility::Value": "0.900%",
   "Sensex Annual Volatility::Value": "17.194%",
-  "Volatility Source::Value": "Calculated",
-  "History Window In Days::Value": "365",
+  "Volatility Source::Value": "Fetched",
   "Transaction Cost::Value": "2.25%",
   "Issuance Cost::Value": "0.13%",
   "Margin Cost::Value": "0.00%",

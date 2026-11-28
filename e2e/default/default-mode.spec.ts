@@ -47,16 +47,18 @@ const OUT = path.join("test-results", "downloads");
 test.beforeAll(() => fs.mkdirSync(OUT, { recursive: true }));
 
 test.describe("Default Values mode", () => {
-  test("loads the mock close, today and the calculated volatility", async ({ inputs, page, footer }) => {
+  test("loads the mock close, today and the volatility fetched from NSE FOVOLT", async ({ inputs, page, footer }) => {
     await inputs.goto();
     await expect(page.getByTestId("mode-default")).toHaveAttribute("aria-selected", "true");
     await expect(inputs.field("underlying")).toHaveValue("Sensex");
     await expect(inputs.field("valuationDate")).toHaveValue("28-Oct-2026");
     await expect(inputs.field("spot")).toHaveValue("76,835.78");
-    await expect(page.getByTestId("daily-vol-status")).toContainText("Calculated");
+    await expect(page.getByTestId("daily-vol-status")).toContainText("Fetched");
+    await expect(page.getByTestId("vol-source-note")).toHaveText("NSE FOVOLT · 27-Oct-2026");
     await expect(page.getByTestId("expiry-weekday")).toContainText("Thursday");
     await expect(page.getByTestId("fetch-live-spot")).toHaveCount(0);
-    await expect(page.getByTestId("compute-volatility")).toHaveCount(0);
+    await expect(page.getByTestId("compute-history")).toHaveCount(0);
+    await expect(page.getByTestId("input-historyWindowDays")).toHaveCount(0);
     await expect(footer.marketStatus).toContainText(/Market\s*Open/);
     await expect(footer.sensex).toContainText("76,835.78");
   });

@@ -90,20 +90,20 @@ describe("tables", () => {
 describe("Logic Atlas stage text", () => {
   const market = seedMarketData();
 
-  it("counts the positions and payoff rows, a typed hedge strike, and the volatility window it was calculated over", () => {
+  it("counts the positions and payoff rows, a typed hedge strike, and the NSE FOVOLT file the volatility was fetched from", () => {
     const i: DeskInputs = {
       ...toDraft(fixtureInputs({ strikePercents: [125, 105, 85, 84, 70], participations: [null] })),
       hedgeStrikeAuto: false,
       hedgeStrike: 90000,
       dailyVolSource: "calculated",
     };
-    const stages = atlasStages(i, null, { market, history: { observations: 245, from: "2025-10-27", to: "2026-10-26" } });
+    const stages = atlasStages(i, null, { market, history: { fileDate: "2026-10-27" } });
     const by = (id: string) => stages.find((s) => s.id === id)!;
     expect(by("strikes").description).toMatch(/^5 positions for 4 payoff rows,/);
     const one = atlasStages({ ...i, payoffRows: i.payoffRows.slice(0, 1), positions: i.positions.slice(0, 1) }, null, { market });
     expect(one.find((s) => s.id === "strikes")!.description).toMatch(/^1 position for 1 payoff row,/);
     expect(by("vega-hedge").rule).toBe("Typed Hedge Strike: 90,000");
-    expect(by("volatility").description).toContain("calculated from 245 daily returns from 27-Oct-2025 to 26-Oct-2026.");
+    expect(by("volatility").description).toContain("fetched from the NSE FOVOLT file of 27-Oct-2026.");
   });
 
   it("shows dashes for a book with no expiries yet", () => {

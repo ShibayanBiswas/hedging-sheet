@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GET as getDailyVol } from "@/app/api/market/daily-vol/route";
 import { GET as getLevels } from "@/app/api/market/levels/route";
-import { fetchDailyVolatility, fetchLiveMarketLevels } from "@/lib/market-data";
+import { GET as getVolatility } from "@/app/api/market/volatility/route";
+import { fetchLiveMarketLevels } from "@/lib/market-data";
+import { mockFovoltCsv } from "@/lib/test/mocks/volatility";
 
 type Bar = [ymd: string, close: number | null];
 
@@ -99,26 +100,46 @@ describe("Edge · Spot · Yahoo", () => {
   });
 });
 
-describe("Edge · Volatility · History", () => {
-  it("Fewer Than 2 Closes In The Window Gives No Volatility And A 502 With The Reason", async () => {
-    answer(() => json(chart([["2026-10-26", 76000], ["2026-10-27", 76100]])));
-    const r = await fetchDailyVolatility("Sensex", 365, WEDNESDAY_MORNING);
-    expect(r).toEqual({ dailyVol: null, observations: 1, from: null, to: null });
+describe("Edge · Volatility · NSE FOVOLT", () => {
+  const getVol = (query: string) => getVolatility(new Request(`http://localhost/api/market/volatility?${query}`));
+
+  it("NSE Down Falls Back To The FOVOLT Rule On The Yahoo Closes, Labelled As Such", async () => {
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     vi.setSystemTime(WEDNESDAY_MORNING);
-    const res = await getDailyVol(new Request("http://localhost/api/market/daily-vol?underlying=Sensex&windowDays=365"));
-    expect(res.status).toBe(502);
-    expect((await res.json()).error).toBe("Not enough Yahoo closes for that window.");
+    answer((url) => {
+      if (url.includes("nsearchives")) throw new DOMException("The operation timed out.", "TimeoutError");
+      return json(chart(weekdays("2023-06-01", "2026-10-28")));
+    });
+    const res = await getVol("underlying=Sensex&date=2026-10-28");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ underlying: "Sensex", source: "yahoo-closes", fileDate: "2026-10-27", nseError: "NSE FOVOLT Could Not Be Reached" });
   });
 
-  it("Gaps In The History, Missing Weeks And Null Closes, Use The Closes That Are There", async () => {
-    const full = weekdays("2025-11-01", "2026-10-27");
-    const gappy = full.filter((_, i) => i % 17 > 4).map(([d, c], i): Bar => [d, i % 23 === 0 ? null : c]);
-    answer(() => json(chart(gappy)));
-    const r = await fetchDailyVolatility("Sensex", 365, WEDNESDAY_MORNING);
-    const kept = gappy.filter(([d, c]) => c != null && d >= "2025-10-28").length;
-    expect(r.observations).toBe(kept - 1);
-    expect(Number.isFinite(r.dailyVol)).toBe(true);
-    expect(r.dailyVol).toBeGreaterThan(0);
+  it("NSE And Yahoo Both Down Give A 502 With Both Reasons, Never A 0 Or A NaN", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(WEDNESDAY_MORNING);
+    answer(() => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+    const res = await getVol("underlying=Sensex&date=2026-10-28");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ underlying: "Sensex", error: "NSE FOVOLT Could Not Be Reached; The Sensex Closes Could Not Be Fetched" });
+  });
+
+  it("A Valuation Date On A Weekend Reads The Friday File; One Past Today Reads From Today", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(WEDNESDAY_MORNING);
+    const calls = answer((url) => (url.includes("FOVOLT_23102026") || url.includes("FOVOLT_27102026") ? new Response(mockFovoltCsv(url.includes("23102026") ? "2026-10-23" : "2026-10-27")) : new Response("", { status: 404 })));
+    expect(await (await getVol("underlying=Nifty&date=2026-10-25")).json()).toMatchObject({ fileDate: "2026-10-23" });
+    expect(await (await getVol("underlying=Nifty&date=2027-01-01")).json()).toMatchObject({ fileDate: "2026-10-27" });
+    expect(calls.map((c) => /FOVOLT_(\d{8})/.exec(c.url)?.[1])).toEqual(["25102026", "24102026", "23102026", "28102026", "27102026"]);
+  });
+
+  it("A Date That Is Not A Calendar Day, Or Not Written YYYY-MM-DD, Is Refused With A 400 Before NSE Is Asked", async () => {
+    const calls = answer(() => new Response("", { status: 404 }));
+    for (const query of ["underlying=Nifty&date=2026-02-30", "underlying=Nifty&date=28-10-2026", "underlying=Nifty&date=", "underlying=Bitcoin"]) {
+      expect((await getVol(query)).status).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
   });
 });

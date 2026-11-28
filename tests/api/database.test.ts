@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { POST as postRevalidate } from "@/app/api/admin/revalidate/route";
 import { GET as getDataset } from "@/app/api/dataset/route";
 import { GET as getHealth } from "@/app/api/health/route";
-import { GET as getDailyVol } from "@/app/api/market/daily-vol/route";
 import { GET as getLevels } from "@/app/api/market/levels/route";
+import { GET as getVolatility } from "@/app/api/market/volatility/route";
 import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
@@ -139,7 +139,7 @@ describe("a run writes nothing", () => {
     const before = await snapshot();
     const dataset = await (await getDataset()).json();
     await getLevels();
-    await getDailyVol(req("/api/market/daily-vol?underlying=Sensex&windowDays=365"));
+    await getVolatility(req("/api/market/volatility?underlying=Sensex"));
     await getHealth();
     const result = computeHedgingSheet(defaults.inputs as unknown as HedgeInputs, { surface: dataset.surface, params: dataset.params });
     expect(result.ok).toBe(true);

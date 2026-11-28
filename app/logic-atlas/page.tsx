@@ -18,7 +18,7 @@ export default function LogicAtlasPage() {
   const run = lastRun && !staleInputs ? { result: lastRun.result, market: lastRun.market } : null;
   const stages = atlasStages(inputs, run, { market, history: dailyVolStatus });
   const titles = Object.fromEntries(stages.map((s) => [s.id, s.title]));
-  const insights = atlasInsights(run);
+  const insights = atlasInsights(run, dailyVolStatus);
   const outputs = atlasOutputs(run?.result ?? null);
   const status = !lastRun ? "Waiting For Run Simulation" : staleInputs ? "Inputs Changed · Run Again" : `Last Run · ${fmtRunStamp(lastRun.at)}`;
   const StatusIcon = !lastRun ? Clock : staleInputs ? TriangleAlert : CheckCircle2;

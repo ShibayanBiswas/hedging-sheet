@@ -13,6 +13,7 @@ import { draftCurve, draftStart, draftUnits, payoffDigest } from "@/lib/inputs/p
 import { atlasInsights, atlasOutputs, atlasStages, type VolHistory } from "@/lib/logic-atlas";
 import { NOT_USED, outputTables, type AnySpec, type CellValue, type KeyValueSpec, type TableSpec } from "@/lib/tables";
 import { UNDERLYINGS } from "@/lib/underlyings";
+import { VOLATILITY_SOURCE_LABEL, volatilityStatusText } from "@/lib/volatility-source";
 import type { ExportTab } from "@/lib/exports/tab-list";
 
 export { EXPORT_TABS, type ExportTab } from "@/lib/exports/tab-list";
@@ -24,7 +25,7 @@ export type ExportContext = {
   result: HedgingResult | null;
   inputs: DeskInputs;
   market: MarketData;
-  /** The history behind a calculated daily volatility, which the Logic Atlas names. */
+  /** Where a daily volatility that was not typed came from, which the Inputs tab and the Logic Atlas name. */
   history?: VolHistory | null;
   /** A run exists but the inputs have moved on: what waits for a run says so, as the page does. */
   staleRun?: boolean;
@@ -40,8 +41,15 @@ function inFull(item: KeyValueSpec["items"][number]): KeyValueSpec["items"][numb
   return { ...item, digits: fullDigits([item.kind === "percent" ? item.value * 100 : item.value], item.digits) };
 }
 
+/** Edited for a typed volatility; otherwise its source and date as the Volatility card notes them, NSE FOVOLT or the FOVOLT rule on the Yahoo closes. */
+function volSourceCell(i: DeskInputs, history: VolHistory | null | undefined): CellValue {
+  if (!Number.isFinite(i.dailyVol)) return null;
+  if (i.dailyVolSource !== "calculated") return "Edited";
+  return history?.fileDate ? `${VOLATILITY_SOURCE_LABEL[history.source ?? "nse-fovolt"]} · ${formatDate(history.fileDate)}` : volatilityStatusText(history?.source);
+}
+
 /** The Inputs tab: the eight groups, with the payoff rows, positions and expiries as tables. */
-function inputsSpecs(i: DeskInputs): AnySpec[] {
+function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
   const u = underlyingName(i);
   const n = Number.isInteger(i.expiryCount) ? i.expiryCount : 0;
   const hedge = i.hedgeExpiryIndex ?? medianExpiryIndex(n);
@@ -161,8 +169,7 @@ function inputsSpecs(i: DeskInputs): AnySpec[] {
     kv("inputs-volatility", "7 Volatility", [
       { label: `${u} Daily Volatility`, value: num(i.dailyVol), kind: "percent", digits: 3 },
       { label: `${u} Annual Volatility`, value: num(annualVolFromDaily(i.dailyVol)), kind: "percent", digits: 3 },
-      { label: "Volatility Source", value: Number.isFinite(i.dailyVol) ? (i.dailyVolSource === "calculated" ? "Calculated" : "Edited") : null, kind: "text" },
-      { label: "History Window In Days", value: num(i.historyWindowDays), kind: "integer" },
+      { label: "Volatility Source", value: volSourceCell(i, history), kind: "text" },
     ]),
     kv("inputs-desk", "8 Margin And Desk Terms", [
       { label: "Transaction Cost", value: num(i.transactionCost), kind: "percent" },
@@ -277,7 +284,7 @@ function logicAtlasSpecs(ctx: ExportContext): AnySpec[] {
   const titles = Object.fromEntries(stages.map((s) => [s.id, s.title]));
   const names = (ids: string[]) => (ids.length ? ids.map((id) => titles[id]).join(", ") : null);
   const pending = ctx.staleRun ? "Inputs Changed · Run Again" : "Waiting For Run Simulation";
-  const insights = atlasInsights(run);
+  const insights = atlasInsights(run, ctx.history);
   return [
     {
       id: "atlas-flows",
@@ -318,14 +325,14 @@ function logicAtlasSpecs(ctx: ExportContext): AnySpec[] {
 
 /** The tables of one tab, as the page shows them. Output tabs without a current run have none. */
 export function tabSpecs(tab: ExportTab, ctx: ExportContext): AnySpec[] {
-  if (tab === "inputs") return inputsSpecs(ctx.inputs);
+  if (tab === "inputs") return inputsSpecs(ctx.inputs, ctx.history);
   if (tab === "market-data") return marketDataSpecs(ctx.market, ctx.inputs);
   if (tab === "logic-atlas") return logicAtlasSpecs(ctx);
   return ctx.result ? outputTables(ctx.result)[tab] : [];
 }
 
 /** The Audit sheet: when and on what the run was made, then every input it used. */
-export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string): AnySpec[] {
+export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string, history?: VolHistory | null): AnySpec[] {
   const i = r.inputs;
   return [
     {
@@ -339,6 +346,6 @@ export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string):
         { label: "Inbuilt", value: r.summary.actualInbuilt, kind: "percent", digits: 3 },
       ],
     },
-    ...inputsSpecs(draftOf(i)),
+    ...inputsSpecs(draftOf(i), history),
   ];
 }

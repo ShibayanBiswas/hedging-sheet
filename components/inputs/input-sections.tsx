@@ -9,7 +9,7 @@ import { noteTestId, useCorrect } from "@/components/inputs/field-corrections";
 import { ChoiceSelect, CountPicker, DateInput, FieldNote, FieldRow, NumberInput, Segmented, Toggle } from "@/components/ui/fields";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { useFieldErrors } from "@/lib/context/field-errors";
-import { useDesk } from "@/lib/context/desk-provider";
+import { useDesk, type DailyVolStatus } from "@/lib/context/desk-provider";
 import { focusField } from "@/lib/validation/field-focus";
 import { autoHedgeStrike } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
@@ -36,6 +36,7 @@ import {
 } from "@/lib/inputs/positions";
 import { HEDGE_RULE_TEXT, LEVEL_FIELD, QUOTE_UNDERLYING, UNDERLYINGS } from "@/lib/underlyings";
 import { correctExpiryDate, correctNumber, correctSide, correctValuationDate } from "@/lib/validation/corrections";
+import { VOLATILITY_SOURCE_LABEL, volatilityStatusText } from "@/lib/volatility-source";
 import { INPUT_SECTIONS, unlockedSteps } from "@/lib/validation/inputRules";
 import { fmtIstTime, fmtNumber, fmtPercent } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -87,7 +88,7 @@ function Group({ step, icon: Icon, rule, actions, status, children, open }: { st
   );
 }
 
-function StatusTag({ edited, testId }: { edited: boolean; testId: string }) {
+function StatusTag({ edited, label = "Calculated", testId }: { edited: boolean; label?: string; testId: string }) {
   return (
     <span
       data-testid={testId}
@@ -96,7 +97,7 @@ function StatusTag({ edited, testId }: { edited: boolean; testId: string }) {
         edited ? "border-amber-400/50 text-amber-900" : "border-emerald-400/50 text-emerald-800",
       )}
     >
-      {edited ? "Edited" : "Calculated"}
+      {edited ? "Edited" : label}
     </span>
   );
 }
@@ -1075,15 +1076,27 @@ function RatesGroup({ open }: { open: number }) {
 
 // ------------------------------------------------------------------ 7 Volatility
 
+/**
+ * Where the volatility came from, under the fields: NSE FOVOLT, or the FOVOLT rule on the Yahoo closes when the file
+ * could not be read, with its date; the fetch under way; or why both failed.
+ */
+function volSourceNote(underlying: DeskInputs["underlying"], status: DailyVolStatus): string {
+  if (!underlying) return "-";
+  if (status.loading) return "Fetching NSE FOVOLT";
+  if (status.error) return status.error;
+  return status.source && status.fileDate ? `${VOLATILITY_SOURCE_LABEL[status.source]} · ${formatDate(status.fileDate)}` : "-";
+}
+
+/** Daily and annual volatility, fetched for the underlying and the valuation date, and editable. */
 function VolatilityGroup({ open }: { open: number }) {
-  const { mode, inputs, setInputs, computeDailyVol, dailyVolStatus, notes } = useDesk();
+  const { inputs, setInputs, dailyVolStatus, notes } = useDesk();
   const errorFor = useFieldError();
   const fix = useCorrect();
   const u = underlyingName(inputs);
   const edited = inputs.dailyVolSource !== "calculated";
   const shown = Number.isFinite(inputs.dailyVol);
   return (
-    <Group step={7} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} testId="daily-vol-status" /> : null}>
+    <Group step={7} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} label={volatilityStatusText(dailyVolStatus.source)} testId="daily-vol-status" /> : null}>
       <div className="inputs-grid">
         <FieldRow label={`${u} Daily Volatility`} error={errorFor("dailyVol")} note={notes.dailyVol} noteTestId={noteTestId("dailyVol")}>
           <NumberInput
@@ -1112,44 +1125,9 @@ function VolatilityGroup({ open }: { open: number }) {
             placeholder="Eg 16.9"
           />
         </FieldRow>
-        <FieldRow label="History Window">
-          <select
-            className="glass-select h-9 w-full rounded-xl px-3 font-ui text-body"
-            value={inputs.historyWindowDays}
-            data-testid="input-historyWindowDays"
-            aria-label="History Window"
-            onChange={(e) => {
-              const windowDays = Number(e.target.value);
-              setInputs({ historyWindowDays: windowDays });
-              if (mode === "default") void computeDailyVol({ windowDays });
-            }}
-          >
-            <option value={182}>6 Months</option>
-            <option value={365}>1 Year</option>
-            <option value={730}>2 Years</option>
-            <option value={1095}>3 Years</option>
-          </select>
-        </FieldRow>
-        <div className="inputs-action">
-          <FetchButton
-            testId={mode === "blank" ? "compute-volatility" : "compute-history"}
-            label="Compute From History"
-            busyLabel="Computing"
-            doneLabel="Computed"
-            loading={dailyVolStatus.loading && (mode === "default" || inputs.underlying !== "")}
-            onClick={() => computeDailyVol()}
-          />
-        </div>
       </div>
       <p className="hint mt-2 font-ui" data-testid="vol-rule">
-        Annual Equals Daily Times The Square Root Of 365 ·{" "}
-        <span data-testid="vol-history-note">
-          {dailyVolStatus.error
-            ? dailyVolStatus.error
-            : dailyVolStatus.from
-              ? `${dailyVolStatus.observations} Daily Returns From ${formatDate(dailyVolStatus.from)} To ${formatDate(dailyVolStatus.to)}`
-              : "-"}
-        </span>
+        Annual Equals Daily Times The Square Root Of 365 · <span data-testid="vol-source-note">{volSourceNote(inputs.underlying, dailyVolStatus)}</span>
       </p>
     </Group>
   );

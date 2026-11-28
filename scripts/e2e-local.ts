@@ -49,8 +49,10 @@ async function main() {
   const params = (await (await get(`${BASE}/api/params`, { cache: "no-store" })).json()) as { source?: string; monthKey?: string | null };
   check("Surface parameters", Boolean(params.source), `${params.source}${params.monthKey ? ` for ${params.monthKey}` : ""}`);
 
-  const vol = (await (await get(`${BASE}/api/market/daily-vol?underlying=Sensex&days=365`, { cache: "no-store" })).json()) as { dailyVol?: number };
-  check("Daily volatility", Number(vol.dailyVol) > 0, String(vol.dailyVol));
+  for (const u of ["Sensex", "Nifty"]) {
+    const vol = (await (await get(`${BASE}/api/market/volatility?underlying=${u}`, { cache: "no-store" })).json()) as { dailyVol?: number; source?: string; fileDate?: string; error?: string };
+    check(`${u} daily volatility`, Number(vol.dailyVol) > 0, vol.error ?? `${vol.dailyVol} from ${vol.source} of ${vol.fileDate}`);
+  }
 
   const sample = await get(`${BASE}/samples/Hedging_Sheet_Vol_Surface_Sample.xlsx`, { cache: "no-store" });
   check("Sample file", sample.status === 200, String(sample.status));

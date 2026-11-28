@@ -5,15 +5,18 @@ import { PDFParse } from "pdf-parse";
 import { expect, test } from "./fixtures";
 import { downloadExcel } from "./support/excel";
 
-/** The words of the mock history. The PDF table breaks long words at a hyphen, which flat joins back up. */
-const CALCULATED = /calculated from \d+ daily returns from/;
+/**
+ * The words for the mock NSE FOVOLT file. The PDF table breaks long words at a hyphen, which flat joins back up before a
+ * small letter; a break inside FOVOLT, before a capital, is allowed for here.
+ */
+const CALCULATED = /fetched from the NSE FO-?\s*VOLT file of 27-Oct-2026/;
 const EDITED = /as edited on the Inputs tab/;
 const flat = (text: string) => text.replace(/-\s+(?=[a-z])/g, "").replace(/\s+/g, " ");
 
 test.describe("Logic Atlas exports name the volatility source as the page does", () => {
-  test("a calculated volatility reads calculated on the page, in the PDF and in Excel", async ({ page, inputs, nav }) => {
+  test("a fetched volatility reads fetched on the page, in the PDF and in Excel", async ({ page, inputs, nav }) => {
     await inputs.goto();
-    await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");
+    await expect(page.getByTestId("daily-vol-status")).toHaveText("Fetched");
     await inputs.run();
     await nav.go("logic-atlas");
     await expect(page.getByTestId("stage-volatility-description")).toContainText(CALCULATED);

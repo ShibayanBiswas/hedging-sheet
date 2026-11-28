@@ -37,7 +37,6 @@ export const DEFAULT_TERMS = {
   stressSigmas: 6,
   stressDays: 2,
   stressVolMultiplier: 1.25,
-  historyWindowDays: 365,
 };
 
 /** The default expiries for a valuation date: the last expiry weekday of each helper month. */
@@ -79,7 +78,6 @@ export function defaultInputs(options?: { valuationDate?: string; spot?: number;
     marginCost: DEFAULT_TERMS.marginCost,
     dailyVol: options?.dailyVol ?? FALLBACK_DAILY_VOL,
     dailyVolSource: options?.dailyVol != null ? "calculated" : "fallback",
-    historyWindowDays: DEFAULT_TERMS.historyWindowDays,
     exposureMargin: DEFAULT_TERMS.exposureMargin,
     futuresMargin: DEFAULT_TERMS.futuresMargin,
     hedgeStrike: Number.isFinite(spot) ? autoHedgeStrike(spot, "Sensex") : NaN,

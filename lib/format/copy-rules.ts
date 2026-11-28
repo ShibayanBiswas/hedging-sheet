@@ -3,8 +3,8 @@
  * percent, and a cell with no value shows "-". The capitalisation rule lives in title-case.ts.
  */
 
-/** The only shortforms the desk keeps. Every other word in capitals is written out in full. */
-const ALLOWED_SHORTFORMS = new Set(["NBFC", "BSE", "NSE", "IST", "OK", "UTC", "PDF"]);
+/** The only shortforms the desk keeps. Every other word in capitals is written out in full. FOVOLT is the name of NSE's daily volatility file. */
+const ALLOWED_SHORTFORMS = new Set(["NBFC", "BSE", "NSE", "IST", "OK", "UTC", "PDF", "FOVOLT"]);
 
 /**
  * Wording that points at the spreadsheet the app replaced. "Hedging Sheet", "Summary Sheet", "Term Sheet" and

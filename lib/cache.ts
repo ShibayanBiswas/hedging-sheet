@@ -10,6 +10,8 @@ export const CACHE_TAGS = {
   surface: "surface",
   /** Daily closes from Yahoo, all underlyings. */
   history: "history",
+  /** The daily volatility of each underlying: the NSE FOVOLT file, or the FOVOLT rule on the Sensex closes. */
+  volatility: "volatility",
 } as const;
 
 export const historyTag = (underlying: "nifty" | "sensex") => `history:${underlying}`;

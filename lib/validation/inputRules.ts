@@ -432,7 +432,7 @@ export function fieldSection(field: string): InputSection {
   if (/^(marginRule|forwardGrowthRule|rateCapRule)$/.test(key)) return "Margin And Desk Terms";
   if (key.startsWith("expiry") || key === "hedgeExpiryIndex") return "Observation Expiries";
   if (key === "underlying" || key === "valuationDate") return "Underlying And Market";
-  if (key === "dailyVol" || key === "historyWindowDays") return "Volatility";
+  if (key === "dailyVol") return "Volatility";
   return mapEngineField(field).section;
 }
 

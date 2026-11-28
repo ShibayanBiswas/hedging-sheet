@@ -333,33 +333,24 @@ export async function fetchLiveMarketLevels(now: Date = deskNow()): Promise<Mark
 }
 
 /**
- * Daily volatility from completed closes: standard deviation of daily log returns
- * over the window ending on the last completed session.
+ * Completed session closes from `fromYmd` to `toYmd` (India dates, inclusive), oldest first. Today's bar counts only once
+ * the cash session has ended, the same rule as pickDeskClose.
  */
-export async function fetchDailyVolatility(
+export async function fetchSessionCloses(
   underlying: "Nifty" | "Sensex",
-  windowDays: number,
+  fromYmd: string,
+  toYmd: string,
   now: Date = deskNow(),
-): Promise<{ dailyVol: number | null; observations: number; from: string | null; to: string | null }> {
+): Promise<Array<{ ymd: string; close: number }>> {
   const symbol = underlying === "Sensex" ? "^BSESN" : "^NSEI";
-  const period2 = Math.floor(now.getTime() / 1000) + 86_400;
-  const period1 = period2 - Math.ceil(windowDays * 1.02 + 10) * 86_400;
-  const fetched = await fetchYahooBars(symbol, period1, period2, true);
+  const period1 = Math.floor(Date.parse(`${fromYmd}T00:00:00Z`) / 1000) - 86_400;
+  const period2 = Math.floor(Date.parse(`${toYmd}T00:00:00Z`) / 1000) + 2 * 86_400;
   const today = istYmd(now);
   const sessionDone = istMinutesSinceMidnight(now) >= NSE_CLOSE_MINUTES;
-  const cutoff = istYmd(new Date(now.getTime() - windowDays * 86_400_000));
-  const bars = fetched.filter((b) => (sessionDone ? b.ymd <= today : b.ymd < today) && b.ymd >= cutoff);
-  const returns: number[] = [];
-  for (let i = 1; i < bars.length; i++) returns.push(Math.log(bars[i]!.close / bars[i - 1]!.close));
-  if (returns.length < 2) return { dailyVol: null, observations: returns.length, from: null, to: null };
-  const mean = returns.reduce((a, b) => a + b, 0) / returns.length;
-  const variance = returns.reduce((a, r) => a + (r - mean) ** 2, 0) / (returns.length - 1);
-  return {
-    dailyVol: Math.sqrt(variance),
-    observations: returns.length,
-    from: bars[0]!.ymd,
-    to: bars[bars.length - 1]!.ymd,
-  };
+  const fetched = await fetchYahooBars(symbol, period1, period2, toYmd >= today);
+  return fetched
+    .filter((b) => b.ymd >= fromYmd && b.ymd <= toYmd && (sessionDone ? b.ymd <= today : b.ymd < today))
+    .map((b) => ({ ymd: b.ymd, close: b.close }));
 }
 
 /** Historical close on/before date via Yahoo chart range. */

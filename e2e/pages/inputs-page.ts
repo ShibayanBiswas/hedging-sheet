@@ -12,7 +12,6 @@ const SELECTS = new Set([
   "input-forwardGrowthRule",
   "input-rateCapRule",
   "input-payoffAnchor-kind",
-  "input-historyWindowDays",
 ]);
 const isSelect = (id: string) => SELECTS.has(id) || /^input-positions-\d+-bidOffer$/.test(id);
 /** Segmented controls: a value is picked by clicking its option. */

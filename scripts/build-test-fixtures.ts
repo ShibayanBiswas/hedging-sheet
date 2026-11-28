@@ -13,7 +13,8 @@ import { MOCK_NOW_ISO, MOCK_SPOTS } from "../lib/test/mocks/yahoo";
 async function main() {
   process.env.TEST_MODE = "mock";
   process.env.TEST_NOW = MOCK_NOW_ISO;
-  const { fetchDailyVolatility, fetchIndexAtDate } = await import("../lib/market-data");
+  const { fetchIndexAtDate } = await import("../lib/market-data");
+  const { fetchMarketVolatility } = await import("../lib/market-volatility");
   const dir = path.join(process.cwd(), "tests", "fixtures");
   fs.mkdirSync(dir, { recursive: true });
   const write = (name: string, data: unknown) => {
@@ -33,11 +34,13 @@ async function main() {
   });
   write("pricing-params.json", { ...market.params, monthKey: "2026-10" });
 
-  const vol = await fetchDailyVolatility("Sensex", 365, new Date(MOCK_NOW_ISO));
+  // The SENSEX row of the mock NSE FOVOLT file, as Default Values fills it.
+  const vol = await fetchMarketVolatility("Sensex", "2026-10-28");
+  if ("error" in vol) throw new Error(vol.error);
   write("default-inputs.json", {
     note: "Default Values mode at the mock clock, 28-Oct-2026 10:00 IST, with the mock Sensex close and mock volatility.",
-    inputs: defaultInputs({ valuationDate: "2026-10-28", spot: MOCK_SPOTS["^BSESN"], dailyVol: vol.dailyVol ?? undefined }),
-    dailyVolObservations: vol.observations,
+    inputs: defaultInputs({ valuationDate: "2026-10-28", spot: MOCK_SPOTS["^BSESN"], dailyVol: vol.dailyVol }),
+    dailyVolFileDate: vol.fileDate,
   });
 }
 

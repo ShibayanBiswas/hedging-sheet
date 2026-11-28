@@ -231,7 +231,7 @@ describe("Edge · Rates And Terms", () => {
   });
 
   it("A Tenor Of 0 Is Refused", () => {
-    expect(checkFieldEdit(desk(), "tenorDays", 0)?.message).toBe("Tenor In Days must be at least 1 and at most 3,650.");
+    expect(checkFieldEdit(desk(), "tenorDays", 0)?.message).toBe("Tenor In Days must be at least 1 and at most 7,300.");
     const r = run(fixtureInputs({ tenorDays: 0 }));
     expect(r.ok).toBe(false);
   });

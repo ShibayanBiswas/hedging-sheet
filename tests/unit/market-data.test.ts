@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchDailyVolatility, fetchIndexAtDate, fetchLiveMarketLevels, pickDeskClose, type DailyBar } from "@/lib/market-data";
+import { fetchIndexAtDate, fetchLiveMarketLevels, pickDeskClose, type DailyBar } from "@/lib/market-data";
 
 const ist = (ymd: string, hhmm: string) => new Date(`${ymd}T${hhmm}:00+05:30`);
 const bars = (...days: string[]): DailyBar[] => days.map((d, i) => ({ dateYmd: d, close: 76000 + i }));
@@ -78,13 +78,6 @@ describe("Yahoo answers", () => {
   it("no bar and no header close gives no level", async () => {
     serve(chart([]));
     expect((await fetchLiveMarketLevels(ist("2026-10-28", "11:00"))).sensexLevel).toBeNull();
-  });
-
-  it("daily volatility after the close counts today's bar", async () => {
-    const days: Array<[string, number]> = [["2026-10-26", 100], ["2026-10-27", 101], ["2026-10-28", 100]];
-    serve(chart(days));
-    expect((await fetchDailyVolatility("Nifty", 365, ist("2026-10-28", "16:00"))).observations).toBe(2);
-    expect((await fetchDailyVolatility("Nifty", 365, ist("2026-10-28", "11:00"))).observations).toBe(1);
   });
 });
 

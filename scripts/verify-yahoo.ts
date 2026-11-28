@@ -1,9 +1,11 @@
 /**
- * Live Yahoo, with no mock: both closes, the session status and a year of daily volatility for each index.
+ * Live market sources, with no mock: both Yahoo closes, the session status, the Nifty daily volatility from NSE FOVOLT
+ * and the Sensex daily volatility from the FOVOLT rule on the Yahoo closes.
  *
  *   npm run verify:yahoo
  */
-import { fetchDailyVolatility, fetchLiveMarketLevels } from "../lib/market-data";
+import { fetchLiveMarketLevels } from "../lib/market-data";
+import { fetchMarketVolatility } from "../lib/market-volatility";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail: string) {
@@ -18,9 +20,12 @@ async function main() {
   check("Nifty close", Number(levels.niftyLevel) > 5_000, `${levels.niftyLevel} as of ${levels.priceAsOfDate}`);
   check("Session status", Boolean(levels.sessionPhase), String(levels.sessionPhase));
   for (const u of ["Sensex", "Nifty"] as const) {
-    const v = await fetchDailyVolatility(u, 365);
-    check(`${u} daily volatility`, Number(v.dailyVol) > 0.001 && Number(v.dailyVol) < 0.05, `${v.dailyVol} from ${v.observations} returns, ${v.from} to ${v.to}`);
-    check(`${u} history`, v.observations >= 200, `${v.observations} returns`);
+    const v = await fetchMarketVolatility(u);
+    if ("error" in v) {
+      check(`${u} daily volatility`, false, v.error);
+      continue;
+    }
+    check(`${u} daily volatility`, v.dailyVol > 0.001 && v.dailyVol < 0.05, `${v.dailyVol} from ${v.source} of ${v.fileDate}`);
   }
   if (failures) process.exit(1);
 }

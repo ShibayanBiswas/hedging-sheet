@@ -63,7 +63,7 @@ Rule and number checks that do not depend on the browser engine run once, on des
 | `npm run test:local` | A production build on port 3000, or `E2E_PORT` when another app holds it, with a seeded in-memory Mongo, gone when the run ends: Vitest with coverage and Playwright on Chromium |
 | `npm run test:local:full` | The same with Firefox, WebKit, mobile, every width and Lighthouse; CI always runs this |
 | `npm run test:vercel -- --url <url>` | Read only against a deployment: every page and API, then the production Playwright projects at every width, the crawl on three browsers. `--smoke` runs only the five checks. Refuses any host but `hedging-sheet.vercel.app`, its previews, and localhost over http. Sends `x-vercel-protection-bypass` from `VERCEL_AUTOMATION_BYPASS_SECRET` in the environment or `.env.local`, never printed, and never to localhost |
-| `npm run verify:yahoo` | Live Yahoo with no mock: both closes, the session status and a year of daily volatility |
+| `npm run verify:yahoo` | Live sources with no mock: both Yahoo closes, the session status, and the Nifty and Sensex daily volatility from NSE FOVOLT |
 | `npm run report` | Opens the last Playwright HTML report |
 | `npm run fixtures:build` | Rebuilds the generated fixtures; review the diff before committing |
 | `npm run fixtures:workbook` | Freezes the reference workbook's saved values for G0 |

@@ -40,7 +40,6 @@ const coreSchema = z.object({
   productName: z.string().max(120).optional(),
   dailyVol: loose,
   dailyVolSource: z.enum(["calculated", "overridden", "fallback"]),
-  historyWindowDays: z.number().int().min(30).max(3650),
   exposureMargin: rate("Exposure Margin"),
   futuresMargin: rate("Futures Margin"),
   hedgeStrike: loose,
