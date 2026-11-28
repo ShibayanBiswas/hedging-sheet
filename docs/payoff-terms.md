@@ -91,7 +91,7 @@ Every default is today's behaviour, so G0 and G1 do not move.
 | `payoff-unbounded` | Top slope left with no Call or Futures | No |
 | `payoff-book-gap` (warning) | Typed quantities move the book off the payoff | – |
 | `loss-cap` (warning) | The payoff passes −100% before a 90% fall | – |
-| `leg-count`, `strike-positive`, `quantity` | 1 to 20 positions; strikes above 0% to 500%; a typed quantity above 0 | Strike and quantity: yes, into range |
+| `leg-count`, `strike-positive`, `quantity` | 1 to 100 positions; strikes above 0% to 500%; a typed quantity above 0 | Strike and quantity: yes, into range |
 | `positions-empty-payoff-empty` | Neither rows nor positions | No |
 
 ## Decisions

@@ -65,12 +65,12 @@ describe("Option positions", () => {
     expect(newPosition("blank")).toEqual({ percent: NaN, type: "", side: "", quantity: null });
   });
 
-  it("adds up to 20 positions and no more, and removes by index", () => {
+  it("adds up to 100 positions and no more, and removes by index", () => {
     let positions = g0().positions;
     while (positions.length < MAX_POSITIONS) positions = addPosition(positions, "default");
-    expect(MAX_POSITIONS).toBe(20);
+    expect(MAX_POSITIONS).toBe(100);
     expect(addPosition(positions, "default")).toBe(positions);
-    expect(removePosition(positions, 0)).toHaveLength(19);
+    expect(removePosition(positions, 0)).toHaveLength(99);
     expect(removePosition(g0().positions, 0).map((p) => p.percent)).toEqual([127, 125, 85, 84, 70]);
   });
 });

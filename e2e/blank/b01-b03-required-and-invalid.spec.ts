@@ -48,7 +48,8 @@ test.describe("B1 Empty state", () => {
     );
     expect(report.filter((r) => r.value !== "" && !RULE_DEFAULTS.has(r.id))).toEqual([]);
     expect(report.filter((r) => !/^Eg /.test(r.placeholder))).toEqual([]);
-    for (const field of SELECTS) await expect(page.getByTestId(fieldTestId(field)).locator("option:checked")).toHaveText(/^Select/);
+    await expect(page.getByTestId(fieldTestId("underlying")).locator("option:checked")).toHaveText(/^Select/);
+    await expect(page.getByTestId(fieldTestId("expiryCount"))).toHaveValue("");
     await expect(page.getByTestId("payoff-empty")).toBeAttached();
     await expect(page.getByTestId("positions-empty")).toBeAttached();
   });

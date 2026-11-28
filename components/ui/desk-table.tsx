@@ -13,11 +13,23 @@ function rawValue(value: CellValue): number | undefined {
 }
 
 /** The Primary SP Dashboard DataTable frame: the table scrolls inside it both ways, with an animated reveal. */
-function TableFrame({ children, testId, title, note }: { children: ReactNode; testId: string; title: string; note?: string }) {
+function TableFrame({
+  children,
+  testId,
+  title,
+  note,
+  scrollRef,
+}: {
+  children: ReactNode;
+  testId: string;
+  title: string;
+  note?: string;
+  scrollRef?: React.Ref<HTMLDivElement>;
+}) {
   return (
     <div className="w-full min-w-0" data-testid={testId}>
       <div className="relative min-w-0">
-        <div className="data-table-premium-wrap desk-table-scroll" tabIndex={0} role="region" aria-label={title}>
+        <div ref={scrollRef} className="data-table-premium-wrap desk-table-scroll" tabIndex={0} role="region" aria-label={title}>
           {children}
         </div>
       </div>
@@ -226,26 +238,90 @@ function GridEditCell({ shown, label, testId, onCommit }: { shown: string; label
   );
 }
 
+/** A grid wider than this many columns renders only the columns in view, with spacers either side, so a book of 100 positions by 120 expiries scrolls. */
+const WINDOW_COLUMNS = 240;
+/** The fixed width of a windowed grid's columns, and of its field column. */
+const WINDOW_COLUMN_PX = 132;
+const WINDOW_LABEL_PX = 220;
+const WINDOW_OVERSCAN = 8;
+
+/** The columns in view of a windowed grid, from the scroll position: all of them for a grid of at most WINDOW_COLUMNS. */
+function useColumnWindow(count: number) {
+  const windowed = count > WINDOW_COLUMNS;
+  const box = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState<[number, number]>([0, Math.min(count, 24)]);
+  useEffect(() => {
+    const el = box.current;
+    if (!windowed || !el) return;
+    const update = () => {
+      const first = Math.max(0, Math.floor((el.scrollLeft - WINDOW_LABEL_PX) / WINDOW_COLUMN_PX) - WINDOW_OVERSCAN);
+      const last = Math.min(count, Math.ceil((el.scrollLeft + el.clientWidth) / WINDOW_COLUMN_PX) + WINDOW_OVERSCAN);
+      setRange((r) => (r[0] === first && r[1] === last ? r : [first, last]));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [windowed, count]);
+  const [first, last] = windowed ? range : [0, count];
+  return { windowed, box, first, last };
+}
+
 export function GridCard({ spec, edit }: { spec: GridSpec; edit?: GridEdit }) {
+  const count = spec.columnLabels.length;
+  const { windowed, box, first, last } = useColumnWindow(count);
+  const shownColumns = (i: number) => i >= first && i < last;
+  // The group bands over the columns in view, each cut to its part in view.
+  const starts = spec.groups.map((_, k) => spec.groups.slice(0, k).reduce((a, g) => a + g.span, 0));
+  const groups = spec.groups.flatMap((g, k) => {
+    const from = Math.max(starts[k]!, first);
+    const to = Math.min(starts[k]! + g.span, last);
+    return to > from ? [{ label: g.label, span: to - from }] : [];
+  });
+  const spacer = (n: number, key: string, head = false) =>
+    windowed && n > 0 ? (head ? <th key={key} aria-hidden style={{ width: n * WINDOW_COLUMN_PX }} /> : <td key={key} aria-hidden style={{ width: n * WINDOW_COLUMN_PX }} />) : null;
   return (
-    <TableFrame testId={`table-${spec.id}`} title={spec.title} note={spec.note}>
-      <table className="data-table-premium hs-has-groups min-w-full">
+    <TableFrame testId={`table-${spec.id}`} title={spec.title} note={windowed ? `${spec.note ?? ""} ${count.toLocaleString("en-IN")} columns: scroll sideways to read them.`.trim() : spec.note} scrollRef={box}>
+      <table
+        className="data-table-premium hs-has-groups min-w-full"
+        style={windowed ? { tableLayout: "fixed", width: WINDOW_LABEL_PX + count * WINDOW_COLUMN_PX } : undefined}
+        data-windowed={windowed || undefined}
+      >
+        {windowed ? (
+          <colgroup>
+            <col style={{ width: WINDOW_LABEL_PX }} />
+            {first > 0 ? <col style={{ width: first * WINDOW_COLUMN_PX }} /> : null}
+            {Array.from({ length: last - first }, (_, k) => (
+              <col key={k} style={{ width: WINDOW_COLUMN_PX }} />
+            ))}
+            {count - last > 0 ? <col style={{ width: (count - last) * WINDOW_COLUMN_PX }} /> : null}
+          </colgroup>
+        ) : null}
         <thead>
           <tr className="hs-group-row">
             <th>{spec.corner[0]}</th>
-            {spec.groups.map((g) => (
-              <th key={g.label} colSpan={g.span} className="hs-strike-band">
+            {spacer(first, "lead", true)}
+            {groups.map((g, k) => (
+              <th key={`${g.label}-${k}`} colSpan={g.span} className="hs-strike-band">
                 {g.label}
               </th>
             ))}
+            {spacer(count - last, "trail", true)}
           </tr>
           <tr className="hs-head-row">
             <th>{spec.corner[1]}</th>
-            {spec.columnLabels.map((label, i) => (
-              <th key={i} className="text-right">
-                {label}
-              </th>
-            ))}
+            {spacer(first, "lead", true)}
+            {spec.columnLabels.map((label, i) =>
+              shownColumns(i) ? (
+                <th key={i} className="text-right">
+                  {label}
+                </th>
+              ) : null,
+            )}
+            {spacer(count - last, "trail", true)}
           </tr>
         </thead>
         <tbody>
@@ -256,7 +332,9 @@ export function GridCard({ spec, edit }: { spec: GridSpec; edit?: GridEdit }) {
                 <td className="font-semibold" data-cell={cellKey(row.label, spec.corner[1])}>
                   {row.label}
                 </td>
+                {spacer(first, "lead")}
                 {row.values.map((v, i) => {
+                  if (!shownColumns(i)) return null;
                   const overridden = row.overridden?.[i] ?? false;
                   const cell = cellKey(row.label, gridColumnLabel(spec, i));
                   if (!editable) {
@@ -291,6 +369,7 @@ export function GridCard({ spec, edit }: { spec: GridSpec; edit?: GridEdit }) {
                     </td>
                   );
                 })}
+                {spacer(count - last, "trail")}
               </tr>
             );
           })}

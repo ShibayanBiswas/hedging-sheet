@@ -7,7 +7,6 @@ export type InputMode = "default" | "blank";
 /** Test ids of the fields rendered as select elements. */
 const SELECTS = new Set([
   "input-underlying",
-  "input-expiryCount",
   "input-hedgeExpiryIndex",
   "input-marginRule",
   "input-forwardGrowthRule",

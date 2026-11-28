@@ -40,7 +40,8 @@ async function blankWithExpiries(frame: FrameLocator, count: number) {
   await frame.getByTestId("input-positions-0-percent").fill("100");
   await frame.getByTestId("input-positions-0-percent").blur();
   await frame.getByTestId("input-positions-0-type-P").click();
-  await frame.getByTestId("input-expiryCount").selectOption(String(count));
+  await frame.getByTestId("input-expiryCount").fill(String(count));
+  await frame.getByTestId("input-expiryCount").blur();
 }
 
 /** The empty Valuation Date's calendar opens on today's month with today marked; a pick fills the field. */

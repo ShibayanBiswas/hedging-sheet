@@ -31,7 +31,7 @@ Switching mode asks first, then clears the inputs and the last run, and every co
 |---|---|---|---|---|
 | Product Name | The Product Description title | Accelerator | Free text, at most 120 characters | Product Description title; with no payoff rows, Custom Option Book when blank |
 | Notional In Crore | Product size | 100 | Above 0 | Summary C15, Pricer E5, MTM ladder |
-| Tenor In Days | Product life | 1,940 | 1 to 3,650, whole days | Summary O10, IRR |
+| Tenor In Days | Product life | 1,940 | 1 to 7,300, whole days: any period up to 20 years | Summary O10, IRR |
 | Coupon | Optional. The return the upside spreads reach; a Spread with no participation takes what is left of it | 102.5% | Blank, or −100% to 1000%; checked against what the payoff pays | Summary D10, Summary L10 |
 | Start Level Uplift | Uplift on the spot for the Start Level | 0.6% | 0% to 10% | Pricer B5. Blank Inputs fill it with 0.6% when the spot arrives and it is empty |
 | Start Level Rounding In Points | The step the Start Level rounds to | 100 | 1 to 10,000, whole points | Pricer B5 |
@@ -62,13 +62,13 @@ Any number of rows, independent of the positions. Each adds a slope over a range
 | Quantity and Override | The units, from the payoff: the change in its slope across the strike. Override types it, Buy Or Sell giving its sign | Automatic | A typed quantity above 0, at most 1,000 | `positionUnits`, Pricer row 47 |
 | Bid Or Offer | Per position | The surface parameter | Surface, Bid or Offer | Discount cap, dividend factor, vol bump, incremental margin |
 | Positions From Payoff | One Put at each kink, and a Futures position when the payoff keeps rising | – | Needs every row filled | `positionsFromPayoff` |
-| Bulk Edit | Paste positions: Level %, Put, Call or Futures, then optionally Buy Or Sell and Quantity | – | 1 to 20 rows | `parsePositionPaste` |
+| Bulk Edit | Paste positions: Level %, Put, Call or Futures, then optionally Buy Or Sell and Quantity | – | 1 to 100 rows | `parsePositionPaste` |
 
 ## 5 · Observation Expiries
 
 | Field | Meaning | Default | Rule | Blank Inputs | Used in |
 |---|---|---|---|---|---|
-| Number Of Expiry Dates | Observation dates of the product | 6 | 1 to 10 | Empty until picked | `expiryCount` |
+| Number Of Expiry Dates | Observation dates of the product | 6 | 1 to 120, typed or stepped | Empty until typed | `expiryCount` |
 | Expiry 1 to n | Final expiries | The last expiry weekday of the months 41, 44, 47, 50, 53 and 56 after the valuation date, the Summary H3 to M3 helpers | After the valuation date, strictly rising; each snaps to its month's last expiry weekday | Empty; Quarterly From First Expiry or Monthly From First Expiry fills the rest from the first, three months or one month apart | `defaultExpiryDates`, `snapExpiry`, `validateSchedule`; Summary C12 to I12 |
 | Hedge Option Expiry | Expiry of the Day 1 vega hedge | The median expiry | One of the expiries | Median until picked | `medianExpiryIndex`; Summary D15, Day1 Vega Hedge C4 |
 

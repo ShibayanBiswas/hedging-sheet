@@ -50,12 +50,12 @@ describe("input rules", () => {
     expect(checkFieldEdit(desk(), "notAField", 5)).toBeNull();
   });
 
-  it("flags a typed expiry that is not a date, and more than 20 positions", () => {
+  it("flags a typed expiry that is not a date, and more than 100 positions", () => {
     const d = desk();
-    const tooMany: DeskInputs = { ...d, positions: Array.from({ length: 21 }, (_, i) => ({ percent: 60 + i, type: "P" as const, side: "", quantity: null })) };
+    const tooMany: DeskInputs = { ...d, positions: Array.from({ length: 101 }, (_, i) => ({ percent: 60 + i, type: "P" as const, side: "", quantity: null })) };
     const errors = validateDeskInputs({ ...tooMany, expiryDates: ["26-11-2026", ...d.expiryDates.slice(1)] }, { today: TODAY });
     expect(errors.find((e) => e.field === "expiryDates.0")?.message).toBe("Expiry 1 is not a valid date.");
-    expect(errors.find((e) => e.field === "positionCount")?.message).toBe("Use 1 to 20 positions.");
+    expect(errors.find((e) => e.field === "positionCount")?.message).toBe("Use 1 to 100 positions.");
   });
 
   it("files a wrong side under the position, and a typed participation that pays too much under the Coupon", () => {

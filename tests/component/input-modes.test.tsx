@@ -78,7 +78,7 @@ describe("Inputs modes", () => {
     }
     expect((screen.getByTestId("input-underlying") as HTMLSelectElement).value).toBe("");
     // No count, no payoff rows and no positions yet: "Select …" and nothing below them.
-    expect((screen.getByTestId("input-expiryCount") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByTestId("input-expiryCount") as HTMLInputElement).value).toBe("");
     expect(screen.queryByTestId("input-expiryDates-0")).toBeNull();
     expect(screen.getByTestId("payoff-empty")).toBeInTheDocument();
     expect(screen.getByTestId("positions-empty")).toBeInTheDocument();
@@ -129,6 +129,7 @@ describe("Inputs modes", () => {
     fireEvent.click(await screen.findByTestId("confirm-switch-mode"));
     await waitFor(() => expect(screen.getByTestId("mode-blank")).toHaveAttribute("aria-selected", "true"));
     fireEvent.change(screen.getByTestId("input-expiryCount"), { target: { value: "3" } });
+    fireEvent.blur(screen.getByTestId("input-expiryCount"));
     expect((screen.getByTestId("input-expiryDates-2") as HTMLInputElement).value).toBe("");
     expect(screen.queryByTestId("input-expiryDates-3")).toBeNull();
     // Three expiries: the median, Expiry 2, is the hedge option's, framed and named on its edge.

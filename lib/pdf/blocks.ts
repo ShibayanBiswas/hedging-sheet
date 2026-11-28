@@ -11,6 +11,12 @@ export type PdfBlock = {
 
 /** Columns that fit a landscape A4 page; wider tables continue in further blocks that repeat the first column. */
 const PDF_MAX_COLUMNS = 14;
+/**
+ * A grid prints at most this many columns, 40 positions by 60 expiries, about 190 pages and a minute and a half to build; a
+ * wider one, up to 12,000 legs, would take the renderer most of an hour. Its remaining columns are named in the note and are
+ * all in the Excel download.
+ */
+export const PDF_MAX_GRID_COLUMNS = 2400;
 
 const isRight = (kind: CellKind) => kind !== "text" && kind !== "date";
 
@@ -62,17 +68,20 @@ export function specBlocks(spec: AnySpec, max = PDF_MAX_COLUMNS): PdfBlock[] {
     ];
   }
   if ("corner" in spec) {
-    const groups = spec.groups.flatMap((g) => Array.from({ length: g.span }, () => g.label));
+    const count = spec.columnLabels.length;
+    const n = Math.min(count, PDF_MAX_GRID_COLUMNS);
+    const groups = spec.groups.flatMap((g) => Array.from({ length: g.span }, () => g.label)).slice(0, n);
+    const cut = count > n ? ` This PDF prints columns 1 To ${n.toLocaleString("en-IN")} of ${count.toLocaleString("en-IN")}; the Excel download has every column.` : "";
     return chunk(
       {
         title: spec.title,
-        note: spec.note,
+        note: spec.note || cut ? `${spec.note ?? ""}${cut}`.trim() : undefined,
         head: [
           [spec.corner[0], ...groups],
-          [spec.corner[1], ...spec.columnLabels],
+          [spec.corner[1], ...spec.columnLabels.slice(0, n)],
         ],
-        rows: spec.rows.map((f) => ({ cells: [f.label, ...f.values.map((v) => show(v, f.kind, f.digits))] })),
-        right: [false, ...spec.columnLabels.map(() => true)],
+        rows: spec.rows.map((f) => ({ cells: [f.label, ...f.values.slice(0, n).map((v) => show(v, f.kind, f.digits))] })),
+        right: [false, ...spec.columnLabels.slice(0, n).map(() => true)],
       },
       max,
       0,

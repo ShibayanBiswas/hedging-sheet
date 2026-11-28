@@ -1,7 +1,7 @@
-import { bsGreeks } from "@/lib/engine/black-scholes";
+import { bsGreeks, bsPrice } from "@/lib/engine/black-scholes";
 import { daysBetween, formatDate, parseYmd } from "@/lib/engine/dates";
 import { checkInputShape } from "@/lib/engine/input-schema";
-import { anchoredCurve, dividendYield, pricerDiscountYield, readRateCurve } from "@/lib/engine/rates";
+import { anchoredCurve, dividendSum, dividendYield, dividendYieldFromSum, pricerDiscountYield, readRateCurve } from "@/lib/engine/rates";
 import { maturityDate, medianExpiryIndex, validateSchedule } from "@/lib/engine/schedule";
 import { brentSolve } from "@/lib/engine/solver";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
@@ -76,9 +76,12 @@ type PriceRequest = {
  * A Futures position's value per contract: the parity value discount × (forward − strike), with the same bump-and-reprice
  * Greeks as an option. Delta is the discounted forward's, about 1; it has no gamma and no vega.
  */
+function futuresValue(strike: number, spot: number, days: number, growth: number, discount: number): number {
+  return Math.exp((-1 * discount * days) / 365) * (Math.exp((growth * days) / 365) * spot - strike);
+}
+
 function futuresGreeks(args: { spot: number; strike: number; days: number; growth: number; discount: number }) {
-  const value = (spot: number, days: number, growth: number, discount: number) =>
-    Math.exp((-1 * discount * days) / 365) * (Math.exp((growth * days) / 365) * spot - args.strike);
+  const value = (spot: number, days: number, growth: number, discount: number) => futuresValue(args.strike, spot, days, growth, discount);
   const { spot, days, growth, discount } = args;
   const price = value(spot, days, growth, discount);
   return {
@@ -311,29 +314,48 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, market: 
   });
 
   /** Prices every leg with the Pricer spot bump J7 applied: B27 = B2 × (1 + J7). */
+  // The curve and the dividends paid before each expiry do not move with the spot: read once per maturity, so a large book
+  // (100 positions by 120 expiries) and its 15 stress moves stay quick. The arithmetic is unchanged.
+  const curveAt = new Map<string, ReturnType<typeof readRateCurve>>();
+  const dividendsAt = new Map<string, number>();
+  const curveOf = (maturity: string) => {
+    let c = curveAt.get(maturity);
+    if (!c) curveAt.set(maturity, (c = readRateCurve(curvePoints, maturity)));
+    return c;
+  };
+  const dividendSumOf = (maturity: string) => {
+    let d = dividendsAt.get(maturity);
+    if (d == null) dividendsAt.set(maturity, (d = dividendSum(params.dividends, maturity, divScale)));
+    return d;
+  };
+  /** The rates of a leg at a spot: discount, dividends and forward growth, as Pricer rows 28 to 30. */
+  const legRates = (slot: (typeof strikes)[number], maturity: string, spot: number) => {
+    const bidOffer = slot.bidOffer ?? surfaceBidOffer;
+    const curve = curveOf(maturity);
+    const discount = pricerDiscountYield(curve.rate, asOption(slot.optionType), bidOffer, params, premiumRate);
+    const dividends = dividendYieldFromSum(
+      dividendSumOf(maturity),
+      maturity,
+      inputs.valuationDate,
+      spot,
+      dividendMultiplier(asOption(slot.optionType), bidOffer, params.dividendBidOfferMultiplier),
+    );
+    // Per Expiry, workbook row 36: the Day 1 O26 rule at the leg's own expiry, VLOOKUP(maturity, 'Pricing Params'!B:H, 7); or that
+    // expiry's rate as it is, INDEX('Pricing Params'!B:H, MATCH(maturity, B, 1), 7).
+    const growth =
+      growthRule === "perExpiry"
+        ? hedgeGrowth(asOption(slot.optionType), bidOffer, discount, dividends, lookupFwdSellRate(surface.pricingParams, maturity))
+        : growthRule === "expiryRate"
+          ? lookupFwdSellRate(surface.pricingParams, maturity)
+          : pricerGrowth;
+    return { bidOffer, curve, discount, dividends, growth };
+  };
+
   const priceBook = (spotBump: number): PricerLeg[] =>
     setups.map(({ slotIndex, expiryIndex, maturity, vol, surfaceVol, volBump, overridden }) => {
       const slot = strikes[slotIndex]!;
-      const bidOffer = slot.bidOffer ?? surfaceBidOffer;
       const spot = inputs.spot * (1 + spotBump);
-      const curve = readRateCurve(curvePoints, maturity);
-      const discount = pricerDiscountYield(curve.rate, asOption(slot.optionType), bidOffer, params, premiumRate);
-      const dividends = dividendYield(
-        params.dividends,
-        maturity,
-        inputs.valuationDate,
-        spot,
-        divScale,
-        dividendMultiplier(asOption(slot.optionType), bidOffer, params.dividendBidOfferMultiplier),
-      );
-      // Per Expiry, workbook row 36: the Day 1 O26 rule at the leg's own expiry, VLOOKUP(maturity, 'Pricing Params'!B:H, 7); or that
-      // expiry's rate as it is, INDEX('Pricing Params'!B:H, MATCH(maturity, B, 1), 7).
-      const growth =
-        growthRule === "perExpiry"
-          ? hedgeGrowth(asOption(slot.optionType), bidOffer, discount, dividends, lookupFwdSellRate(surface.pricingParams, maturity))
-          : growthRule === "expiryRate"
-            ? lookupFwdSellRate(surface.pricingParams, maturity)
-            : pricerGrowth;
+      const { bidOffer, curve, discount, dividends, growth } = legRates(slot, maturity, spot);
       const request: PriceRequest = {
         valuationDate: inputs.valuationDate,
         spot,
@@ -534,12 +556,38 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, market: 
   // ------------------------------------------------------------ Macro MTM and the stress grid
   // The macro writes each move into Pricer J7, copies K7 = SUM(B58:CQ58) ÷ 1e5 into MTM E6:E20,
   // and never resets J7. Here the full book is repriced at each bump and the bump is reset to 0.
+  // Only each leg's delta in contracts is read at a move, so a move reprices the delta alone: the same bump and reprice,
+  // price at spot + 0.5 less price at spot − 0.5 of the position the leg holds (the put for a call with its futures leg).
+  const dayCount = new Map<string, number>();
+  const daysTo = (maturity: string) => {
+    let d = dayCount.get(maturity);
+    if (d == null) dayCount.set(maturity, (d = daysBetween(inputs.valuationDate, maturity)));
+    return d;
+  };
+  const bookDeltaAt = (bump: number): number => {
+    const spot = inputs.spot * (1 + bump);
+    const deltas = setups.map(({ slotIndex, maturity, vol }) => {
+      const slot = strikes[slotIndex]!;
+      const { discount, growth } = legRates(slot, maturity, spot);
+      const days = daysTo(maturity);
+      const contracts = (slot.units * notional) / start / (HALVES * nLive);
+      let delta: number;
+      if (slot.optionType === "F") {
+        delta = futuresValue(slot.strike, spot + 0.5, days, growth, discount) - futuresValue(slot.strike, spot - 0.5, days, growth, discount);
+      } else {
+        const type: OptionType = slot.parityFutures ? "P" : slot.optionType;
+        const args = { spot, strike: slot.strike, days, growth, discount, vol, type };
+        delta = bsPrice({ ...args, spot: args.spot + 0.5 }) - bsPrice({ ...args, spot: args.spot - 0.5 });
+      }
+      return contracts * delta;
+    });
+    return HALVES * deltas.reduce((acc, d) => acc + d, 0);
+  };
   const productLakh: number[] = [];
   try {
     for (const move of SCENARIO_MOVES) {
       spotBump = move;
-      const shocked = move === 0 ? legs : priceBook(spotBump);
-      productLakh.push(sumLegs(shocked, (l) => l.deltaContracts) / LAKH);
+      productLakh.push((move === 0 ? sumLegs(legs, (l) => l.deltaContracts) : bookDeltaAt(spotBump)) / LAKH);
     }
   } finally {
     spotBump = 0;

@@ -86,7 +86,7 @@ describe("Payoff Terms and Option Positions on the Inputs page", () => {
     for (let i = 0; i < 6; i++) expect(screen.getByTestId(`input-positions-${i}-override`)).not.toBeChecked();
   });
 
-  it("adds and removes payoff rows and positions, at most 20 positions", async () => {
+  it("adds and removes payoff rows and positions, at most 100 positions", async () => {
     await renderDesk();
     fireEvent.click(screen.getByTestId("payoff-add-step"));
     expect(rows()).toHaveLength(6);
@@ -103,9 +103,9 @@ describe("Payoff Terms and Option Positions on the Inputs page", () => {
     fireEvent.click(screen.getByTestId("positions-remove-0"));
     expect(positions()).toHaveLength(6);
     expect(value("input-positions-0-percent")).toBe("127.000");
-    for (let n = 6; n < 20; n++) fireEvent.click(screen.getByTestId("positions-add"));
-    expect(positions()).toHaveLength(20);
-    expect(screen.getByTestId("positions-chip")).toHaveTextContent("20 Positions");
+    for (let n = 6; n < 100; n++) fireEvent.click(screen.getByTestId("positions-add"));
+    expect(positions()).toHaveLength(100);
+    expect(screen.getByTestId("positions-chip")).toHaveTextContent("100 Positions");
     expect(screen.getByTestId("positions-add")).toBeDisabled();
   });
 

@@ -1,10 +1,20 @@
 # 08 · Changelog
 
+## Any Size: 120 Expiries, 100 Positions, 100 Payoff Rows, 20 Years
+
+| Area | Change |
+|---|---|
+| Limits | Any period up to 20 years (Tenor In Days 1 to 7,300, was 3,650), 1 to 120 observation expiries (monthly for ten years, was 10), 1 to 100 option positions (was 20) and up to 100 payoff rows. The older strike fields take any number of spreads (the cap of 6 is gone). Validation, corrections, Bulk Edit pastes, the Add buttons and the counts all follow the new limits (`MAX_EXPIRIES`, `MAX_TENOR_DAYS`, `MAX_POSITIONS`, `MAX_PAYOFF_ROWS`) |
+| Inputs | Number Of Expiry Dates is a typed count between its steppers, committed on leaving the field or Enter and clamped to 1 to 120, in place of a dropdown |
+| Speed | 100 positions by 120 expiries (12,000 legs) priced in 35 s; now about 1.2 s. The rate curve and the dividends before each expiry are read once per maturity, and the 15 stress moves reprice only each leg's delta, by the same bump. Every number is unchanged: seven books, G0 and G1 among them, compare identical |
+| Outputs | A grid wider than 240 columns, such as the Pricer leg grid of a large book, renders the columns in view and scrolls sideways, its note giving the column count. Every page, table and export keeps its structure; the Excel Pricer sheet carries every leg. The PDF prints a grid's first 2,400 columns (40 positions by 60 expiries, about 90 s to build) and its note says the Excel download has the rest: 12,000 legs would take the PDF renderer most of an hour. A PDF of more than 24 tables starts a new page every 3 tables, which took the 40 by 60 Pricer PDF from 24 minutes to 87 s |
+| Tests | `tests/unit/limits.test.ts`: each limit and one past it, pastes at the limits, twelve legacy spreads, a 40 position by 60 monthly expiry book over 5 years (finite, on the payoff, goal seek converged, exported), and 100 by 120 within the engine's time limit. `e2e/large-book.spec.ts` builds a large book in Blank Inputs and runs it. G0, G1 and the six workbooks stay exact |
+
 ## Any Structured Product: Payoff Terms And Free Option Positions
 
 | Area | Change |
 |---|---|
-| Model | A product is Payoff Terms, rows of Spread, Slope and Step plus one anchor, and Option Positions, a free list of 1 to 20 Puts, Calls or Futures, independent of the rows. One rule sets every quantity: units = slope above − slope below at the strike, on the rupee strikes. It reproduces all 90 legs of G0, G1 and six reference workbooks. See [Payoff Terms](payoff-terms.md) |
+| Model | A product is Payoff Terms, rows of Spread, Slope and Step plus one anchor, and Option Positions, a free list of Puts, Calls or Futures, independent of the rows. One rule sets every quantity: units = slope above − slope below at the strike, on the rupee strikes. It reproduces all 90 legs of G0, G1 and six reference workbooks. See [Payoff Terms](payoff-terms.md) |
 | Inputs | Product Terms moves up to step 2; Payoff Terms (step 3) and Option Positions (step 4) replace Strikes And Spreads; the Product Payoff / Custom Option Book switch, the templates and the Number Of Spreads are gone. Positions From Payoff fills one Put per kink. Margin And Desk Terms gains the Margin Rule, the Forward Growth Rule and the Rate Cap While Selling Forward |
 | Engine | Per-position Bid Or Offer, the Forward Growth Rule, the Margin Rule (MTM 0% row, delta × spot × rate, a fixed share, or a cost), the N2 + 0.5% cap, the Start Level direction and offset, unrounded rupee strikes, Futures positions at the parity value. Every default is today's behaviour; the older strike fields convert to rows (`legacyPayoffRows`) |
 | Unchanged | Every output page, table, column and export keeps its structure. G0 and G1 price as before; the regression fixtures are unchanged; Default Values prices the same book as rows |

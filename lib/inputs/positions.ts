@@ -1,4 +1,4 @@
-import { compilePayoff, DEFAULT_STEP_BAND, MAX_POSITIONS, positionsFromPayoff, positionUnits, type PayoffCurve, type PositionUnits } from "@/lib/engine/payoff";
+import { compilePayoff, DEFAULT_STEP_BAND, MAX_PAYOFF_ROWS, MAX_POSITIONS, positionsFromPayoff, positionUnits, type PayoffCurve, type PositionUnits } from "@/lib/engine/payoff";
 import { buildStrikes, cashPart, curveFacts, payoffModel, startLevel } from "@/lib/engine/structure";
 import type { OptionPosition, PayoffRow, PricingInputs } from "@/lib/engine/types";
 import type { DeskInputs, DeskPosition, DeskRow, InputMode } from "@/lib/inputs/draft";
@@ -19,7 +19,7 @@ export function newRow(kind: RowKind, mode: InputMode): DeskRow {
 }
 
 export function addRow(rows: DeskRow[], kind: RowKind, mode: InputMode): DeskRow[] {
-  return [...rows, newRow(kind, mode)];
+  return rows.length >= MAX_PAYOFF_ROWS ? rows : [...rows, newRow(kind, mode)];
 }
 
 export function removeRow(rows: DeskRow[], i: number): DeskRow[] {

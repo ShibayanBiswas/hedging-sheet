@@ -68,24 +68,36 @@ function Table({ block }: { block: PdfBlock }) {
   );
 }
 
+/**
+ * A tab with more blocks than this, such as the Pricer leg grid of a large book, starts a new page every PAGE_GROUP blocks:
+ * the PDF renderer lays out one flowing page again at every break, so a single page of hundreds of blocks takes minutes.
+ * Tabs of this many blocks or fewer flow on one page as before.
+ */
+const FLOW_BLOCKS = 24;
+const PAGE_GROUP = 3;
+
 /** A whole tab as a landscape A4 document: header band, every table with its header repeated on each page, numbered footer. */
 export function TabPdfDocument({ title, subtitle, footer, blocks }: TabPdfProps) {
+  const groups =
+    blocks.length > FLOW_BLOCKS ? Array.from({ length: Math.ceil(blocks.length / PAGE_GROUP) }, (_, g) => blocks.slice(g * PAGE_GROUP, (g + 1) * PAGE_GROUP)) : [blocks];
   return (
     <Document title={`Hedging Sheet · ${title}`} author="Anand Rathi Wealth" creator="Hedging Sheet">
-      <Page size="A4" orientation="landscape" style={s.page}>
-        <View style={s.band} fixed>
-          <View>
-            <Text style={s.brand}>Anand Rathi Wealth · Hedging Sheet</Text>
-            <Text style={s.title}>{pdfText(title)}</Text>
+      {groups.map((group, g) => (
+        <Page key={g} size="A4" orientation="landscape" style={s.page}>
+          <View style={s.band} fixed>
+            <View>
+              <Text style={s.brand}>Anand Rathi Wealth · Hedging Sheet</Text>
+              <Text style={s.title}>{pdfText(title)}</Text>
+            </View>
+            <Text style={s.subtitle}>{pdfText(subtitle)}</Text>
           </View>
-          <Text style={s.subtitle}>{pdfText(subtitle)}</Text>
-        </View>
-        {blocks.length ? blocks.map((b, i) => <Table key={i} block={b} />) : <Text style={s.empty}>-</Text>}
-        <View style={s.footer} fixed>
-          <Text>{pdfText(footer)}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} Of ${totalPages}`} />
-        </View>
-      </Page>
+          {group.length ? group.map((b, i) => <Table key={i} block={b} />) : <Text style={s.empty}>-</Text>}
+          <View style={s.footer} fixed>
+            <Text>{pdfText(footer)}</Text>
+            <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} Of ${totalPages}`} />
+          </View>
+        </Page>
+      ))}
     </Document>
   );
 }

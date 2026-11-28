@@ -31,12 +31,12 @@ describe("Bulk Edit Expiries", () => {
     expect(across.rows.map((r) => r.value)).toEqual(["2030-04-25", "2030-07-25"]);
   });
 
-  it("rejects more than 10 rows outright", () => {
-    const text = Array.from({ length: 11 }, (_, i) => `2030-${String((i % 12) + 1).padStart(2, "0")}-01`).join("\n");
+  it("rejects more than 120 rows outright", () => {
+    const text = Array.from({ length: 121 }, (_, i) => `${2027 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-15`).join("\n");
     const r = parseExpiryPaste(text, ctx);
     expect(r.ok).toBe(false);
     expect(r.rows).toEqual([]);
-    expect(r.error).toMatch(/At most 10 expiries/);
+    expect(r.error).toMatch(/At most 120 expiries/);
   });
 
   it("flags a date on or before the Valuation Date, out of order, or not a date", () => {
@@ -72,9 +72,9 @@ describe("Bulk Edit Positions", () => {
     expect(r.rows[0]!.value).toEqual({ percent: 137, type: "P", side: "", quantity: null });
   });
 
-  it("rejects an empty paste, more than 20 rows, a bad level, type, side or quantity", () => {
+  it("rejects an empty paste, more than 100 rows, a bad level, type, side or quantity", () => {
     expect(parsePositionPaste("").error).toMatch(/Paste one position per line/);
-    expect(parsePositionPaste(Array.from({ length: 21 }, (_, i) => String(200 - i)).join("\n")).error).toMatch(/At most 20 positions/);
+    expect(parsePositionPaste(Array.from({ length: 101 }, (_, i) => String(400 - i)).join("\n")).error).toMatch(/At most 100 positions/);
     const r = parsePositionPaste("137\nabc\n125\t Swap\n85\t Put\t Hold\n84\tPut\tBuy\t0\n600");
     expect(r.rows.map((x) => x.error ?? null)).toEqual([
       null,

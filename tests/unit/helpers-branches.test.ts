@@ -16,19 +16,19 @@ describe("pasted dates and rows", () => {
     expect(parsePastedDate("31/02/2030")).toBeNull();
   });
 
-  it("refuses an empty paste and more than 10 expiries, and names a date that is not one", () => {
+  it("refuses an empty paste and more than 120 expiries, and names a date that is not one", () => {
     const ctx = { valuationDate: "2026-10-27", underlying: "Sensex" as const };
     expect(parseExpiryPaste(" \n ", ctx).error).toBe("Paste one date per line or per cell.");
-    expect(parseExpiryPaste(Array.from({ length: 11 }, (_, i) => `2027-${String(i + 1).padStart(2, "0")}-15`).join("\n"), ctx).error).toMatch(/At most 10 expiries/);
+    expect(parseExpiryPaste(Array.from({ length: 121 }, (_, i) => `${2027 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-15`).join("\n"), ctx).error).toMatch(/At most 120 expiries/);
     const bad = parseExpiryPaste("soon\n2027-03-25", ctx);
     expect(bad.rows[0]!.error).toBe("Not a date. Use 25-Apr-2030 or 2030-04-25.");
     expect(bad.rows[1]!.note).toBeUndefined();
     expect(bad.ok).toBe(false);
   });
 
-  it("refuses an empty position paste, more than 20 rows, a level that is not a number or out of range, and a bad type or side", () => {
+  it("refuses an empty position paste, more than 100 rows, a level that is not a number or out of range, and a bad type or side", () => {
     expect(parsePositionPaste("").error).toMatch(/Paste one position per line/);
-    expect(parsePositionPaste(Array.from({ length: 21 }, (_, i) => String(200 - i)).join("\n")).error).toMatch(/At most 20 positions/);
+    expect(parsePositionPaste(Array.from({ length: 101 }, (_, i) => String(400 - i)).join("\n")).error).toMatch(/At most 100 positions/);
     const r = parsePositionPaste("abc\n600\n130, Swap\n120, Call, Hold\n110, Call, Sell\n100");
     expect(r.rows.map((x) => x.error ?? "")).toEqual([
       "The level is not a number.",

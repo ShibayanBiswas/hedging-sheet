@@ -289,10 +289,11 @@ describe("Option positions: validation", () => {
     return r.ok ? [] : r.errors.map((e) => `${e.field} ${e.code}`);
   };
 
-  it("needs payoff rows or a position, and at most 20 positions", () => {
+  it("needs payoff rows or a position, and at most 100 positions", () => {
     expect(codes([])).toEqual(["positions positions-empty-payoff-empty"]);
     expect(codes(Array.from({ length: MAX_POSITIONS + 1 }, () => pos(100, "P", "B")))).toEqual(["positionCount leg-count"]);
-    expect(codes(Array.from({ length: MAX_POSITIONS }, () => pos(100, "P", "B")))).toEqual([]);
+    // A hundred puts at quantity 1 cost more than the product can fund; at 0.01 each the goal seek solves.
+    expect(codes(Array.from({ length: MAX_POSITIONS }, () => pos(100, "P", "B", 0.01)))).toEqual([]);
     expect(validateStructure(book([]))[0]!.message).toBe("Add Payoff Rows Or Option Positions");
   });
 

@@ -13,7 +13,7 @@ import { useDesk } from "@/lib/context/desk-provider";
 import { focusField } from "@/lib/validation/field-focus";
 import { autoHedgeStrike } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
-import { MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
+import { MAX_PAYOFF_ROWS, MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
 import { annualVolFromDaily, dailyVolFromAnnual } from "@/lib/engine/volatility";
 import { continuationMonths, EXPIRY_WEEKDAY, expiriesEvery, MAX_EXPIRIES, medianExpiryIndex, MIN_EXPIRIES, quarterlyExpiries, resizeList, WEEKDAY_NAMES } from "@/lib/engine/schedule";
 import { percentFromLevel, rupeeStrike, startLevel } from "@/lib/engine/structure";
@@ -412,6 +412,8 @@ function PayoffTermsGroup({ open }: { open: number }) {
               type="button"
               className="btn-animated btn-motion btn-ghost btn-compact"
               data-testid={`payoff-add-${kind}`}
+              disabled={rows.length >= MAX_PAYOFF_ROWS}
+              title={rows.length >= MAX_PAYOFF_ROWS ? `At Most ${MAX_PAYOFF_ROWS} Payoff Rows` : `Add A ${label} Row`}
               onClick={() => setInputs((prev) => ({ payoffRows: addRow(prev.payoffRows, kind, mode) }))}
             >
               <span className="relative z-10 inline-flex items-center gap-1">

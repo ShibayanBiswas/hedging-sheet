@@ -458,7 +458,10 @@ export function Segmented<T extends string>({
   );
 }
 
-/** A count as a dropdown with a stepper either side. Empty shows "Select …"; the plus button then picks the least. */
+/**
+ * A count typed as a whole number with a stepper either side, so a long range such as 1 to 120 needs no long list. Empty shows
+ * "Select …"; the plus button then picks the least. A typed count beyond the range is brought back into it.
+ */
 export function CountPicker({
   value,
   onChange,
@@ -479,18 +482,46 @@ export function CountPicker({
 }) {
   const picked = Number.isInteger(value);
   const step = "glass-control inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl disabled:cursor-not-allowed disabled:opacity-40";
+  const [draft, setDraft] = useState(picked ? String(value) : "");
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mirror outside changes while the field is idle
+    if (!focused) setDraft(Number.isInteger(value) ? String(value) : "");
+  }, [value, focused]);
+  const commit = (text: string) => {
+    const n = Number(text.replace(/[,\s]/g, ""));
+    if (!text.trim() || !Number.isFinite(n)) return;
+    const v = Math.min(max, Math.max(min, Math.round(n)));
+    if (v !== value) onChange(v);
+  };
   return (
     <div className="flex w-full items-center gap-1">
       <button type="button" aria-label={`Decrease ${label}`} className={step} onClick={() => onChange(value - 1)} disabled={!picked || value <= min} data-testid={`${testId}-minus`}>
         <Minus className="icon-sm" aria-hidden />
       </button>
       <div className="min-w-0 flex-1">
-        <ChoiceSelect<number>
-          value={picked ? value : ""}
-          testId={testId}
-          invalid={invalid}
-          onChange={onChange}
-          options={Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: String(min + i) }))}
+        <input
+          className={cn(
+            "input-glow h-9 w-full rounded-xl border border-[color:var(--ar-border)] bg-[color:var(--ar-input-bg)] px-3 text-center font-ui text-body tabular-nums outline-none focus:border-gold",
+            PLACEHOLDER,
+            invalid && "border-rose-500 ring-2 ring-rose-400/60",
+          )}
+          inputMode="numeric"
+          aria-label={label}
+          aria-invalid={invalid || undefined}
+          data-testid={testId}
+          placeholder={`Eg ${Math.min(max, 6)}`}
+          title={`${min} To ${max}`}
+          value={draft}
+          onFocus={() => setFocused(true)}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            commit(e.target.value);
+          }}
         />
       </div>
       <button type="button" aria-label={`Increase ${label}`} className={step} onClick={() => onChange(picked ? value + 1 : min)} disabled={picked && value >= max} data-testid={`${testId}-plus`}>

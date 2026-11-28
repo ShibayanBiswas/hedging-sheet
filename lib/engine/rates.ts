@@ -117,11 +117,21 @@ export function dividendYield(
   scale: number,
   multiplier: number,
 ): number {
+  return dividendYieldFromSum(dividendSum(dividends, maturity, scale), maturity, valuationDate, spot, multiplier);
+}
+
+/** The dividend points paid before maturity, scaled: the SUMIF of Pricer B30, which does not move with the spot. */
+export function dividendSum(dividends: DividendPoint[], maturity: string, scale: number): number {
   const m = excelSerial(maturity);
   let sum = 0;
   for (const d of dividends) {
     if (excelSerial(d.date) < m) sum += d.amount * scale;
   }
+  return sum;
+}
+
+/** Pricer B30 from the dividend sum: the same arithmetic as dividendYield, for a sum worked out once per maturity. */
+export function dividendYieldFromSum(sum: number, maturity: string, valuationDate: string, spot: number, multiplier: number): number {
   const days = daysBetween(valuationDate, maturity);
   if (!(days > 0) || !(spot > 0)) return 0;
   return ((sum / spot) * 365) / days * multiplier;

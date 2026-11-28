@@ -1,7 +1,7 @@
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
-import { MAX_LEVEL, MAX_POSITION_QUANTITY, MAX_POSITIONS } from "@/lib/engine/payoff";
+import { MAX_LEVEL, MAX_PAYOFF_ROWS, MAX_POSITION_QUANTITY, MAX_POSITIONS } from "@/lib/engine/payoff";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
-import { MAX_EXPIRIES, MIN_EXPIRIES, validateSchedule } from "@/lib/engine/schedule";
+import { MAX_EXPIRIES, MAX_TENOR_DAYS, MIN_EXPIRIES, validateSchedule } from "@/lib/engine/schedule";
 import { validateStructure } from "@/lib/engine/structure";
 import type { PricingInputs } from "@/lib/engine/types";
 import { NUMBER_LOCALE } from "@/lib/format";
@@ -58,7 +58,8 @@ const rules: NumberRule[] = [
   { key: "spot", label: (u) => `${u} Spot`, section: "Underlying And Market", min: 0, max: 1_000_000 },
   { key: "hedgeStrike", label: () => "Hedge Strike", section: "Underlying And Market", min: 0, max: 1_000_000, step: 100 },
   { key: "notionalCr", label: () => "Notional In Crore", section: "Product Terms", min: 0, max: 100_000 },
-  { key: "tenorDays", label: () => "Tenor In Days", section: "Product Terms", min: 1, max: 3650, minInclusive: true, integer: true },
+  // Any period up to 20 years.
+  { key: "tenorDays", label: () => "Tenor In Days", section: "Product Terms", min: 1, max: MAX_TENOR_DAYS, minInclusive: true, integer: true },
   // Optional: a Spread whose participation is blank takes what is left of it, and a typed one is checked against the payoff.
   { key: "coupon", label: () => "Coupon", section: "Product Terms", min: -1, max: 10, minInclusive: true, percent: true, optional: true },
   { key: "startLevelUplift", label: () => "Start Level Uplift", section: "Product Terms", min: 0, max: 0.1, minInclusive: true, percent: true },
@@ -333,6 +334,9 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
   }
 
   // Option Positions: 1 to 20, each with a strike and a type, and a typed quantity where the Override is on.
+  if (inputs.payoffRows.length > MAX_PAYOFF_ROWS) {
+    push({ field: "payoffRows", label: "Payoff Terms", section: "Payoff Terms", kind: "invalid", message: `Use at most ${MAX_PAYOFF_ROWS} payoff rows.` });
+  }
   if (!inputs.positions.length) {
     push({ field: "positionCount", label: "Option Positions", section: "Option Positions", kind: "required", message: "Add a position, or press Positions From Payoff." });
   } else if (inputs.positions.length > MAX_POSITIONS) {

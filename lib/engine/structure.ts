@@ -2,6 +2,7 @@ import {
   compilePayoff,
   fmtLevel,
   MAX_LEVEL,
+  MAX_PAYOFF_ROWS,
   MAX_POSITION_QUANTITY,
   MAX_POSITIONS,
   positionPayoff,
@@ -30,8 +31,6 @@ import type {
 export { deriveTerms, derivedSides, legacyPayoffRows, rupeeStrike, strikeUnits } from "@/lib/engine/legacy";
 
 const MIN_SPREADS = 1;
-/** Older inputs: up to 6 spreads, so the product has 5 to 10 strikes. */
-const MAX_SPREADS = 6;
 
 const EPS = 1e-9;
 
@@ -75,12 +74,13 @@ function validateLegacy(inputs: PricingInputs): ValidationIssue[] {
   const errors: ValidationIssue[] = [];
   const k = inputs.strikePercents ?? [];
   const n = k.length - 4;
-  if (n < MIN_SPREADS || n > MAX_SPREADS) {
+  // Any number of spreads: the older fields only convert to payoff rows. At least one, so the strikes are n + 4.
+  if (n < MIN_SPREADS) {
     errors.push({
       field: "spreads",
       code: "spread-count",
-      message: `There are ${k.length} strikes. The product needs ${MIN_SPREADS + 4} to ${MAX_SPREADS + 4} strikes, which is ${MIN_SPREADS} to ${MAX_SPREADS} spreads.`,
-      fix: `Use ${MIN_SPREADS} to ${MAX_SPREADS} spreads.`,
+      message: `There are ${k.length} strikes. The product needs at least ${MIN_SPREADS + 4} strikes, which is ${MIN_SPREADS} spread.`,
+      fix: `Use at least ${MIN_SPREADS} spread.`,
     });
     return errors;
   }
@@ -526,6 +526,9 @@ function validatePayoff(inputs: PricingInputs, resolved: ResolvedPayoff): Valida
   const { rows, positions } = resolved;
   if (!rows.length && !positions.length) {
     return [{ field: "positions", code: "positions-empty-payoff-empty", message: "Add Payoff Rows Or Option Positions", fix: "Add a payoff row and press Positions From Payoff, or add a position with its quantity typed." }];
+  }
+  if (rows.length > MAX_PAYOFF_ROWS) {
+    errors.push({ field: "payoffRows", code: "row-count", message: `There Are ${rows.length} Payoff Rows; Use At Most ${MAX_PAYOFF_ROWS}`, fix: `Merge or remove rows until there are ${MAX_PAYOFF_ROWS} or fewer.` });
   }
   if (positions.length > MAX_POSITIONS) {
     errors.push({ field: "positionCount", code: "leg-count", message: `There Are ${positions.length} Option Positions; Use 1 To ${MAX_POSITIONS}`, fix: `Remove positions until there are ${MAX_POSITIONS} or fewer.` });

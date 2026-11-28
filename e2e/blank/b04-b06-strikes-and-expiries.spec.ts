@@ -106,15 +106,16 @@ test.describe("B4 Payoff rows and positions", () => {
 });
 
 test.describe("B5 Expiries", () => {
-  test("B5.1 the count runs from 1 to 10 and that many date rows render", async ({ page, inputs }) => {
+  test("B5.1 the count runs from 1 to 120, a typed count beyond is brought back, and that many date rows render", async ({ page, inputs }) => {
     // Observation Expiries is step 5: it opens once Product Terms, Payoff Terms and Option Positions are in.
     await fillBlankUntil(inputs, "input-expiryCount");
-    const options = await inputs.field("expiryCount").locator("option:not([disabled])").allTextContents();
-    expect(options).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    for (const n of [1, 6, 10, 3]) {
+    await expect(inputs.field("expiryCount")).toHaveAttribute("title", "1 To 120");
+    for (const n of [1, 6, 120, 3]) {
       await inputs.fill("expiryCount", String(n));
       await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(n);
     }
+    await inputs.fill("expiryCount", "0");
+    await expect(inputs.field("expiryCount")).toHaveValue("1");
   });
 
   test("B5.2 a date that does not fall after the one before moves to the first expiry after it, with a note", async ({ page, inputs }) => {

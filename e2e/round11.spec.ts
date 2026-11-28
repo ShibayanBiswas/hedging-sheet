@@ -20,7 +20,8 @@ async function runDefault(page: Page, inputs: { goto: () => Promise<void>; run: 
 }
 
 test.describe("Round 11 · Inputs", () => {
-  test("counts: 1 to 20 positions by Add Position, then 1 to 10 expiries by dropdown and stepper, nothing below until picked", async ({ page, inputs }) => {
+  test("counts: 1 to 100 positions by Add Position, then 1 to 120 expiries typed or stepped, nothing below until picked", async ({ page, inputs }) => {
+    test.setTimeout(300_000);
     await inputs.goto("blank");
     await expect(page.getByTestId("input-expiryCount")).toHaveValue("");
     await expect(page.getByTestId("input-expiryCount")).toBeHidden();
@@ -29,10 +30,10 @@ test.describe("Round 11 · Inputs", () => {
 
     // No payoff rows: Option Positions opens with Product Terms, empty until a position is added.
     await expect(page.getByTestId("positions-empty")).toBeVisible();
-    for (let n = 1; n <= 20; n++) await page.getByTestId("positions-add").click();
-    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(20);
+    for (let n = 1; n <= 100; n++) await page.getByTestId("positions-add").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(100);
     await expect(page.getByTestId("positions-add")).toBeDisabled();
-    for (let n = 20; n > 1; n--) await page.getByTestId("positions-remove-0").click();
+    for (let n = 100; n > 1; n--) await page.getByTestId("positions-remove-0").click();
     await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(1);
     await expect(page.getByTestId("positions-add")).toBeEnabled();
 
@@ -42,14 +43,17 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.getByTestId("input-expiryCount")).toBeVisible();
     await expect(page.getByTestId("input-expiryDates-0")).toHaveCount(0);
     for (const n of [1, 10, 4]) {
-      await page.getByTestId("input-expiryCount").selectOption(String(n));
+      await inputs.fill("input-expiryCount", String(n));
       await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(n);
     }
     await page.getByTestId("input-expiryCount-plus").click();
     await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(5);
     await page.getByTestId("input-expiryCount-minus").click();
     await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(4);
-    await page.getByTestId("input-expiryCount").selectOption("10");
+    // A count beyond 120 is brought back to 120.
+    await inputs.fill("input-expiryCount", "500");
+    await expect(page.getByTestId("input-expiryCount")).toHaveValue("120");
+    await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(120);
     await expect(page.getByTestId("input-expiryCount-plus")).toBeDisabled();
   });
 
@@ -69,12 +73,12 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.getByTestId("expiry-note-0")).toHaveText("Moved To The Last Thursday, 25-Apr-2030");
   });
 
-  test("Bulk Edit pastes expiries with a live preview and rejects more than 10 rows", async ({ page, inputs }) => {
+  test("Bulk Edit pastes expiries with a live preview and rejects more than 120 rows", async ({ page, inputs }) => {
     await inputs.goto();
     await page.getByTestId("expiries-bulk").click();
     const text = page.getByTestId("bulk-expiries-text");
-    await text.fill(Array.from({ length: 11 }, (_, i) => `2031-${String(i + 1).padStart(2, "0")}-01`).join("\n"));
-    await expect(page.getByTestId("bulk-expiries-error")).toContainText("At most 10 expiries");
+    await text.fill(Array.from({ length: 121 }, (_, i) => `${2031 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-15`).join("\n"));
+    await expect(page.getByTestId("bulk-expiries-error")).toContainText("At most 120 expiries");
     await expect(page.getByTestId("bulk-expiries-apply")).toBeDisabled();
     await text.fill("25-Apr-2030\n1-Jul-2030\t31-Oct-2030");
     await expect(page.getByTestId("bulk-expiries-row-1")).toContainText("Moved To 25-Jul-2030");
@@ -83,12 +87,12 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.getByTestId("input-expiryDates-1")).toHaveValue("25-Jul-2030");
   });
 
-  test("Bulk Edit pastes positions with a live preview, rejects more than 20 rows, and the position count follows", async ({ page, inputs }) => {
+  test("Bulk Edit pastes positions with a live preview, rejects more than 100 rows, and the position count follows", async ({ page, inputs }) => {
     await inputs.goto();
     await page.getByTestId("positions-bulk").click();
     const text = page.getByTestId("bulk-positions-text");
-    await text.fill(Array.from({ length: 21 }, (_, i) => String(100 + i)).join("\n"));
-    await expect(page.getByTestId("bulk-positions-error")).toContainText("At most 20 positions can be pasted");
+    await text.fill(Array.from({ length: 101 }, (_, i) => String(50 + i)).join("\n"));
+    await expect(page.getByTestId("bulk-positions-error")).toContainText("At most 100 positions can be pasted");
     await expect(page.getByTestId("bulk-positions-apply")).toBeDisabled();
     await text.fill("140\n137\n127\n125\n85\n84\n70");
     await expect(page.getByTestId("bulk-positions-preview")).toBeVisible();

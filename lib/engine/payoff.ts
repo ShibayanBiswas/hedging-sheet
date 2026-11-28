@@ -9,7 +9,9 @@ import type { OptionPosition, PayoffAnchor, PayoffRow, PositionType, StrikeRole,
  * docs/payoff-terms.md has the rule, the sharing between positions at one strike and the proof against the workbooks.
  */
 
-export const MAX_POSITIONS = 20;
+export const MAX_POSITIONS = 100;
+/** Payoff Terms take this many rows at most: any realistic payoff, as any number of spreads, slopes and steps. */
+export const MAX_PAYOFF_ROWS = 100;
 /** Levels run above 0 to 500% of the start level. */
 export const MAX_LEVEL = 500;
 /** An Override quantity runs above 0 to this, in units per start level of notional. */

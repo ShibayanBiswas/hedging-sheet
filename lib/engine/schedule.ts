@@ -3,7 +3,10 @@ import { addDays, isValidYmd, parseYmd } from "@/lib/engine/dates";
 import type { PricingInputs, Underlying, ValidationIssue } from "@/lib/engine/types";
 
 export const MIN_EXPIRIES = 1;
-export const MAX_EXPIRIES = 10;
+/** The longest tenor: 20 years. */
+export const MAX_TENOR_DAYS = 7300;
+/** Up to 120 observation expiries: monthly for 10 years. */
+export const MAX_EXPIRIES = 120;
 
 /** Days per month number, the Summary Sheet's G3 to M3 helper: n × 30.5. Internal only. */
 const DAYS_PER_MONTH = 30.5;
@@ -67,11 +70,11 @@ export function medianExpiryIndex(count: number): number {
 
 export function validateSchedule(inputs: PricingInputs): { dates: string[]; errors: ValidationIssue[] } {
   const errors: ValidationIssue[] = [];
-  if (!(inputs.tenorDays > 0)) {
+  if (!(inputs.tenorDays > 0 && inputs.tenorDays <= MAX_TENOR_DAYS)) {
     errors.push({
       field: "tenorDays",
       code: "tenor",
-      message: "Tenor in Days must be above zero.",
+      message: `Tenor in Days must be above zero and at most ${MAX_TENOR_DAYS.toLocaleString("en-IN")}, 20 years.`,
       fix: "Enter the product tenor in calendar days, such as 1940.",
     });
   }

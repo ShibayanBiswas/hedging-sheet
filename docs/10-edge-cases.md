@@ -12,13 +12,14 @@ The engine refuses to price any of these, with the message and a How To Fix line
 | `strike-side` | A strike's Buy Or Sell does not match the side its units need. Corrected; until Run it shows under the strike, with no popup | Set the strike to the side named in the error |
 | `protection` | The protection strike is above 100%; 0% protection, the strike at 100%, is a product with no protection. Corrected | Set Protection from 0% up to below 100% |
 | `floor-units` | Decay Reduction Below Floor exceeds the Decay. Corrected | Keep it at or below the Decay |
-| `spread-count` | Fewer than 1 or more than 6 spreads | Use the Number Of Spreads stepper |
+| `spread-count` | Older strike fields with fewer than 1 spread; any number above is taken | Add a spread |
+| `row-count` | More than 100 payoff rows | Merge or remove rows |
 | `goal-seek` | No Inbuilt pays the Coupon, or the one that does lies outside -100% to 100% of the notional. The popup is titled Could Not Solve | Lower the Coupon or check the growth rates |
-| `expiry-count` | Fewer than 1 or more than 10 expiries | Pick the Number Of Expiry Dates from 1 to 10 |
+| `expiry-count` | Fewer than 1 or more than 120 expiries | Type or step the Number Of Expiry Dates from 1 to 120 |
 | `expiry-blank` | An expiry date is blank | Type a date; it moves to the last expiry weekday of its month |
 | `expiry-order` | An expiry does not fall after the one before. Corrected | Pick a later month |
 | `expiry-maturity` | An expiry falls after maturity. Corrected | Lower the month or lengthen the tenor |
-| `tenor` | Tenor in Days is zero or less | Enter the tenor in calendar days |
+| `tenor` | Tenor in Days is zero or less, or above 7,300 (20 years) | Enter the tenor in calendar days |
 | `spot-positive`, `coupon-positive`, `decay-positive`, `notionalCr-positive`, `dailyVol-positive`, `hedgeStrike-positive` | A required number is zero or blank | Field specific |
 
 Warnings do not block the run:
