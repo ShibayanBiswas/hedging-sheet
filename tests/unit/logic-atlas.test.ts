@@ -1,11 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { defaultInputs, seedMarketData } from "@/lib/engine/defaults";
-import { blankInputs } from "@/lib/inputs/draft";
+import { seedMarketData } from "@/lib/engine/defaults";
+import { computeHedgingSheet } from "@/lib/engine/hedging-sheet";
+import { blankInputs, defaultDraft, isPriceable, toDraft } from "@/lib/inputs/draft";
 import { atlasInsights, atlasOutputs, atlasStages, expiryRuleText, hedgeRuleText } from "@/lib/logic-atlas";
 
-import { priced } from "../helpers/fixture";
+import { fixtureInputs } from "../helpers/fixture";
 
 const market = seedMarketData();
 const BROKEN = /NaN|Infinity|undefined|null|\d\.\d{4,}|-0\.0+(?!\d)/;
@@ -20,12 +21,12 @@ describe("Logic Atlas", () => {
   });
 
   it("has thirteen stages in run order, and feeds are exactly the stages that use each one", () => {
-    const stages = atlasStages(defaultInputs({ valuationDate: "2026-10-28" }), null, { market });
+    const stages = atlasStages(defaultDraft({ valuationDate: "2026-10-28" }), null, { market });
     expect(stages.map((s) => s.title)).toEqual([
       "Inputs",
       "Live Close",
       "Expiries",
-      "Strikes And Spreads",
+      "Option Positions",
       "Volatility",
       "Surface Lookup",
       "Forwards",
@@ -54,13 +55,19 @@ describe("Logic Atlas", () => {
   it("Blank Inputs: every missing value shows a dash and nothing breaks", () => {
     const stages = atlasStages(blankInputs(), null, { market });
     for (const s of stages) expect(`${s.description} ${s.rule}`, s.id).not.toMatch(BROKEN);
-    expect(stages[0]!.description).toBe("Underlying product of - Crore valued on -: coupon -, tenor - days, NBFC rate - and premium growth rate -.");
+    // With no payoff rows yet, the Atlas reads the empty page as a book of positions, of which there are none.
+    expect(stages[0]!.description).toBe("Underlying custom option book of - Crore valued on -: 0 positions, tenor - days, NBFC rate - and premium growth rate -.");
   });
 
   it("after Run: last run values, five insights and four headline numbers per output, with at most 3 decimals", () => {
-    const r = priced();
+    // The fixture product as the Inputs page prices it: payoff rows and positions.
+    const draft = toDraft(fixtureInputs());
+    if (!isPriceable(draft)) throw new Error("The fixture draft has a blank underlying or position type.");
+    const priced = computeHedgingSheet(draft, market);
+    if (!priced.ok) throw new Error(priced.errors.map((e) => e.message).join("; "));
+    const r = priced;
     const run = { result: r, market };
-    const stages = atlasStages(r.inputs as never, run, { market });
+    const stages = atlasStages(draft, run, { market });
     for (const s of stages) {
       expect(s.lastRun?.length, s.id).toBeGreaterThan(0);
       for (const v of s.lastRun!) expect(v.value, `${s.id} ${v.label}`).not.toMatch(BROKEN);
@@ -84,7 +91,7 @@ describe("Logic Atlas", () => {
         fc.double({ min: 0.01, max: 10_000, noNaN: true }),
         fc.constantFrom("Sensex" as const, "Nifty" as const),
         (spot, coupon, notional, underlying) => {
-          const i = { ...defaultInputs({ valuationDate: "2026-10-28" }), spot, coupon, notionalCr: notional, underlying };
+          const i = { ...defaultDraft({ valuationDate: "2026-10-28" }), spot, coupon, notionalCr: notional, underlying };
           const stages = atlasStages(i, null, { market });
           for (const s of stages) expect(s.description).not.toMatch(BROKEN);
           expect(stages.find((s) => s.id === "live-close")!.description).toContain(underlying);

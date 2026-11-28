@@ -106,6 +106,13 @@ Every default is today's behaviour, so G0 and G1 do not move.
 6. The Step band, the Start Level rule and rupee rounding are fields, defaulting to today's.
 7. Typed or stale workbook values are left out of the golden tests, each named in a comment.
 8. The Coupon stays a typed, optional Product Term; the cash part A − 1 shows read-only under Payoff Terms.
+9. **The Range Bound Magnifier below −80%** (workbook 4). The option book is the truth: below −80% the client keeps losing at
+   0.25 per point, −55% at −100%. The workbook's Product Description formula rises again there (`MAX(-100%, 1.25p)` clips before
+   the floor term is added, giving −30% at −100%); that is a spreadsheet artefact, not the product. The golden test compares the
+   saved grid, which has no point below −80%, and skips the typed cells K32:K34 only where they disagree with the rows (they agree).
+10. **PIP's premium growth** (workbook 3). Pricer O8 grows the premium pot at L8, the NBFC rate, where every other product uses
+    M8, the Premium Growth Rate: a workbook typo. The app grows the premium at the Premium Growth Rate. The golden test feeds the
+    NBFC rate as PIP's premium rate only to reproduce the workbook's saved values.
 
 ## Golden Tests Against The Six Workbooks
 

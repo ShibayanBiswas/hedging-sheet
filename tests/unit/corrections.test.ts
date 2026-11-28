@@ -2,14 +2,13 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { daysBetween } from "@/lib/engine/dates";
-import { autoHedgeStrike, defaultInputs } from "@/lib/engine/defaults";
-import { blankInputs, type DeskInputs } from "@/lib/inputs/draft";
+import { autoHedgeStrike } from "@/lib/engine/defaults";
+import { blankInputs, defaultDraft, type DeskInputs, type DeskRow } from "@/lib/inputs/draft";
 import {
   correctExpiryDate,
   correctForRun,
   correctNumber,
   correctSide,
-  correctStrike,
   correctValuationDate,
   CORRECTED_AT_RUN,
   type CorrectionContext,
@@ -18,18 +17,18 @@ import { numberFieldRules, validateDeskInputs } from "@/lib/validation/inputRule
 
 const TODAY = "2026-10-28";
 const ctx: CorrectionContext = { today: TODAY, spot: 76835.78 };
-/** Default Values at the e2e close: strikes 137, 127, 125, 85, 84, 70, participations 1 and Calculated, Coupon 102.5%. */
-const base = (): DeskInputs => defaultInputs({ valuationDate: TODAY, spot: 76835.78 });
+/** Default Values at the e2e close: G0's rows (Spread 125→127 at 1, 127→137 from the Coupon, the 85% step, the decay, the floor) and six automatic Puts. */
+const base = (): DeskInputs => defaultDraft({ valuationDate: TODAY, spot: 76835.78 });
 const fix = (field: string, v: number, inputs = base(), c = ctx) => correctNumber(inputs, field, v, c);
+const withRows = (patch: (rows: DeskRow[]) => DeskRow[]): DeskInputs => ({ ...base(), payoffRows: patch(base().payoffRows) });
 
 describe("a number against its own range", () => {
   it("makes a sign typo positive where only positive makes sense, and clamps a rate to its range", () => {
     expect(fix("spot", -76835.78)).toEqual({ value: 76835.78, note: "Made Positive, 76,835.78" });
-    expect(fix("coupon", -1.025)).toEqual({ value: 1.025, note: "Made Positive, 102.500%" });
     expect(fix("nbfcRate", -0.05)).toEqual({ value: 0, note: "Raised To The Minimum, 0.000%" });
     expect(fix("nbfcRate", 1.5)).toEqual({ value: 1, note: "Lowered To The Maximum, 100.000%" });
-    expect(fix("floorUnits", -1)).toEqual({ value: 0, note: "Raised To The Minimum, 0.00" });
     expect(fix("startLevelUplift", 0.25)).toEqual({ value: 0.1, note: "Lowered To The Maximum, 10.000%" });
+    expect(fix("coupon", 11)).toEqual({ value: 10, note: "Lowered To The Maximum, 1,000.000%" });
   });
 
   it("rounds a whole number field and the Hedge Strike to its 100s", () => {
@@ -40,10 +39,10 @@ describe("a number against its own range", () => {
   });
 
   it("takes the Default Values value for zero where zero is not allowed", () => {
-    expect(fix("coupon", 0)).toEqual({ value: 1.025, note: "Set To The Default, 102.500%" });
     expect(fix("tenorDays", 0)).toEqual({ value: 1940, note: "Set To The Default, 1,940" });
     expect(fix("stressDays", 0.4)).toEqual({ value: 2, note: "Set To The Default, 2" });
     expect(fix("dailyVol", 0)).toEqual({ value: 0.009, note: "Set To The Default, 0.900%" });
+    expect(fix("startLevelRounding", 0)).toEqual({ value: 100, note: "Set To The Default, 100" });
     expect(fix("spot", 0)).toEqual({ value: 76835.78, note: "Set To The Last Close, 76,835.78" });
     expect(fix("hedgeStrike", 0)).toEqual({ value: autoHedgeStrike(76835.78, "Sensex"), note: "Set To The Auto Hedge Strike, 77,300" });
   });
@@ -54,7 +53,11 @@ describe("a number against its own range", () => {
   });
 
   it("leaves a value that is fine alone", () => {
-    for (const [field, v] of [["spot", 74151.04], ["coupon", 1.1], ["nbfcRate", 0], ["tenorDays", 1940], ["hedgeStrike", 77300]] as const) expect(fix(field, v)).toBeNull();
+    for (const [field, v] of [["spot", 74151.04], ["coupon", 1.1], ["nbfcRate", 0], ["tenorDays", 1940], ["hedgeStrike", 77300], ["startLevelOffset", 100]] as const) expect(fix(field, v)).toBeNull();
+  });
+
+  it("holds a margin rule's rate to its range", () => {
+    expect(fix("marginRate", 2, { ...base(), marginRule: "deltaNotional" })).toEqual({ value: 1, note: "Lowered To The Maximum, 100.000%" });
   });
 
   it("whatever is typed in any number field, the corrected value passes every rule on that field", () => {
@@ -64,7 +67,7 @@ describe("a number against its own range", () => {
         fc.property(fc.double({ min: -2 * rule.max - 1, max: 2 * rule.max + 1, noNaN: true }), (v) => {
           const c = fix(rule.field, v, inputs);
           const next = { ...inputs, [rule.field]: c ? c.value : v };
-          const left = validateDeskInputs(next, { today: TODAY }).filter((e) => e.field === rule.field || (rule.field === "decay" && e.field === "floorUnits"));
+          const left = validateDeskInputs(next, { today: TODAY }).filter((e) => e.field === rule.field);
           expect(left, `${rule.field} = ${v}`).toEqual([]);
         }),
         { numRuns: 60 },
@@ -73,18 +76,17 @@ describe("a number against its own range", () => {
   });
 });
 
-describe("rules across fields, on the field being committed only", () => {
-  it("Decay Reduction Below Floor above the Decay is lowered to the Decay; a Decay below it is raised to it", () => {
-    expect(fix("floorUnits", 2)).toEqual({ value: 1.6, note: "Lowered To The Decay, 1.60" });
-    expect(fix("decay", 0.5)).toEqual({ value: 1, note: "Raised To The Decay Reduction Below Floor, 1.00" });
-    expect(fix("floorUnits", 1.6)).toBeNull();
+describe("the Coupon against the payoff, on the field being committed only", () => {
+  it("a Coupon the other rows already pay is raised just above it, so the Spread taking the Coupon keeps a share", () => {
+    expect(fix("coupon", 0.01)).toEqual({ value: 0.02001, note: "Raised Above What The Other Rows Pay, 2.001%" });
+    expect(fix("coupon", 0)).toEqual({ value: 0.02001, note: "Raised Above What The Other Rows Pay, 2.001%" });
+    expect(fix("coupon", -1.025)).toEqual({ value: 0.02001, note: "Raised Above What The Other Rows Pay, 2.001%" });
+    expect(fix("coupon", 0.0201)).toBeNull();
   });
 
-  it("a Coupon the lower spreads already pay is raised just above it; with a typed top spread it is what the spreads pay", () => {
-    expect(fix("coupon", 0.01)).toEqual({ value: 0.02001, note: "Raised Above What The Lower Spreads Pay, 2.001%" });
-    expect(fix("coupon", 0.0201)).toBeNull();
-    const typedTop = { ...base(), participations: [1, 8] };
-    expect(fix("coupon", 1.5, typedTop)).toEqual({ value: expect.closeTo(0.82, 12), note: "Set To What The Spreads Pay, 82.000%" });
+  it("with every participation typed, a Coupon the payoff does not pay becomes what it pays", () => {
+    const typedTop = withRows((rows) => rows.map((r, i) => (i === 1 && r.kind === "spread" ? { ...r, participation: 8 } : r)));
+    expect(fix("coupon", 1.5, typedTop)).toEqual({ value: expect.closeTo(0.82, 12), note: "Set To What The Payoff Pays, 82.000%" });
   });
 
   it("a Tenor short of the last expiry is raised to reach it", () => {
@@ -92,77 +94,72 @@ describe("rules across fields, on the field being committed only", () => {
     const need = daysBetween(TODAY, inputs.expiryDates[5]!);
     expect(fix("tenorDays", 1000, inputs)).toEqual({ value: need, note: `Raised To Reach Expiry 6, ${need.toLocaleString("en-US")}` });
   });
+});
 
-  it("a participation taking the spreads above the Coupon is lowered to the most that leaves the top spread a share", () => {
-    expect(fix("participations.0", 60)).toEqual({ value: 51.24, note: "Lowered To Leave Room For The Top Spread, 51.24" });
-    expect(fix("participations.0", 150)).toEqual({ value: 51.24, note: "Lowered To Leave Room For The Top Spread, 51.24" });
-    expect(fix("participations.0", 0)).toEqual({ value: 1, note: "Set To The Default, 1.00" });
-    expect(fix("participations.0", -2)).toEqual({ value: 2, note: "Made Positive, 2.00" });
-    expect(fix("participations.0", 3)).toBeNull();
+describe("payoff rows keep their pair in order", () => {
+  it("a Spread's Upper at or below its Lower lands one point above it, a Lower past its Upper one point below", () => {
+    expect(fix("payoffRows.0.upper", 120)).toEqual({ value: 126, note: "Raised Above Lower, 126.000%" });
+    expect(fix("payoffRows.0.lower", 130)).toEqual({ value: 126, note: "Lowered Below Upper, 126.000%" });
+    expect(fix("payoffRows.0.upper", 600)).toEqual({ value: 500, note: "Lowered To The Maximum, 500.000%" });
+    expect(fix("payoffRows.0.upper", 128)).toBeNull();
   });
 
-  it("a typed top spread that does not reach the Coupon exactly goes back to Calculated", () => {
-    expect(fix("participations.1", 8)).toEqual({ value: null, note: "Back To Calculated, 10.05" });
-    expect(fix("participations.1", (1.025 - 0.02) / 0.1)).toBeNull();
-    // With the top typed, a lower spread is set to reach the Coupon exactly.
-    expect(fix("participations.0", 2, { ...base(), participations: [1, (1.025 - 0.02) / 0.1] })).toEqual({ value: expect.closeTo(1, 9), note: "Set To Reach The Coupon Exactly, 1.00" });
+  it("a Spread under one rupee point wide at this start level widens to one point", () => {
+    // 125% and 125.0001% of 77,300 both round to 96,625: the Upper moves to the level of 96,626.
+    expect(fix("payoffRows.0.upper", 125.0001)).toEqual({ value: 125.0013, note: "Widened To One Point, 125.001%" });
+  });
+
+  it("a Step's band ends above 0%: a band at or past its level is lowered below it, a level at its band raised above it", () => {
+    expect(fix("payoffRows.2.band", 90)).toEqual({ value: 84, note: "Lowered Below The Level, 84.00" });
+    expect(fix("payoffRows.2.band", 0)).toEqual({ value: 1, note: "Set To The Default, 1.00" });
+    expect(fix("payoffRows.2.level", 0.5)).toEqual({ value: 2, note: "Raised Above The Band, 2.000%" });
+  });
+
+  it("a Slope's levels, slope, a participation and the anchor are held to their ranges", () => {
+    expect(fix("payoffRows.3.upper", 0)).toEqual({ value: 100, note: "Set To The Default, 100.000%" });
+    expect(fix("payoffRows.3.lower", -5)).toEqual({ value: 0, note: "Raised To The Minimum, 0.000%" });
+    expect(fix("payoffRows.3.slope", 200)).toEqual({ value: 100, note: "Lowered To The Maximum, 100.00" });
+    expect(fix("payoffRows.0.participation", -150)).toEqual({ value: -100, note: "Raised To The Minimum, -100.00" });
+    expect(fix("payoffAnchor.value", -2)).toEqual({ value: -1, note: "Raised To The Minimum, -100.000%" });
+    // A give-back takes a negative participation: that is in range.
+    expect(fix("payoffRows.0.participation", -6)).toBeNull();
+  });
+
+  it("whatever is typed in a Spread's Upper, it ends above its Lower and within 500%", () => {
+    fc.assert(
+      fc.property(fc.double({ min: -600, max: 600, noNaN: true }), (v) => {
+        const c = fix("payoffRows.0.upper", v);
+        const upper = c ? c.value! : v;
+        expect(upper, `upper = ${v}`).toBeGreaterThan(125);
+        expect(upper).toBeLessThanOrEqual(500);
+      }),
+      { numRuns: 300 },
+    );
   });
 });
 
-describe("Product Payoff strikes keep their row's role", () => {
-  it("a strike past a neighbour is clamped one point inside it", () => {
-    expect(fix("strikePercents.1", 140)).toEqual({ value: 136, note: "Lowered Below Strike 1, 136.000%" });
-    expect(fix("strikePercents.1", 125)).toEqual({ value: 126, note: "Raised Above Strike 3, 126.000%" });
-    expect(fix("strikePercents.2", 127)).toEqual({ value: 126, note: "Lowered Below Strike 2, 126.000%" });
-    expect(fix("strikePercents.5", 90)).toEqual({ value: 83, note: "Lowered Below Strike 5, 83.000%" });
-    expect(fix("strikePercents.0", 100)).toEqual({ value: 128, note: "Raised Above Strike 2, 128.000%" });
-    expect(fix("strikePercents.0", 600)).toEqual({ value: 500, note: "Lowered To The Maximum, 500.000%" });
+describe("option positions", () => {
+  const typed = (): DeskInputs => ({ ...base(), positions: base().positions.map((p, i) => (i === 0 ? { ...p, side: "S" as const, quantity: 10.05 } : p)) });
+
+  it("a strike is held above 0% and at most 500%, a zero taking 100%", () => {
+    expect(fix("positions.0.percent", 0)).toEqual({ value: 100, note: "Set To The Default, 100.000%" });
+    expect(fix("positions.0.percent", -95)).toEqual({ value: 95, note: "Made Positive, 95.000%" });
+    expect(fix("positions.0.percent", 900)).toEqual({ value: 500, note: "Lowered To The Maximum, 500.000%" });
   });
 
-  it("the protection strike stays at or below 100%; a zero takes its role's default; a sign typo is made positive", () => {
-    expect(fix("strikePercents.3", 110)).toEqual({ value: 100, note: "Lowered To Zero Protection, 100.000%" });
-    expect(fix("strikePercents.5", 0)).toEqual({ value: 70, note: "Set To The Default, 70.000%" });
-    expect(fix("strikePercents.5", -60)).toEqual({ value: 60, note: "Made Positive, 60.000%" });
+  it("a typed quantity is held above 0 and at most 1,000; an automatic one is not typed at all", () => {
+    expect(fix("positions.0.quantity", 0, typed())).toEqual({ value: 1, note: "Set To The Default, 1.00" });
+    expect(fix("positions.0.quantity", -3, typed())).toEqual({ value: 3, note: "Made Positive, 3.00" });
+    expect(fix("positions.0.quantity", 5000, typed())).toEqual({ value: 1000, note: "Lowered To The Maximum, 1,000.00" });
+    expect(fix("positions.0.quantity", 3)).toBeNull();
   });
 
-  it("a gap narrower than a point takes its middle, and no gap at all keeps the strike", () => {
-    expect(correctStrike({ ...base(), strikePercents: [127.5, 127, 126.6, 85, 84, 70] }, 1, 130)).toEqual({ value: 127.05, note: "Lowered Below Strike 1, 127.050%" });
-    expect(correctStrike({ ...base(), strikePercents: [127.001, 127.0007, 127.0005, 85, 84, 70] }, 1, 130)).toEqual({ value: 127.0007, note: "Kept, No Room Between Strike 1 And Strike 3, 127.001%" });
-  });
-
-  it("whatever is typed in any strike, the strikes stay strictly descending with the protection strike at most 100%", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 0, max: 5 }), fc.double({ min: -600, max: 600, noNaN: true }), (i, v) => {
-        const inputs = base();
-        const c = correctStrike(inputs, i, v);
-        const k = Object.assign([...inputs.strikePercents], { [i]: c ? c.value : v });
-        for (let j = 1; j < k.length; j++) expect(k[j]!, `strike ${i} = ${v}`).toBeLessThan(k[j - 1]!);
-        expect(k[3]!).toBeLessThanOrEqual(100);
-        expect(k[5]!).toBeGreaterThan(0);
-      }),
-      { numRuns: 400 },
-    );
-  });
-
-  it("Target Rise, Protection and Decay Floor Level correct through their strikes", () => {
-    expect(fix("target", -0.1)).toEqual({ value: expect.closeTo(0.28, 12), note: "Raised Above Strike 2, 28.000%" });
-    expect(fix("protection", -0.05)).toEqual({ value: 0, note: "Raised To The Minimum, 0.000%" });
-    expect(fix("protection", 0.3)).toEqual({ value: expect.closeTo(0.28, 12), note: "Lowered To Keep The Strikes In Order, 28.000%" });
-    expect(fix("protection", 0.15)).toBeNull();
-    expect(fix("floorLevel", 0.9)).toEqual({ value: 0.83, note: "Lowered Below Strike 5, 83.000%" });
-  });
-
-  it("a Blank strike with no neighbours yet is only held to its range", () => {
-    const blank = { ...blankInputs(), strikePercents: Array.from({ length: 6 }, () => NaN) };
-    expect(fix("strikePercents.1", 600, blank)).toEqual({ value: 500, note: "Lowered To The Maximum, 500.000%" });
-    expect(fix("strikePercents.1", -5, blank)).toEqual({ value: 5, note: "Made Positive, 5.000%" });
-    expect(fix("strikePercents.1", 120, blank)).toBeNull();
-  });
-
-  it("a Buy Or Sell the payoff does not give becomes the one it needs, once the terms are in", () => {
+  it("a Buy Or Sell the payoff does not give becomes the one it needs, once every row is in; a typed quantity keeps its side", () => {
     expect(correctSide(base(), 1, "S")).toEqual({ value: "B", note: "Set To Buy, The Payoff Needs It" });
     expect(correctSide(base(), 1, "B")).toBeNull();
-    expect(correctSide({ ...base(), coupon: NaN }, 1, "S")).toBeNull();
+    expect(correctSide(withRows((rows) => rows.map((r, i) => (i === 0 && r.kind === "spread" ? { ...r, lower: NaN } : r))), 1, "S")).toBeNull();
+    const overridden = { ...base(), positions: base().positions.map((p, i) => (i === 1 ? { ...p, side: "S" as const, quantity: 2 } : p)) };
+    expect(correctSide(overridden, 1, "S")).toBeNull();
   });
 });
 
@@ -194,52 +191,38 @@ describe("dates", () => {
   });
 });
 
-describe("Custom Option Book legs", () => {
-  const custom = (): DeskInputs => ({ ...base(), bookMode: "custom", customLegs: [{ percent: 100, optionType: "C", side: "B", quantity: 1 }] });
-  it("a leg's Level % and Quantity are held to their ranges, with no order between legs", () => {
-    expect(fix("customLegs.0.percent", 0, custom())).toEqual({ value: 100, note: "Set To The Default, 100.000%" });
-    expect(fix("customLegs.0.percent", -95, custom())).toEqual({ value: 95, note: "Made Positive, 95.000%" });
-    expect(fix("customLegs.0.percent", 900, custom())).toEqual({ value: 500, note: "Lowered To The Maximum, 500.000%" });
-    expect(fix("customLegs.0.quantity", 0, custom())).toEqual({ value: 1, note: "Set To The Default, 1.00" });
-    expect(fix("customLegs.0.quantity", 5000, custom())).toEqual({ value: 1000, note: "Lowered To The Maximum, 1,000.00" });
-  });
-  it("the product's terms are not checked against each other in a Custom Option Book", () => {
-    expect(fix("floorUnits", 2, custom())).toBeNull();
-    expect(fix("strikePercents.1", 140, custom())).toBeNull();
-  });
-});
-
 describe("Run Simulation corrects what is left", () => {
   const broken = (): DeskInputs => ({
     ...base(),
     valuationDate: "2026-11-30",
-    strikePercents: [137, 127, 128, 85, 84, 70],
-    participations: [1, 8],
-    floorUnits: 2,
-    strikeSides: ["S", "S", "B", "S", "B", "B"],
+    coupon: 0.01,
+    payoffRows: base().payoffRows.map((r, i) => (i === 2 && r.kind === "step" ? { ...r, band: 0 } : r)),
+    positions: base().positions.map((p, i) => (i === 1 ? { ...p, side: "B" as const } : i === 2 ? { ...p, percent: -125 } : p)),
   });
 
   it("every correctable rule is corrected on the field it names, and the inputs then pass", () => {
     const { inputs, notes } = correctForRun(broken(), ctx);
     expect(validateDeskInputs(inputs, { today: TODAY }).filter((e) => e.kind === "invalid")).toEqual([]);
     expect(inputs.valuationDate).toBe(TODAY);
-    expect(inputs.strikePercents).toEqual([137, 127, 126, 85, 84, 70]);
-    expect(inputs.participations[1]).toBeNull();
-    expect(inputs.floorUnits).toBe(1.6);
+    expect(inputs.coupon).toBeCloseTo(0.02001, 12);
+    expect(inputs.positions[2]!.percent).toBe(125);
+    expect(inputs.payoffRows[2]).toMatchObject({ kind: "step", band: 1 });
     expect(notes).toMatchObject({
       valuationDate: "Moved To Today, 28-Oct-2026",
-      "strikePercents.2": "Lowered Below Strike 2, 126.000%",
-      "participations.1": expect.stringMatching(/^Back To Calculated, /),
-      floorUnits: "Lowered To The Decay, 1.60",
+      coupon: "Raised Above What The Other Rows Pay, 2.001%",
+      "positions.2.percent": "Made Positive, 125.000%",
+      "payoffRows.2.band": "Set To The Default, 1.00",
     });
-    expect(Object.keys(notes)).toContain("strikeSides.1");
   });
 
-  it("a Coupon lowered under the lower spreads is raised, and the side that then changes is set", () => {
-    const { inputs, notes } = correctForRun({ ...base(), coupon: 0.01 }, ctx);
+  it("a Coupon lowered under the other rows is raised, and the side that then changes is set", () => {
+    // At a 2.001% Coupon the top spread pays 0.001%, so the 127% Put sells: a typed Buy there is set to Sell.
+    const { inputs, notes } = correctForRun({ ...base(), coupon: 0.01, positions: base().positions.map((p, i) => (i === 1 ? { ...p, side: "B" as const } : p)) }, ctx);
     expect(validateDeskInputs(inputs, { today: TODAY }).filter((e) => e.kind === "invalid")).toEqual([]);
     expect(inputs.coupon).toBeCloseTo(0.02001, 12);
-    expect(notes.coupon).toBe("Raised Above What The Lower Spreads Pay, 2.001%");
+    expect(inputs.positions[1]!.side).toBe("S");
+    expect(notes.coupon).toBe("Raised Above What The Other Rows Pay, 2.001%");
+    expect(notes["positions.1.side"]).toBe("Set To Sell, The Payoff Needs It");
   });
 
   it("Blank Inputs stay blank: an empty field is never filled", () => {
@@ -254,8 +237,8 @@ describe("Run Simulation corrects what is left", () => {
     expect(correctForRun(inputs, ctx).inputs).toBe(inputs);
   });
 
-  it("names the rule codes it corrects, and none of the required ones", () => {
-    for (const code of ["strike-order", "coupon-exceeded", "strike-side", "floor-units", "expiry-order", "expiry-maturity"]) expect(CORRECTED_AT_RUN.has(code)).toBe(true);
-    for (const code of ["spread-count", "leg-count", "leg-type", "leg-side", "expiry-blank"]) expect(CORRECTED_AT_RUN.has(code)).toBe(false);
+  it("names the rule codes it corrects, and none of the required or structural ones", () => {
+    for (const code of ["row-range", "rupee-width", "coupon-unreachable", "coupon-exceeded", "strike-side", "strike-positive", "quantity", "expiry-order", "expiry-maturity"]) expect(CORRECTED_AT_RUN.has(code)).toBe(true);
+    for (const code of ["payoff-leg-missing", "leg-duplicate", "payoff-unbounded", "leg-count", "leg-type", "expiry-blank"]) expect(CORRECTED_AT_RUN.has(code)).toBe(false);
   });
 });

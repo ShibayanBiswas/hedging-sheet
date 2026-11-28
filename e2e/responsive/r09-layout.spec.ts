@@ -25,7 +25,7 @@ for (const v of VIEWPORTS) {
       expect(inView(await inputs.runButton.boundingBox()), "Run Simulation in view halfway down").toBe(true);
 
       // Input fields in the longest group, read from where they land: the first row of Margin And Desk Terms.
-      const columns = await page.getByTestId("group-7").locator("input").evaluateAll((els) => {
+      const columns = await page.getByTestId("group-8").locator("input").evaluateAll((els) => {
         const tops = els.map((e) => Math.round(e.getBoundingClientRect().top));
         return tops.filter((t) => t === tops[0]).length;
       });

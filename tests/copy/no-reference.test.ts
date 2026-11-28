@@ -12,6 +12,7 @@ import { INPUT_SECTIONS, requiredFields } from "@/lib/validation/inputRules";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { outputTables, specCells, specHeaders, specRowLabels } from "@/lib/tables";
 
+import { pricedDraft } from "../helpers/draft-run";
 import { priced } from "../helpers/fixture";
 import { atlasCopy } from "../helpers/atlas-copy";
 
@@ -62,7 +63,8 @@ function sourceCopy(): string[] {
 }
 
 describe("no copy names the spreadsheet the app replaced", () => {
-  const r = priced();
+  // The downloads read a run's inputs as the Inputs page holds them: payoff rows and positions.
+  const r = pricedDraft();
 
   it("flags the reference wording it must catch", () => {
     const bad = ["The Workbook Total", "As The Sheet Does", "Source Sheet And Row", "Macro2 Goal Seek", "Pricer!B19", "the xlsm file", "Approval copy"];
@@ -99,7 +101,7 @@ describe("no copy names the spreadsheet the app replaced", () => {
       ...INPUT_MODES.flatMap((m) => [m.label, m.subtitle]),
       ...INPUT_SECTIONS,
       ...SHEET_NAMES,
-      ...requiredFields(12, 4).flatMap((e) => [e.label, e.message, e.fix ?? ""]),
+      ...requiredFields(12, ["spread", "spread", "spread", "spread", "step", "slope", "slope"], 10).flatMap((e) => [e.label, e.message, e.fix ?? ""]),
       ...loss.warnings.flatMap((w) => [w.message, w.fix ?? ""]),
     ];
     expect(referenceHits(texts)).toEqual([]);

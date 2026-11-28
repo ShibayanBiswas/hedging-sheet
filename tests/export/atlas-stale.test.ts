@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { seedMarketData } from "@/lib/engine/defaults";
 import { tabSpecs } from "@/lib/exports/tab-specs";
-import type { DeskInputs } from "@/lib/inputs/draft";
 import { tabPdfProps } from "@/lib/pdf/tab-pdf-props";
 
-import { fixtureInputs, priced } from "../helpers/fixture";
+import { fixtureDraft, pricedDraft } from "../helpers/draft-run";
 
 const market = seedMarketData();
-const inputs = fixtureInputs() as DeskInputs;
+// The downloads read a run's inputs as the Inputs page holds them: payoff rows and positions.
+const inputs = fixtureDraft();
 const STALE = "Inputs Changed · Run Again";
 const WAITING = "Waiting For Run Simulation";
 const NOW = new Date("2026-10-28T04:30:00.000Z");
@@ -33,7 +33,7 @@ describe("Logic Atlas PDF while there is nothing current to show", () => {
 });
 
 describe("Logic Atlas PDF Insights", () => {
-  const result = priced();
+  const result = pricedDraft();
   const moved = { ...market, surface: { ...market.surface, label: "December 2026 Volatility Surface" } };
   const ran = { ...market, surface: { ...market.surface, label: "October 2026 Volatility Surface" } };
 

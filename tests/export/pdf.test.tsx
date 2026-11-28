@@ -10,7 +10,7 @@ import { TabPdfDocument } from "@/lib/pdf/tab-pdf";
 import { pdfFileName, tabPdfProps } from "@/lib/pdf/tab-pdf-props";
 import { pricerGrid } from "@/lib/tables";
 
-import { priced } from "../helpers/fixture";
+import { pricedDraft } from "../helpers/draft-run";
 
 const RUN_AT = "2026-10-28T04:30:00.000Z";
 
@@ -23,7 +23,8 @@ async function pdfText(props: Parameters<typeof TabPdfDocument>[0]): Promise<{ t
 }
 
 describe("Download PDF", () => {
-  const r = priced();
+  // The downloads read a run's inputs as the Inputs page holds them: payoff rows and positions.
+  const r = pricedDraft();
   const inputs = r.inputs as DeskInputs;
   const ctx = { result: r, inputs, market: seedMarketData(), runAt: RUN_AT, now: new Date(RUN_AT) };
 

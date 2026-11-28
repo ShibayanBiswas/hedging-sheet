@@ -129,11 +129,11 @@ const POPUPS: Array<{ name: string; open: (c: Context) => Promise<void> }> = [
     },
   },
   {
-    name: "bulk-edit-strikes",
+    name: "bulk-edit-positions",
     open: async ({ page, inputs }) => {
       await inputs.goto();
-      await page.getByTestId("strikes-bulk").click();
-      await expect(page.getByTestId("bulk-strikes")).toBeVisible();
+      await page.getByTestId("positions-bulk").click();
+      await expect(page.getByTestId("bulk-positions")).toBeVisible();
     },
   },
   {

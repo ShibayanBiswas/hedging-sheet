@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { clientReturn } from "@/lib/engine/structure";
 import type { HedgingResult } from "@/lib/engine/types";
 
-import { legsOf, payoutFor, price, workbookInputs, workbookMarket, type Column, type Leg, type Product, type ProductSetup, type Workbook } from "./workbooks";
+import { legsOf, payoutFor, price, workbookInputs, workbookMarket, type Column, type Product, type ProductSetup, type Workbook } from "./workbooks";
 
 const rel = (a: number, b: number) => Math.abs(a - b) / Math.max(Math.abs(b), 1e-300);
 
 /** Within the relative tolerance, or the absolute one for values near zero. */
-export function near(actual: number, expected: number, relative: number, absolute = 0): boolean {
+function near(actual: number, expected: number, relative: number, absolute = 0): boolean {
   if (!Number.isFinite(actual) || !Number.isFinite(expected)) return false;
   return Math.abs(actual - expected) <= absolute || rel(actual, expected) <= relative;
 }
@@ -17,7 +17,7 @@ export function near(actual: number, expected: number, relative: number, absolut
  * Level 1, structure: rupee strikes exact, units per position against the workbook's to 1e-12, sides and types, the cash part
  * A − 1 against Pricer C, no futures left over, and the book on the payoff.
  */
-export function checkStructure(r: HedgingResult, p: Product): void {
+function checkStructure(r: HedgingResult, p: Product): void {
   expect(r.structure.startLevel).toBe(p.start);
   const misses: string[] = [];
   p.legs.forEach((l, i) => {
@@ -38,7 +38,7 @@ export function checkStructure(r: HedgingResult, p: Product): void {
 }
 
 /** The Product Description grid: the engine's client return at each saved performance, except those named and why. */
-export function checkGrid(r: HedgingResult, w: Workbook, skip: (performance: number) => boolean = () => false): number {
+function checkGrid(r: HedgingResult, w: Workbook, skip: (performance: number) => boolean = () => false): number {
   let n = 0;
   const misses: string[] = [];
   for (const pt of w.productDescription!.grid.points) {
@@ -52,7 +52,7 @@ export function checkGrid(r: HedgingResult, w: Workbook, skip: (performance: num
 }
 
 /** A column whose price the workbook typed over Black's, such as workbook 5's floor puts at 5. */
-export const typedPrice = (c: Column) => (c.typed ?? []).includes("price");
+const typedPrice = (c: Column) => (c.typed ?? []).includes("price");
 
 /**
  * Level 2, pricing per column: rupee strike, spot, curve brackets, forward growth, discount yield, dividends, volatility and bump
@@ -60,7 +60,7 @@ export const typedPrice = (c: Column) => (c.typed ?? []).includes("price");
  * The workbook keeps one half of the grid with its own divisor (/3 per expiry column, or none), so contracts and option values
  * compare as totals per position: the workbook's columns summed against the engine's two halves.
  */
-export function checkColumns(r: HedgingResult, p: Product): number {
+function checkColumns(r: HedgingResult, p: Product): number {
   const misses: string[] = [];
   let compared = 0;
   p.legs.forEach((l, i) => {
@@ -131,7 +131,7 @@ export function checkColumns(r: HedgingResult, p: Product): number {
 }
 
 /** The premium with each typed workbook price fed in place of Black's: the engine's legs, those columns swapped for the saved values. */
-export function premiumWithTypedPrices(r: HedgingResult, p: Product): number {
+function premiumWithTypedPrices(r: HedgingResult, p: Product): number {
   let k = r.pricer.header.premium;
   p.legs.forEach((l, i) => {
     if (!l.columns.some(typedPrice)) return;

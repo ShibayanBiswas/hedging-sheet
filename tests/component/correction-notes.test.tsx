@@ -58,35 +58,36 @@ describe("Correction notes under the fields", () => {
     vi.unstubAllGlobals();
   });
 
-  it("Decay Reduction Below Floor above the Decay becomes the Decay with a note, no popup, and the note goes on the next edit", async () => {
+  // The Decay and the Decay Reduction Below Floor are Row 4's and Row 5's slopes now, so their notes move to the Payoff Terms rows.
+  it("a Slope past its maximum becomes the maximum with a note, no popup, and the note goes on the next edit", async () => {
     await renderDefault();
-    commit("input-floorUnits", "2");
-    expect(field("input-floorUnits").value).toBe("1.60");
-    expect(field("input-floorUnits")).toHaveAttribute("data-value", "1.6");
-    expect(screen.getByTestId("note-floorUnits")).toHaveTextContent("Lowered To The Decay, 1.60");
-    expect(field("input-floorUnits")).not.toHaveAttribute("aria-invalid");
+    commit("input-payoffRows-3-slope", "200");
+    expect(field("input-payoffRows-3-slope")).toHaveAttribute("data-value", "100");
+    expect(screen.getByTestId("note-payoffRows-3-slope")).toHaveTextContent("Lowered To The Maximum, 100.00");
+    expect(field("input-payoffRows-3-slope")).not.toHaveAttribute("aria-invalid");
     await act(async () => vi.advanceTimersByTime(1_500));
     expect(screen.queryByTestId("desk-dialog")).toBeNull();
-    fireEvent.change(field("input-floorUnits"), { target: { value: "1.2" } });
-    expect(screen.queryByTestId("note-floorUnits")).toBeNull();
+    fireEvent.change(field("input-payoffRows-3-slope"), { target: { value: "1.2" } });
+    expect(screen.queryByTestId("note-payoffRows-3-slope")).toBeNull();
   });
 
-  it("a strike past its neighbour is clamped inside it, with the note under its row", async () => {
+  it("a Spread's Lower past its Upper lands one point below it, with the note under its row", async () => {
     await renderDefault();
-    commit("input-strikePercents-1", "140");
-    expect(field("input-strikePercents-1")).toHaveAttribute("data-value", "136");
-    expect(screen.getByTestId("note-strikePercents-1")).toHaveTextContent("Lowered Below Strike 1, 136.000%");
-    expect(screen.queryByTestId("strike-error-1")).toBeNull();
+    commit("input-payoffRows-0-lower", "130");
+    expect(field("input-payoffRows-0-lower")).toHaveAttribute("data-value", "126");
+    expect(screen.getByTestId("note-payoffRows-0-lower")).toHaveTextContent("Lowered Below Upper, 126.000%");
+    expect(screen.queryByTestId("payoff-error-0")).toBeNull();
   });
 
-  it("a typed top participation goes back to Calculated, and Decay below the floor reduction is raised to it", async () => {
+  it("a Coupon the other rows already pay is raised just above it, the top Spread staying Calculated, and the anchor is held to its range", async () => {
     await renderDefault();
-    commit("input-participations-1", "8");
-    expect(screen.getByTestId("spread-1-participation-status")).toHaveTextContent("Calculated");
-    expect(screen.getByTestId("note-participations-1")).toHaveTextContent("Back To Calculated, 10.05");
-    commit("input-decay", "0.5");
-    expect(field("input-decay")).toHaveAttribute("data-value", "1");
-    expect(screen.getByTestId("note-decay")).toHaveTextContent("Raised To The Decay Reduction Below Floor, 1.00");
+    commit("input-coupon", "1");
+    expect(field("input-coupon")).toHaveAttribute("data-value", "0.02001");
+    expect(screen.getByTestId("note-coupon")).toHaveTextContent("Raised Above What The Other Rows Pay, 2.001%");
+    expect(screen.getByTestId("payoff-1-participation-status")).toHaveTextContent("Calculated");
+    commit("input-payoffAnchor-value", "-200");
+    expect(field("input-payoffAnchor-value")).toHaveAttribute("data-value", "-1");
+    expect(screen.getByTestId("note-payoffAnchor-value")).toHaveTextContent("Raised To The Minimum, -100.000%");
   });
 
   it("a future Valuation Date moves to today, and an expiry before the one before moves after it", async () => {
@@ -101,18 +102,18 @@ describe("Correction notes under the fields", () => {
 
   it("text that is no number still goes back with a popup", async () => {
     await renderDefault();
-    commit("input-decay", "abc");
-    expect(field("input-decay").value).toBe("1.60");
-    expect(screen.getByTestId("desk-dialog")).toHaveTextContent("Decay Reverted");
+    commit("input-payoffRows-3-slope", "abc");
+    expect(field("input-payoffRows-3-slope").value).toBe("1.600");
+    expect(screen.getByTestId("desk-dialog")).toHaveTextContent("Row 4 Slope Reverted");
   });
 
   it("switching mode clears every note", async () => {
     await renderDefault();
-    commit("input-floorUnits", "2");
-    expect(screen.getByTestId("note-floorUnits")).toBeInTheDocument();
+    commit("input-payoffRows-3-slope", "200");
+    expect(screen.getByTestId("note-payoffRows-3-slope")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("mode-blank"));
     fireEvent.click(screen.getByTestId("confirm-switch-mode"));
     await waitFor(() => expect(field("input-valuationDate").value).toBe(""));
-    expect(screen.queryByTestId("note-floorUnits")).toBeNull();
+    expect(screen.queryByTestId("note-payoffRows-3-slope")).toBeNull();
   });
 });

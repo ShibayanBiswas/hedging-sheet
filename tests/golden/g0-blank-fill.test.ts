@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { seedMarketData } from "@/lib/engine/defaults";
 import { computeHedgingSheet } from "@/lib/engine/hedging-sheet";
 import { forwardMarket, normalizeVolSurface } from "@/lib/engine/vol-surface";
-import type { HedgeInputs, MarketData } from "@/lib/engine/types";
+import type { MarketData, PricingInputs } from "@/lib/engine/types";
+import { toDraft, type DeskInputs } from "@/lib/inputs/draft";
 
 import workbookFill from "../fixtures/blank-workbook-fill.json";
 import { blankFillInputs, fixtureMarket, priceLikeTheApp } from "../helpers/mock-market";
@@ -14,26 +15,47 @@ import { engineCell } from "./workbook-cells";
 const FILL = workbookFill.fill as Array<[string, string]>;
 const sheets = saved as Record<string, Record<string, number | string>>;
 
-/** Same within float noise: a typed 0.895% is 0.00895071 give or take one unit in the last place. */
-const same = (a: unknown, b: unknown) =>
-  typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b)) : JSON.stringify(a) === JSON.stringify(b);
+/** Same within float noise: a typed 0.895% is 0.00895071 give or take one unit in the last place. Rows and positions compare field by field. */
+const same = (a: unknown, b: unknown): boolean =>
+  typeof a === "number" && typeof b === "number"
+    ? Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b))
+    : Array.isArray(a) && Array.isArray(b)
+      ? a.length === b.length && a.every((x, i) => same(x, b[i]))
+      : a && b && typeof a === "object" && typeof b === "object"
+        ? Object.keys({ ...a, ...b }).every((k) => same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+        : JSON.stringify(a) === JSON.stringify(b);
+
+/** Prices as the golden cases do, for the typed draft as well as G0. */
+function price(inputs: PricingInputs) {
+  const r = computeHedgingSheet(inputs, seedMarketData(), G0_OPTIONS);
+  if (!r.ok) throw new Error(r.errors.map((e) => e.message).join("; "));
+  return r;
+}
 
 describe("G0 through Blank Inputs: the workbook's own values typed field by field", () => {
   const typed = blankFillInputs(FILL);
   const g0 = g0Inputs();
 
   it("parse to the G0 inputs: the helper dates move to C12 to H12, 0.895071% is I25 and 76,800 stays typed", () => {
-    // Only the provenance flags differ: a typed volatility and a typed hedge strike.
-    const keys = (Object.keys(g0) as Array<keyof HedgeInputs>).filter((k) => !["dailyVolSource", "hedgeStrikeAuto"].includes(k));
-    expect(keys.filter((k) => !same(typed[k], g0[k])).map((k) => `${k}: typed ${JSON.stringify(typed[k])}, G0 ${JSON.stringify(g0[k])}`)).toEqual([]);
+    // Only the provenance flags differ: a typed volatility and a typed hedge strike. The page holds G0 as payoff rows and
+    // positions, so the typed draft is compared with G0's draft, its typed 24% step against G0's 0.24000000000000005.
+    const draft = toDraft(g0);
+    // The rates of the margin rules G0 does not use stay empty in Blank: the workbook has no cell to type them from.
+    const unused = ["marginRate", "marginFundingRate", "marginOutstandingRatio"];
+    expect(draft.marginRule).toBe("mtmZeroRow");
+    const keys = (Object.keys(draft) as Array<keyof DeskInputs>).filter((k) => !["dailyVolSource", "hedgeStrikeAuto", ...unused].includes(k));
+    expect(keys.filter((k) => !same(typed[k], draft[k])).map((k) => `${k}: typed ${JSON.stringify(typed[k])}, G0 ${JSON.stringify(draft[k])}`)).toEqual([]);
     expect(typed.expiryDates).toEqual(["2030-01-31", "2030-04-25", "2030-07-25", "2030-10-31", "2031-01-30", "2031-04-24"]);
     expect(typed.hedgeStrikeAuto).toBe(false);
     expect(typed.hedgeStrike).toBe(76800);
   });
 
   it("price every saved workbook cell as G0 does, with the forward growth at H69 and every dividend kept", () => {
-    const fromBlank = run(typed, undefined, G0_OPTIONS);
-    const fromG0 = run(g0, undefined, G0_OPTIONS);
+    // The typed draft is not HedgeInputs, so both price through the engine directly. The cells that echo the strike terms
+    // (spreads, protection, decay) read the older strike fields off the run; the draft's run is read with G0's, which the
+    // first test has shown the typed draft holds.
+    const fromBlank = { ...price(typed), inputs: g0 };
+    const fromG0 = price(g0);
     const misses: string[] = [];
     let compared = 0;
     for (const [sheet, cells] of Object.entries(sheets)) {

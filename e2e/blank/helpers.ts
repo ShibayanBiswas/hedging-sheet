@@ -22,10 +22,9 @@ export function chromiumOnly(testInfo: TestInfo) {
 /** Blank Inputs with the valid fill typed in, except the given test ids. */
 export async function fillBlank(inputs: InputsPage, except: string[] = []) {
   await inputs.goto("blank");
-  // Rows a count creates cannot be filled while the count is left unpicked, and a step stays locked until the ones before it are complete.
-  const rowsOf = (id: string) =>
-    (except.includes("input-expiryCount") && id.startsWith("input-expiryDates-")) ||
-    (except.includes("input-spreadCount") && /^input-(strikePercents|strikeOptionTypes|strikeSides|participations)-/.test(id));
+  // Rows a count creates cannot be filled while the count is left unpicked, nor a row's fields before its Add button, and a step
+  // stays locked until the ones before it are complete.
+  const rowsOf = (id: string) => except.includes("input-expiryCount") && id.startsWith("input-expiryDates-");
   for (const [id, value] of FILL.filter(([id]) => !except.includes(id) && !rowsOf(id))) {
     if (except.length) {
       // With a choice left out, later steps stay locked and the rows of an unpicked count never appear.
@@ -39,6 +38,27 @@ export async function fillBlank(inputs: InputsPage, except: string[] = []) {
     await inputs.fill(id, value);
   }
   await inputs.dialog.dismissAll();
+}
+
+/**
+ * Blank Inputs with the valid fill typed up to, not including, the given test id: every step before it is complete. The
+ * Observation Expiries open only once Product Terms, Payoff Terms and Option Positions are in.
+ */
+export async function fillBlankUntil(inputs: InputsPage, until: string) {
+  await inputs.goto("blank");
+  const end = FILL.findIndex(([id]) => id === until);
+  if (end < 0) throw new Error(`${until} is not in the fill`);
+  for (const [id, value] of FILL.slice(0, end)) await inputs.fill(id, value);
+  await inputs.dialog.dismissAll();
+}
+
+/** A field's value on the filled page as it is typed: % fields in % points. Every number field the rules name has one. */
+export function typedText(inputs: Record<string, unknown>, field: string, percent: boolean): string {
+  const path = field.split(".");
+  let v: unknown = inputs;
+  for (const key of path) v = (v as Record<string, unknown>)?.[key];
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new Error(`${field} has no number on the filled page`);
+  return String(+(percent ? v * 100 : v).toFixed(8));
 }
 
 /** Put one field back to its valid fill value. Hedge Strike goes back to following the spot. */
@@ -89,6 +109,16 @@ export async function expectCorrected(page: Page, testId: string, text: string, 
   if (expected.value != null && Number.isFinite(expected.value)) expect(Number(await field.getAttribute("data-value")), `${testId} = ${text}`).toBeCloseTo(expected.value, 9);
   await expect(field).not.toHaveAttribute("aria-invalid", "true");
   await expect(page.getByTestId("desk-dialog")).toHaveCount(0);
+}
+
+/**
+ * A payoff kink with no position is a rule across fields that nothing corrects: 900 ms after it appears, Please Fix This
+ * Input names the first such level. Close it so the next step can go on.
+ */
+/** A kink with no position yet shows under the positions, with no popup: a book is typed one position at a time. */
+export async function expectMissingKink(inputs: InputsPage, level: string) {
+  await expect(inputs.page.getByTestId("positions-error")).toContainText(`The Payoff Bends At ${level} But No Position Sits There`);
+  await expect(inputs.dialog.root).toHaveCount(0);
 }
 
 export async function expectAccepted(page: Page, testId: string, text: string) {

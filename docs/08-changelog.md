@@ -1,5 +1,16 @@
 # 08 · Changelog
 
+## Any Structured Product: Payoff Terms And Free Option Positions
+
+| Area | Change |
+|---|---|
+| Model | A product is Payoff Terms, rows of Spread, Slope and Step plus one anchor, and Option Positions, a free list of 1 to 20 Puts, Calls or Futures, independent of the rows. One rule sets every quantity: units = slope above − slope below at the strike, on the rupee strikes. It reproduces all 90 legs of G0, G1 and six reference workbooks. See [Payoff Terms](payoff-terms.md) |
+| Inputs | Product Terms moves up to step 2; Payoff Terms (step 3) and Option Positions (step 4) replace Strikes And Spreads; the Product Payoff / Custom Option Book switch, the templates and the Number Of Spreads are gone. Positions From Payoff fills one Put per kink. Margin And Desk Terms gains the Margin Rule, the Forward Growth Rule and the Rate Cap While Selling Forward |
+| Engine | Per-position Bid Or Offer, the Forward Growth Rule, the Margin Rule (MTM 0% row, delta × spot × rate, a fixed share, or a cost), the N2 + 0.5% cap, the Start Level direction and offset, unrounded rupee strikes, Futures positions at the parity value. Every default is today's behaviour; the older strike fields convert to rows (`legacyPayoffRows`) |
+| Unchanged | Every output page, table, column and export keeps its structure. G0 and G1 price as before; the regression fixtures are unchanged; Default Values prices the same book as rows |
+| Decisions | Products are priced exactly as their payoff rows say, with no product judgement: the Nifty Ranger loses principal above about +117%, as its rows and book do. Below −80% the Range Bound Magnifier's option book is the truth; its workbook formula rising there is a spreadsheet artefact. PIP's premium growth at the NBFC rate is a workbook typo; the app grows premium at the Premium Growth Rate, and the PIP golden test feeds the NBFC rate only to reproduce the saved values |
+| Tests | `tests/golden/wb1` to `wb6`, one per workbook: structure, every column, pots and goal seek, and Day 1 where the workbook has it, with each typed or stale value named. `tests/payoff-rows.test.ts`, `tests/unit/positions.test.ts`, the Option Positions component test and `e2e/option-positions.spec.ts`, which builds workbook products by hand |
+
 ## Inbuilt Goal Seek: Checked Against Both Reference Workbooks
 
 | Area | Change |

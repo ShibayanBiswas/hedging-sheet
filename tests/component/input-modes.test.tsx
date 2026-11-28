@@ -27,6 +27,14 @@ function stubFetch() {
   );
 }
 
+/** Type into a field and leave it, as the desk does. */
+function commit(id: string, text: string) {
+  const input = screen.getByTestId(id) as HTMLInputElement;
+  act(() => input.focus());
+  fireEvent.change(input, { target: { value: text } });
+  act(() => input.blur());
+}
+
 function renderDesk() {
   return render(
     <DeskDialogProvider>
@@ -69,20 +77,31 @@ describe("Inputs modes", () => {
       expect(input.placeholder, id).toMatch(/^Eg /);
     }
     expect((screen.getByTestId("input-underlying") as HTMLSelectElement).value).toBe("");
-    // No counts yet: "Select …" and nothing below them.
+    // No count, no payoff rows and no positions yet: "Select …" and nothing below them.
     expect((screen.getByTestId("input-expiryCount") as HTMLSelectElement).value).toBe("");
-    expect((screen.getByTestId("input-spreadCount") as HTMLSelectElement).value).toBe("");
     expect(screen.queryByTestId("input-expiryDates-0")).toBeNull();
-    expect(screen.queryByTestId("input-strikePercents-0")).toBeNull();
-    expect(screen.getByTestId("strike-count")).toHaveTextContent("-");
-    fireEvent.change(screen.getByTestId("input-spreadCount"), { target: { value: "2" } });
-    expect(screen.getByTestId("strike-count")).toHaveTextContent("6");
-    for (const j of [0, 5]) {
-      expect((screen.getByTestId(`input-strikePercents-${j}`) as HTMLInputElement).value).toBe("");
-      expect(screen.getByTestId(`input-strikeOptionTypes-${j}`)).toHaveAttribute("data-value", "");
-      expect(screen.getByTestId(`input-strikeSides-${j}`)).toHaveAttribute("data-value", "");
+    expect(screen.getByTestId("payoff-empty")).toBeInTheDocument();
+    expect(screen.getByTestId("positions-empty")).toBeInTheDocument();
+    // Payoff Terms and Option Positions open once the underlying, the valuation date and the Product Terms are in.
+    expect(screen.getByTestId("group-3-locked")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("input-underlying"), { target: { value: "Sensex" } });
+    for (const [id, text] of [["input-valuationDate", "2026-10-28"], ["input-notionalCr", "100"], ["input-tenorDays", "1940"], ["input-startLevelUplift", "0.6"]] as const) commit(id, text);
+    await waitFor(() => expect(screen.queryByTestId("group-4-locked")).toBeNull());
+    expect(screen.getByTestId("positions-chip")).toHaveTextContent("0 Positions");
+    // A position and a row added in Blank Inputs come in empty, the type and side unpicked. The positions go first: an empty
+    // row is a missing Payoff Terms field, which locks Option Positions again.
+    fireEvent.click(screen.getByTestId("positions-add"));
+    fireEvent.click(screen.getByTestId("positions-add"));
+    expect(screen.getByTestId("positions-chip")).toHaveTextContent("2 Positions");
+    for (const j of [0, 1]) {
+      expect((screen.getByTestId(`input-positions-${j}-percent`) as HTMLInputElement).value).toBe("");
+      expect(screen.getByTestId(`input-positions-${j}-type`)).toHaveAttribute("data-value", "");
+      expect(screen.getByTestId(`input-positions-${j}-side`)).toHaveAttribute("data-value", "");
     }
-    expect(screen.queryByTestId("input-strikePercents-6")).toBeNull();
+    expect(screen.queryByTestId("input-positions-2-percent")).toBeNull();
+    fireEvent.click(screen.getByTestId("payoff-add-spread"));
+    for (const k of ["lower", "upper"]) expect((screen.getByTestId(`input-payoffRows-0-${k}`) as HTMLInputElement).value, k).toBe("");
+    expect(screen.getByTestId("group-4-locked")).toBeInTheDocument();
     expect(screen.getByTestId("fetch-live-spot")).toBeInTheDocument();
     expect(screen.getByTestId("compute-volatility")).toBeInTheDocument();
   });

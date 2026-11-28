@@ -2,7 +2,7 @@ import { formatDate } from "@/lib/engine/dates";
 import type { HedgeRow, HedgingResult, MarginRow, OptionPricing, PositionType, PricerLeg, StrikeSide } from "@/lib/engine/types";
 import { blank, croreText, dateText, fmtCrore, fmtNumber, fmtPercent, fullDigits, numberText, percentText, volText, type Display } from "@/lib/format";
 
-export function optionTypeLabel(type: PositionType): string {
+function optionTypeLabel(type: PositionType): string {
   return type === "C" ? "Call" : type === "F" ? "Futures" : "Put";
 }
 

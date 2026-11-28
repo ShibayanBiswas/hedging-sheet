@@ -1,11 +1,11 @@
 import { expect, test } from "./fixtures";
 import { hook } from "./pipeline/helpers";
-import { expectCorrected } from "./blank/helpers";
+import { expectMissingKink, expectCorrected } from "./blank/helpers";
 
 // Data and rule checks read the settled page; motion is covered by the animation smoke tests.
 test.use({ reducedMotion: "reduce" });
 
-/** Default Values at the mock close: strikes 137, 127, 125, 85, 84, 70, expiries 28-Mar-2030 to 31-Jul-2031. */
+/** Default Values at the mock close: positions 137, 127, 125, 85, 84, 70, expiries 28-Mar-2030 to 31-Jul-2031. */
 test.describe("Auto-correct in Default Values", () => {
   test("a bad value in every group is corrected with a note, no popup opens, and Run goes straight through", async ({ page, inputs, nav, outputs }) => {
     test.setTimeout(240_000);
@@ -18,49 +18,60 @@ test.describe("Auto-correct in Default Values", () => {
     await expectCorrected(page, "input-spot", "-74000", { value: 74000, note: "Made Positive, 74,000.00" });
     await expectCorrected(page, "input-hedgeStrike", "74444", { value: 74400, note: "Rounded To The Nearest 100, 74,400" });
 
+    await expectCorrected(page, "input-tenorDays", "-1940", { value: 1940, note: "Made Positive, 1,940" });
+
+    await expectCorrected(page, "input-payoffRows-0-upper", "120", { value: 126, note: "Raised Above Lower, 126.000%" });
+    // Spread 1 now pays 1%, so the Coupon's Spread takes 10.15. The payoff bends at 126%, where no position sits: that shows
+    // under the positions, with no popup; Positions From Payoff puts one there.
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.150");
+    await expectMissingKink(inputs, "126%");
+    await page.getByTestId("positions-from-payoff").click();
+    await expectCorrected(page, "input-positions-0-percent", "-137", { value: 137, note: "Made Positive, 137.000%" });
+
     await inputs.fill("input-expiryDates-3", "2030-05-05");
     await expect(inputs.field("expiryDates-3")).toHaveValue("31-Oct-2030");
     await expect(page.getByTestId("expiry-note-3")).toHaveText("Moved After Expiry 3, 31-Oct-2030");
 
-    await expectCorrected(page, "input-strikePercents-2", "130", { value: 126, note: "Lowered Below Strike 2, 126.000%" });
-    // Spread 1 now pays 1%, so the top spread reaches the Coupon at 10.15: a typed 9 goes back to Calculated.
-    await expectCorrected(page, "input-participations-1", "9", { value: 10.15, note: "Back To Calculated, 10.15" });
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
-
     await expectCorrected(page, "input-nbfcRate", "120", { value: 1, note: "Lowered To The Maximum, 100.000%" });
-    await expectCorrected(page, "input-floorUnits", "3", { value: 1.6, note: "Lowered To The Decay, 1.60" });
-    await expectCorrected(page, "input-protection", "40", { value: 0.28, note: "Lowered To Keep The Strikes In Order, 28.000%" });
-    await expectCorrected(page, "input-tenorDays", "-1940", { value: 1940, note: "Made Positive, 1,940" });
     await expectCorrected(page, "input-dailyVol", "15", { value: 0.1, note: "Lowered To The Maximum, 10.000%" });
     await expectCorrected(page, "input-stressDays", "2.6", { value: 3, note: "Rounded To A Whole Number, 3" });
 
     // A note stays while other fields are edited, and goes when its own field is.
-    await inputs.fill("input-decay", "1.7");
-    await expect(page.getByTestId("note-floorUnits")).toHaveText("Lowered To The Decay, 1.60");
-    await inputs.fill("input-floorUnits", "1");
-    await expect(page.getByTestId("note-floorUnits")).toHaveCount(0);
+    await inputs.fill("input-stressSigmas", "5");
+    await expect(page.getByTestId("note-stressDays")).toHaveText("Rounded To A Whole Number, 3");
+    await inputs.fill("input-stressDays", "2");
+    await expect(page.getByTestId("note-stressDays")).toHaveCount(0);
 
     await expect(inputs.runButton).toBeEnabled();
     await inputs.run();
     await outputs.summary.expectResults();
-    const priced = (await hook(page)).result!.inputs;
-    expect(priced.strikePercents).toEqual([137, 127, 126, 72, 71, 70]);
-    expect(priced.expiryDates[3]).toBe("2030-10-31");
+    const r = (await hook(page)).result!;
+    expect(r.structure.strikes.map((s) => s.percent)).toEqual([137, 127, 126, 125, 85, 84, 70]);
+    expect(r.inputs.expiryDates[3]).toBe("2030-10-31");
     await nav.go("inputs");
-    await expect(page.getByTestId("note-strikePercents-2")).toHaveText("Lowered Below Strike 2, 126.000%");
+    // Positions From Payoff cleared the row notes with the positions it replaced; the later position note stays.
+    await expect(page.getByTestId("note-positions-0-percent")).toHaveText("Made Positive, 137.000%");
+    await expect(page.getByTestId("note-tenorDays")).toHaveText("Made Positive, 1,940");
   });
 
-  test("a Custom Option Book: a leg's Level % and Quantity are corrected, the Level In Points through the Level %", async ({ page, inputs }) => {
+  test("a book of typed positions and no payoff rows: a position's Strike % and Quantity are corrected, the Level In Points through the Strike %", async ({ page, inputs }) => {
     await inputs.goto();
-    await page.getByTestId("book-mode-custom").click();
-    await page.getByTestId("custom-template").selectOption("short-strangle");
-    await expectCorrected(page, "input-customLegs-0-percent", "0", { value: 100, note: "Set To The Default, 100.000%" });
-    await expectCorrected(page, "input-customLegs-1-quantity", "-3", { value: 3, note: "Made Positive, 3.00" });
-    // A level in points of zero is a Level % of zero, which takes the default 100%; the note sits on the row.
-    await inputs.fill("input-customLegs-1-level", "0");
-    await expect(page.getByTestId("input-customLegs-1-percent")).toHaveAttribute("data-value", "100");
-    await expect(page.getByTestId("note-customLegs-1-percent")).toHaveText("Set To The Default, 100.000%");
-    // The product's rules do not apply: the legs may repeat a level.
+    // G0's rows out, and its positions down to two: each takes a typed quantity with the Override.
+    for (let i = 0; i < 5; i++) await page.getByTestId("payoff-remove-0").click();
+    await expect(page.getByTestId("payoff-empty")).toBeVisible();
+    for (let i = 0; i < 4; i++) await page.getByTestId("positions-remove-2").click();
+    await inputs.fill("input-positions-0-type", "C");
+    for (const i of [0, 1]) {
+      await inputs.fill(`input-positions-${i}-override`, "true");
+      await inputs.fill(`input-positions-${i}-side`, "S");
+    }
+    await expectCorrected(page, "input-positions-0-percent", "0", { value: 100, note: "Set To The Default, 100.000%" });
+    await expectCorrected(page, "input-positions-1-quantity", "-3", { value: 3, note: "Made Positive, 3.00" });
+    // A level in points of zero is a Strike % of zero, which takes the default 100%; the note sits on the row.
+    await inputs.fill("input-positions-1-level", "0");
+    await expect(page.getByTestId("input-positions-1-percent")).toHaveAttribute("data-value", "100");
+    await expect(page.getByTestId("note-positions-1-percent")).toHaveText("Set To The Default, 100.000%");
+    // No payoff rules apply: the positions may repeat a level.
     await expect(inputs.dialog.root).toHaveCount(0);
     await inputs.run();
     const r = (await hook(page)).result!;
@@ -69,8 +80,8 @@ test.describe("Auto-correct in Default Values", () => {
 
   test("switching mode and reloading clear every note; Blank Inputs stay blank", async ({ page, inputs }) => {
     await inputs.goto();
-    await inputs.fill("input-floorUnits", "2");
-    await expect(page.getByTestId("note-floorUnits")).toHaveText("Lowered To The Decay, 1.60");
+    await inputs.fill("input-nbfcRate", "150");
+    await expect(page.getByTestId("note-nbfcRate")).toHaveText("Lowered To The Maximum, 100.000%");
     await inputs.setMode("blank");
     await expect(page.locator('[data-testid^="note-"]')).toHaveCount(0);
     await expect(inputs.field("valuationDate")).toHaveValue("");
@@ -83,7 +94,7 @@ test.describe("Auto-correct in Default Values", () => {
     await inputs.setMode("default");
     await expect(page.locator('[data-testid^="note-"]')).toHaveCount(0);
     await inputs.fill("input-coupon", "0");
-    await expect(page.getByTestId("note-coupon")).toHaveText("Set To The Default, 102.500%");
+    await expect(page.getByTestId("note-coupon")).toHaveText("Raised Above What The Other Rows Pay, 2.001%");
     await page.reload();
     await expect(inputs.heading).toBeVisible();
     await expect(inputs.field("spot")).not.toHaveValue("", { timeout: 30_000 });

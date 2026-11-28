@@ -1,4 +1,4 @@
-import { daysBetween, formatDate } from "../../lib/engine/dates";
+import { formatDate } from "../../lib/engine/dates";
 import { snapExpiry } from "../../lib/engine/schedule";
 import { outputTables, specCells } from "../../lib/tables";
 import workbookFill from "../../tests/fixtures/blank-workbook-fill.json";
@@ -71,7 +71,7 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     test.setTimeout(900_000);
     const group = (n: number) => page.getByTestId(`group-${n}`);
     const expectOpen = async (open: number) => {
-      for (let n = 1; n <= 7; n++) {
+      for (let n = 1; n <= 8; n++) {
         if (n <= open) await expect(group(n), `group ${n}`).not.toHaveAttribute("data-locked");
         else {
           await expect(group(n), `group ${n}`).toHaveAttribute("data-locked", "true");
@@ -88,7 +88,6 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     await expectOpen(1);
     await inputs.fill("input-valuationDate", value("input-valuationDate"));
     await expect(inputs.field("valuationDate")).toHaveValue("04-Aug-2026");
-    await expectOpen(2);
     await expectCorrected(page, "input-spot", "-5", { value: 5, note: "Made Positive, 5.00" });
     await inputs.fill("input-spot", value("input-spot"));
     // No workbook rule: H23 is typed. The app's Sensex rule is the Start Level's, ROUNDUP(76,799 × 1.006, −2) = 77,300.
@@ -101,15 +100,56 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     // A spot fills the Start Level Uplift, so Pricer B5 = ROUNDUP(spot × 1.006, −2) shows at once.
     await expect(page.getByTestId("start-level")).toHaveText("77,300");
 
-    // 2 Observation Expiries: the G4 to M4 helper dates move to C12 to H12, each its month's last Thursday.
-    await expect(group(2)).toContainText("Select Number Of Expiry Dates");
+    // 2 Product Terms: Summary D10, O10, C15 and the start level uplift.
+    await expectOpen(2);
+    await inputs.fill("input-productName", value("input-productName"));
+    await expectCorrected(page, "input-tenorDays", "1.5", { value: 2, note: "Rounded To A Whole Number, 2" });
+    await fillGroup(inputs, "input-notionalCr", "input-startLevelUplift");
+    // A payoff with no rows is complete, a book of typed positions needing none, so Step 4 opens with Step 3.
+    await expectOpen(4);
+
+    // 3 Payoff Terms: Pricer B17 to AP17 with Summary K10 and N10 as G0's rows. A row added blank holds Step 4 again.
+    await expect(page.getByTestId("payoff-empty")).toBeVisible();
+    await page.getByTestId("payoff-add-spread").click();
+    await expectOpen(3);
+    await inputs.fill("input-payoffRows-0-lower", "125");
+    await expectCorrected(page, "input-payoffRows-0-upper", "600", { value: 500, note: "Lowered To The Maximum, 500.000%" });
+    await fillGroup(inputs, "input-payoffRows-0-upper", "input-payoffRows-4-slope");
+    await expectOpen(3);
+    await inputs.fill("input-payoffAnchor-value", value("input-payoffAnchor-value"));
+    await expectOpen(4);
+    // Summary L10 = (D10 − (H10 − G10) × K10) ÷ (J10 − I10), the Spread that takes the Coupon's rest; Pricer C13 and C14 their pay.
+    const pricer = WB["Pricer"]!;
+    expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo(WB["Summary Sheet"]!.L10 as number, 4);
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
+    expect(num(await page.getByTestId("payoff-pays-0").textContent()) / 100).toBeCloseTo(pricer.C13 as number, 9);
+    expect(num(await page.getByTestId("payoff-pays-1").textContent()) / 100).toBeCloseTo(pricer.C14 as number, 9);
+    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
+    // The kinks: where the payoff bends, the units each needs, Pricer row 47.
+    await expect(page.getByTestId("payoff-kinks")).toContainText(/137(\.0+)?% Sell 10\.050*/);
+
+    // 4 Option Positions: one automatic Put at each kink.
+    await expect(page.getByTestId("positions-empty")).toBeVisible();
+    await page.getByTestId("positions-from-payoff").click();
+    await expectOpen(5);
+    for (const [i, col] of ["B", "J", "R", "Z", "AH", "AP"].entries()) {
+      // Pricer B19 = ROUND(B5 × B17%, 0), row 47 the units and row 48 the side.
+      expect(num(await inputs.field(`positions-${i}-level`).inputValue()), `Pricer ${col}19`).toBe(pricer[`${col}19`]);
+      const units = pricer[`${col}47`] as number;
+      expect(near(num(await page.getByTestId(`input-positions-${i}-quantity`).textContent()), Math.abs(units), 3), `Pricer ${col}47`).toBe(true);
+      await expect(page.getByTestId(`input-positions-${i}-side`), `Pricer ${col}48`).toHaveAttribute("data-value", units < 0 ? "S" : "B");
+    }
+    await expect(page.getByTestId("payoff-cash")).toHaveText(/^102\.50*%$/);
+
+    // 5 Observation Expiries: the G4 to M4 helper dates move to C12 to H12, each its month's last Thursday.
+    await expect(group(5)).toContainText("Select Number Of Expiry Dates");
     // The median for every count, the lower middle one when even: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5.
     for (let n = 1; n <= 10; n++) {
       await inputs.fill("input-expiryCount", String(n));
       await expect(inputs.field("hedgeExpiryIndex").locator("option:checked"), `${n} expiries`).toHaveText(`Median · Expiry ${Math.floor((n - 1) / 2) + 1}`);
     }
     await inputs.fill("input-expiryCount", "6");
-    await expect(group(2)).not.toContainText("Select Number Of Expiry Dates");
+    await expect(group(5)).not.toContainText("Select Number Of Expiry Dates");
     // Summary D15 = E12: the median of six is Expiry 3.
     await expect(inputs.field("hedgeExpiryIndex")).toHaveValue("median");
     await expect(inputs.field("hedgeExpiryIndex").locator("option:checked")).toHaveText("Median · Expiry 3");
@@ -129,70 +169,23 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
       await inputs.fill(`input-expiryDates-${i}`, typed);
       await expect(inputs.field(`expiryDates-${i}`)).toHaveValue(formatDate(snapped));
       await expect(page.getByTestId(`expiry-note-${i}`)).toHaveText(`Moved To The Last Thursday, ${formatDate(snapped)}`);
-      if (i < 5) await expectOpen(2);
+      if (i < 5) await expectOpen(5);
     }
-    await expectOpen(3);
+    await expectOpen(8);
     const roles = await page.locator('[data-testid^="expiry-role-"]').evaluateAll((els) => els.map((e) => `${e.textContent ?? ""} ${(e as HTMLElement).title}`));
     expect.soft(roles.map((r) => /Hedge Option Expiry/.test(r))).toEqual([false, false, true, false, false, false]);
 
-    // 3 Strikes And Spreads: Pricer B17 to AP17 for two spreads.
-    await expect(group(3)).toContainText("Select Number Of Strikes");
-    await expect(page.getByTestId("strike-count")).toHaveText("-");
-    await inputs.fill("input-spreadCount", "2");
-    await expect(group(3)).not.toContainText("Select Number Of Strikes");
-    // Number Of Spreads + 4: target, two spread levels, protection, outflow and floor.
-    await expect(page.getByTestId("strike-count")).toHaveText("6");
-    await expectCorrected(page, "input-strikePercents-0", "600", { value: 500, note: "Lowered To The Maximum, 500.000%" });
-    await fillGroup(inputs, "input-strikePercents-0", "input-strikeSides-5");
-    await expectOpen(3);
-    await expectCorrected(page, "input-participations-0", "0", { value: 1, note: "Set To The Default, 1.00" });
-    await inputs.fill("input-participations-0", value("input-participations-0"));
-    await expectOpen(7);
-    // Summary G10 to J10, and L10 = (D10 − (H10 − G10) × K10) ÷ (J10 − I10) once the Coupon is in.
-    const spreads = [
-      ["25.00%", "27.00%"],
-      ["27.00%", "37.00%"],
-    ];
-    for (const [j, [buy, sell]] of spreads.entries()) {
-      await expect(page.getByTestId(`input-spreads-${j}-buy`)).toHaveText(buy!);
-      await expect(page.getByTestId(`input-spreads-${j}-sell`)).toHaveText(sell!);
-    }
-    // The Start Level is in from the spot, so the units show already: Pricer B47.
-    await expect(page.getByTestId("strike-units-0")).toHaveText("-10.050");
-
-    // 4 Rates: Summary C4 to C6.
+    // 6 Rates: Summary C4 to C6.
     await expectCorrected(page, "input-nbfcRate", "101", { value: 1, note: "Lowered To The Maximum, 100.000%" });
     await fillGroup(inputs, "input-nbfcRate", "input-marginGrowthRate");
 
-    // 5 Product Terms: Summary C10, D10, M10, N10, O10, C15 and Pricer AP17 and AP47.
-    await expect(inputs.field("target")).toHaveValue(/^37(\.0+)?$/);
-    await expect(inputs.field("protection")).toHaveValue(/^15(\.0+)?$/);
-    await expect(inputs.field("floorLevel")).toHaveValue(/^70(\.0+)?$/);
-    // 1.5 rounds to 2 days, which falls short of the last expiry, so the tenor reaches it instead.
-    const reach = daysBetween(value("input-valuationDate"), WB["Summary Sheet"]!.H12 as string);
-    await expectCorrected(page, "input-tenorDays", "1.5", { value: reach, note: `Raised To Reach Expiry 6, ${reach.toLocaleString("en-US")}` });
-    await fillGroup(inputs, "input-coupon", "input-notionalCr");
-    await expect(page.getByTestId("start-level")).toHaveText("77,300");
-    const pricer = WB["Pricer"]!;
-    for (const [i, col] of ["B", "J", "R", "Z", "AH", "AP"].entries()) {
-      // Pricer B19 = ROUND(B5 × B17%, 0) and row 47, the units.
-      expect(num(await inputs.field(`strikeLevel-${i}`).inputValue()), `Pricer ${col}19`).toBe(pricer[`${col}19`]);
-      expect(near(num(await page.getByTestId(`strike-units-${i}`).textContent()), pricer[`${col}47`] as number, 3), `Pricer ${col}47`).toBe(true);
-    }
-    expect(num(await inputs.field("participations-1").inputValue())).toBeCloseTo(WB["Summary Sheet"]!.L10 as number, 2);
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
-    // Pricer C13 and C14, and their sum the Coupon.
-    expect(num(await page.getByTestId("spread-card-0").locator("output").last().textContent()) / 100).toBeCloseTo(pricer.C13 as number, 6);
-    expect(num(await page.getByTestId("spread-card-1").locator("output").last().textContent()) / 100).toBeCloseTo(pricer.C14 as number, 6);
-    await expect(page.getByTestId("max-coupon")).toHaveText("Maximum Upside 102.50%");
-
-    // 6 Volatility: Summary I25, and I26 = I25 × √365.
+    // 7 Volatility: Summary I25, and I26 = I25 × √365.
     await expectCorrected(page, "input-dailyVol", "11", { value: 0.1, note: "Lowered To The Maximum, 10.000%" });
     await inputs.fill("input-dailyVol", value("input-dailyVol"));
     expect(near(num(await inputs.field("annualVol").inputValue()), 100 * (WB["Summary Sheet"]!.I26 as number), 3)).toBe(true);
     await expect(page.getByTestId("daily-vol-status")).toHaveText("Edited");
 
-    // 7 Margin And Desk Terms: Summary C18 to E18 and J29, MTM H2, Day1 Vega Hedge I2 to L3 and the shock terms.
+    // 8 Margin And Desk Terms: Summary C18 to E18 and J29, MTM H2, Day1 Vega Hedge I2 to L3 and the shock terms.
     await expectCorrected(page, "input-exposureMargin", "101", { value: 1, note: "Lowered To The Maximum, 100.000%" });
     await expectCorrected(page, "input-stressDays", "2.5", { value: 3, note: "Rounded To A Whole Number, 3" });
     await fillGroup(inputs, "input-transactionCost", "input-stressVolMultiplier");
@@ -270,7 +263,7 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     await outputs.summary.expectGate();
   });
 
-  test("B23.2 Default Values with the workbook's date, close, volatility and hedge strike, and Bulk Edit for the expiries and strikes, gives the same outputs", async ({ page, inputs }, testInfo) => {
+  test("B23.2 Default Values with the workbook's date, close, volatility and hedge strike, and Bulk Edit for the expiries and positions, gives the same outputs", async ({ page, inputs }, testInfo) => {
     chromiumOnly(testInfo);
     test.setTimeout(600_000);
     await inputs.goto();
@@ -290,13 +283,13 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     await expect(page.getByTestId("bulk-expiries")).toHaveCount(0);
     for (const [i, d] of TYPED.expiryDates.entries()) await expect(inputs.field(`expiryDates-${i}`)).toHaveValue(formatDate(d));
 
-    // Bulk Edit Strikes with Buy Or Sell left out: the sides follow the payoff, Pricer row 48.
-    await page.getByTestId("strikes-bulk").click();
-    await page.getByTestId("bulk-strikes-text").fill(TYPED.strikePercents.map((p) => `${p}\tPut`).join("\n"));
-    await expect(page.getByTestId("bulk-strikes-preview")).toContainText("Follows Payoff");
-    await page.getByTestId("bulk-strikes-apply").click();
-    await expect(page.getByTestId("bulk-strikes")).toHaveCount(0);
-    for (const [i, side] of TYPED.strikeSides.entries()) await expect(inputs.field(`strikeSides-${i}`)).toHaveAttribute("data-value", side);
+    // Bulk Edit Positions with Buy Or Sell and the Quantity left out: the sides and quantities follow the payoff, Pricer rows 47 and 48.
+    await page.getByTestId("positions-bulk").click();
+    await page.getByTestId("bulk-positions-text").fill(TYPED.positions.map((p) => `${p.percent}\tPut`).join("\n"));
+    await expect(page.getByTestId("bulk-positions-preview")).toContainText("Follows Payoff");
+    await page.getByTestId("bulk-positions-apply").click();
+    await expect(page.getByTestId("bulk-positions")).toHaveCount(0);
+    for (const [i, side] of ["S", "B", "B", "S", "B", "B"].entries()) await expect(inputs.field(`positions-${i}-side`)).toHaveAttribute("data-value", side);
 
     await inputs.dialog.dismissAll();
     await inputs.run();

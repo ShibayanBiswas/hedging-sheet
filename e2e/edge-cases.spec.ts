@@ -33,8 +33,9 @@ test.describe("Edge · Run", () => {
 
   test("A Missing Field Shows The Problem Dialog And Stays On Inputs", async ({ inputs }) => {
     await inputs.goto();
+    // The Coupon is optional, but G0's top Spread takes its participation from it, so a blank Coupon holds the run.
     await inputs.clear("coupon");
-    await inputs.expectValidationDialog({ contains: ["Coupon: Coupon is required."] });
+    await inputs.expectValidationDialog({ contains: ["Coupon: Row 2 Takes Its Participation From The Coupon, But The Coupon Is Blank"] });
   });
 
   test("Changing Inputs During A Run Prices The Inputs As They Stand When It Finishes", async ({ page, inputs }) => {

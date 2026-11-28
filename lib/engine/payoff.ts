@@ -9,7 +9,6 @@ import type { OptionPosition, PayoffAnchor, PayoffRow, PositionType, StrikeRole,
  * docs/payoff-terms.md has the rule, the sharing between positions at one strike and the proof against the workbooks.
  */
 
-export const MIN_POSITIONS = 1;
 export const MAX_POSITIONS = 20;
 /** Levels run above 0 to 500% of the start level. */
 export const MAX_LEVEL = 500;
@@ -189,7 +188,7 @@ function buildCurve(rows: ResolvedRow[], anchor: PayoffAnchor, start: number, ro
  * term sheet's return at the top of that spread equal the Coupon. For G0 that is the Coupon less the lower spreads' pay, over
  * the top spread's width. NaN when the Coupon is blank or cannot fix it.
  */
-export function resolveRows(rows: PayoffRow[], anchor: PayoffAnchor, coupon: number, start: number, round: boolean): ResolvedRow[] {
+function resolveRows(rows: PayoffRow[], anchor: PayoffAnchor, coupon: number, start: number, round: boolean): ResolvedRow[] {
   const typed = rows.map((r): ResolvedRow => (r.kind === "spread" ? { ...r, participation: r.participation ?? 0, derived: r.participation == null } : r));
   const blank = typed.findIndex((r) => r.kind === "spread" && r.derived);
   if (blank < 0) return typed;

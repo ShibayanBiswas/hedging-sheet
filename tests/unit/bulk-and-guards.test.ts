@@ -1,11 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { defaultInputs } from "@/lib/engine/defaults";
-import { spreadCount } from "@/lib/engine/structure";
-import { parseExpiryPaste, parsePastedDate, parseStrikePaste } from "@/lib/inputs/bulk";
-import { blankInputs } from "@/lib/inputs/draft";
-import { setSpreadCount } from "@/lib/inputs/strikes";
+import { parseExpiryPaste, parsePastedDate, parsePositionPaste } from "@/lib/inputs/bulk";
+import { blankInputs, defaultDraft } from "@/lib/inputs/draft";
+import { addRow } from "@/lib/inputs/positions";
 import { checkFieldEdit, numberFieldRules, unlockedSteps, validateDeskInputs } from "@/lib/validation/inputRules";
 
 const TODAY = "2026-10-28";
@@ -55,64 +53,57 @@ describe("Bulk Edit Expiries", () => {
   });
 });
 
-describe("Bulk Edit Strikes", () => {
-  it("takes Level %, Option Type and Buy Or Sell, for 5 to 10 rows", () => {
-    const r = parseStrikePaste("137\tPut\tSell\n127\tPut\tBuy\n125\tPut\tBuy\n85\tCall\tSell\n84\tPut\tBuy\n70%\tP\tB");
+describe("Bulk Edit Positions", () => {
+  it("takes Level %, Put, Call Or Futures, an optional Buy Or Sell and an optional Quantity, in any order", () => {
+    const r = parsePositionPaste("137\tPut\tSell\n127\tPut\n100\tCall\tBuy\t2\n70%\tP\tB\n100\tFutures");
     expect(r.ok).toBe(true);
     expect(r.rows.map((x) => x.value)).toEqual([
-      { percent: 137, optionType: "P", side: "S" },
-      { percent: 127, optionType: "P", side: "B" },
-      { percent: 125, optionType: "P", side: "B" },
-      { percent: 85, optionType: "C", side: "S" },
-      { percent: 84, optionType: "P", side: "B" },
-      { percent: 70, optionType: "P", side: "B" },
+      { percent: 137, type: "P", side: "S", quantity: null },
+      { percent: 127, type: "P", side: "", quantity: null },
+      { percent: 100, type: "C", side: "B", quantity: 2 },
+      { percent: 70, type: "P", side: "B", quantity: null },
+      { percent: 100, type: "F", side: "", quantity: null },
     ]);
   });
 
-  it("defaults to Put and leaves the side to the payoff", () => {
-    const r = parseStrikePaste("137\n127\n125\n85\n84\n70");
+  it("defaults to a Put with its side and quantity from the payoff", () => {
+    const r = parsePositionPaste("137\n127\n125");
     expect(r.ok).toBe(true);
-    expect(r.rows[0]!.value).toEqual({ percent: 137, optionType: "P", side: "" });
+    expect(r.rows[0]!.value).toEqual({ percent: 137, type: "P", side: "", quantity: null });
   });
 
-  it("rejects too few, too many, rising levels and bad words", () => {
-    expect(parseStrikePaste("137\n127\n125\n85").error).toMatch(/Paste 5 to 10 strikes/);
-    expect(parseStrikePaste(Array.from({ length: 11 }, (_, i) => String(200 - i)).join("\n")).error).toMatch(/At most 10 strikes/);
-    const r = parseStrikePaste("137\n140\n125\t Swap\n85\t Put\t Hold\n84\n70");
-    expect(r.rows.map((x) => x.error ?? null)).toEqual([null, "Levels must fall from one row to the next.", "Option Type must be Put or Call.", "Buy Or Sell must be Buy or Sell.", null, null]);
+  it("rejects an empty paste, more than 20 rows, a bad level, type, side or quantity", () => {
+    expect(parsePositionPaste("").error).toMatch(/Paste one position per line/);
+    expect(parsePositionPaste(Array.from({ length: 21 }, (_, i) => String(200 - i)).join("\n")).error).toMatch(/At most 20 positions/);
+    const r = parsePositionPaste("137\nabc\n125\t Swap\n85\t Put\t Hold\n84\tPut\tBuy\t0\n600");
+    expect(r.rows.map((x) => x.error ?? null)).toEqual([
+      null,
+      "The level is not a number.",
+      "The type must be Put, Call or Futures.",
+      "Buy Or Sell must be Buy or Sell, or left out to follow the payoff.",
+      "The quantity must be above 0 and at most 1000; Buy Or Sell gives the sign.",
+      "The level must be above 0% and at most 500%.",
+    ]);
+    expect(r.ok).toBe(false);
   });
 });
 
-describe("Number Of Spreads drives the strikes", () => {
-  it("makes n + 4 strikes for 1 to 6 spreads from the desk product, keeping the payoff below the target", () => {
-    const base = defaultInputs({ valuationDate: TODAY });
-    for (let n = 1; n <= 6; n++) {
-      const next = setSpreadCount(base, n, "default");
-      expect(next.strikePercents).toHaveLength(n + 4);
-      expect(spreadCount(next)).toBe(n);
-      expect(next.participations).toHaveLength(n);
-      expect(next.participations[n - 1]).toBeNull();
-      expect(next.strikePercents.slice(-4)).toEqual(base.strikePercents.slice(-4));
-    }
-  });
-
-  it("starts blank rows in Blank Inputs", () => {
-    const next = setSpreadCount(blankInputs(), 3, "blank");
-    expect(next.strikePercents).toHaveLength(7);
-    expect(next.strikePercents.every(Number.isNaN)).toBe(true);
-    expect(next.strikeOptionTypes.every((t) => t === "")).toBe(true);
-    expect(next.participations).toEqual([NaN, NaN, null]);
-  });
-
-  it("Blank Inputs asks for the count before any strike", () => {
+describe("Payoff rows and positions in Blank Inputs", () => {
+  it("Blank Inputs starts with no rows and no positions, and asks for a position", () => {
     const errors = validateDeskInputs(blankInputs(), { today: TODAY });
-    expect(errors.find((e) => e.field === "spreadCount")).toMatchObject({ kind: "required", message: "Pick the number of spreads." });
-    expect(errors.some((e) => e.field.startsWith("strikePercents."))).toBe(false);
+    expect(errors.find((e) => e.field === "positionCount")).toMatchObject({ kind: "required", message: "Add a position, or press Positions From Payoff." });
+    expect(errors.some((e) => e.field.startsWith("payoffRows."))).toBe(false);
+  });
+
+  it("a new row in Blank Inputs asks for its numbers, and the anchor once there is a row", () => {
+    const d = { ...blankInputs(), payoffRows: addRow([], "spread", "blank") };
+    const fields = validateDeskInputs(d, { today: TODAY }).filter((e) => e.kind === "required" && e.section === "Payoff Terms").map((e) => e.field);
+    expect(fields).toEqual(["payoffRows.0.lower", "payoffRows.0.upper", "payoffRows.0.participation", "payoffAnchor.value"]);
   });
 });
 
 describe("Field edits: an invalid value reverts, a valid one sticks", () => {
-  const inputs = defaultInputs({ valuationDate: TODAY, spot: 76835.78 });
+  const inputs = defaultDraft({ valuationDate: TODAY, spot: 76835.78 });
   const rules = numberFieldRules(inputs);
 
   it("every rule keeps an in-range value and reverts an out-of-range one", () => {
@@ -155,23 +146,30 @@ describe("Field edits: an invalid value reverts, a valid one sticks", () => {
 });
 
 describe("Fill order", () => {
-  it("opens step 2 after the Underlying and Valuation Date, step 3 after the expiries, then the rest", () => {
+  it("opens Product Terms after the Underlying and Valuation Date, Payoff Terms after it, then Positions, Expiries and the rest", () => {
     let d = blankInputs();
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(1);
     d = { ...d, underlying: "Sensex", valuationDate: TODAY };
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(2);
-    d = { ...d, expiryCount: 2, expiryDates: ["2030-04-25", "2030-07-25"] };
+    d = { ...d, notionalCr: 100, tenorDays: 1940, startLevelUplift: 0.006 };
+    // No payoff rows hold Payoff Terms, so Option Positions opens with it.
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(4);
+    d = { ...d, payoffRows: addRow([], "slope", "blank") };
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(3);
-    const full = defaultInputs({ valuationDate: TODAY });
-    d = { ...d, strikePercents: full.strikePercents, participations: full.participations, strikeOptionTypes: full.strikeOptionTypes, strikeSides: full.strikeSides };
-    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(7);
+    const full = defaultDraft({ valuationDate: TODAY });
+    d = { ...d, payoffRows: full.payoffRows, payoffAnchor: full.payoffAnchor };
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(4);
+    d = { ...d, positions: full.positions };
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(5);
+    d = { ...d, expiryCount: 2, expiryDates: ["2030-04-25", "2030-07-25"] };
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(8);
   });
 
   it("a broken rule across fields never locks a later step", () => {
-    const full = defaultInputs({ valuationDate: TODAY });
-    const broken = { ...full, strikePercents: Object.assign([...full.strikePercents], { 1: 140 }) };
+    const full = defaultDraft({ valuationDate: TODAY, spot: 76835.78 });
+    const broken = { ...full, payoffRows: full.payoffRows.map((r, i) => (i === 0 && r.kind === "spread" ? { ...r, upper: 120 } : r)) };
     const errors = validateDeskInputs(broken, { today: TODAY });
-    expect(errors.some((e) => e.section === "Strikes And Spreads" && e.kind === "invalid")).toBe(true);
-    expect(unlockedSteps(errors)).toBe(7);
+    expect(errors.some((e) => e.section === "Payoff Terms" && e.kind === "invalid" && e.code === "row-range")).toBe(true);
+    expect(unlockedSteps(errors)).toBe(8);
   });
 });

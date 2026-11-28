@@ -1230,15 +1230,10 @@ main:has(.inputs-page),
 
 @media (min-width: 1280px) {
   .inputs-grid { --cols: 6; }
-  /* Product Terms: 5 and 4 rather than a row of 6 and a row of 3. */
-  .inputs-card-5 .inputs-grid { --cols: 5; }
+  /* Product Terms: 5 and 4 rather than a row of 6 and a row of 3, both reaching the right edge. */
+  .inputs-card-2 .inputs-grid { --cols: 5; }
 }
 
-@media (min-width: 1440px) {
-  /* All nine Product Terms on one row; the longest label, Decay Reduction Below Floor, takes the spare width. */
-  .inputs-card-5 .inputs-grid { --cols: 10; }
-  .inputs-card-5 .inputs-grid > :nth-child(6) { flex-grow: 5; }
-}
 
 /*
  * Expiry date cards on equal tracks, so every card is the same size and a short last row does not stretch.

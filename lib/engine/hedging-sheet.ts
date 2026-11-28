@@ -181,19 +181,20 @@ function validateInputs(
   }
   // The rates a margin rule reads, checked only under that rule.
   const rule = inputs.marginRule ?? "mtmZeroRow";
-  const ruleRates: Array<[keyof PricingInputs, string, number, number]> =
+  const ruleRates: Array<[keyof PricingInputs, string, number, number, boolean]> =
     rule === "deltaNotional" || rule === "fixedShare"
-      ? [["marginRate", rule === "fixedShare" ? "Margin Share Of Notional" : "Margin Rate", 0, 1]]
+      ? [["marginRate", rule === "fixedShare" ? "Margin Share Of Notional" : "Margin Rate", 0, 1, true]]
       : rule === "asCost"
         ? [
-            ["marginFundingRate", "Funding Rate", 0, 1],
-            ["marginOutstandingRatio", "Outstanding Ratio", 0, 10],
+            ["marginFundingRate", "Funding Rate", 0, 1, true],
+            ["marginOutstandingRatio", "Outstanding Ratio", 0, 10, false],
           ]
         : [];
-  for (const [key, label, min, max] of ruleRates) {
+  for (const [key, label, min, max, percent] of ruleRates) {
     const v = inputs[key] as number | undefined;
     if (!(typeof v === "number" && Number.isFinite(v) && v >= min && v <= max)) {
-      errors.push({ field: key, code: "margin-rule", message: `${label} must be from ${min * 100}% to ${max * 100}% under this Margin Rule.`, fix: `Enter the ${label}.` });
+      const span = percent ? `${min * 100}% to ${max * 100}%` : `${min} to ${max}`;
+      errors.push({ field: key, code: "margin-rule", message: `${label} must be from ${span} under this Margin Rule.`, fix: `Enter the ${label}.` });
     }
   }
   if (inputs.startLevelOffset != null && !Number.isFinite(inputs.startLevelOffset)) {

@@ -6,7 +6,7 @@ import { brentSolve } from "@/lib/engine/solver";
 import { writeTypedCell } from "@/lib/excel/excel-cells";
 import { croreText, dateText, numberText, percentText } from "@/lib/format";
 import { copyViolations } from "@/lib/format/copy-rules";
-import { parseExpiryPaste, parsePastedDate, parseStrikePaste } from "@/lib/inputs/bulk";
+import { parseExpiryPaste, parsePastedDate, parsePositionPaste } from "@/lib/inputs/bulk";
 import { looksLikeExcel, uploadProblem } from "@/lib/upload-limits";
 
 describe("pasted dates and rows", () => {
@@ -26,19 +26,19 @@ describe("pasted dates and rows", () => {
     expect(bad.ok).toBe(false);
   });
 
-  it("refuses an empty strike paste, more than 10 rows, a level that is not a number or out of range, and a bad type or side", () => {
-    expect(parseStrikePaste("").error).toMatch(/Paste one strike per line/);
-    expect(parseStrikePaste(Array.from({ length: 11 }, (_, i) => String(200 - i)).join("\n")).error).toMatch(/At most 10 strikes/);
-    const r = parseStrikePaste("abc\n600\n130, Swap\n120, Call, Hold\n110, Call, Sell\n100");
+  it("refuses an empty position paste, more than 20 rows, a level that is not a number or out of range, and a bad type or side", () => {
+    expect(parsePositionPaste("").error).toMatch(/Paste one position per line/);
+    expect(parsePositionPaste(Array.from({ length: 21 }, (_, i) => String(200 - i)).join("\n")).error).toMatch(/At most 20 positions/);
+    const r = parsePositionPaste("abc\n600\n130, Swap\n120, Call, Hold\n110, Call, Sell\n100");
     expect(r.rows.map((x) => x.error ?? "")).toEqual([
       "The level is not a number.",
       "The level must be above 0% and at most 500%.",
-      "Option Type must be Put or Call.",
-      "Buy Or Sell must be Buy or Sell.",
+      "The type must be Put, Call or Futures.",
+      "Buy Or Sell must be Buy or Sell, or left out to follow the payoff.",
       "",
       "",
     ]);
-    expect(r.rows[4]!.value).toEqual({ percent: 110, optionType: "C", side: "S" });
+    expect(r.rows[4]!.value).toEqual({ percent: 110, type: "C", side: "S", quantity: null });
   });
 });
 

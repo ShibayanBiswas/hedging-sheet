@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { quarterlyExpiries } from "@/lib/engine/schedule";
-import { blankInputs, isPriceable, type DeskInputs } from "@/lib/inputs/draft";
-import { setSpreadCount } from "@/lib/inputs/strikes";
+import { blankInputs, isPriceable, toDraft, type DeskInputs } from "@/lib/inputs/draft";
 import type { HedgeInputs, HedgingResult, OptionType } from "@/lib/engine/types";
 
 import { G0_OPTIONS, g0Inputs, product, run } from "./cases";
@@ -106,8 +105,8 @@ independentlyChecked("Golden · 1 × 1 × 1: One Expiry, One Spread, One Hedge E
 }));
 
 independentlyChecked("Golden · Maximum: 10 Expiries, 6 Spreads, 10 Strikes", { underlying: "Sensex", strikes: 10, calls: 0, expiries: 10 }, () => {
-  const base = g0Inputs();
-  const strikes = setSpreadCount(base as DeskInputs, 6, "default");
+  // The strikes the removed six-spread button gave G0: four spreads 5 points apart above 137%, each at a participation of 1.
+  const strikes = { strikePercents: [157, 152, 147, 142, 137, 127, 125, 85, 84, 70], participations: [1, 1, 1, 1, 1, null] };
   return {
     inputs: product({ strikePercents: strikes.strikePercents, participations: strikes.participations, expiryCount: 10, expiryDates: quarterlyExpiries("2029-05-31", 10, "Sensex"), hedgeExpiryIndex: null }),
     options: G0_OPTIONS,
@@ -169,22 +168,28 @@ describe("G5: a 3 year tenor with 10 quarterly observations", () => {
 
 describe("G6: Blank Inputs typed to equal G0", () => {
   it("is identical to G0", () => {
-    const g0 = g0Inputs();
+    // The page holds G0 as payoff rows and positions, so those are the keys typed in, and the run to equal is G0's draft run.
+    const g0 = toDraft(g0Inputs());
     const typed: Record<string, unknown> = { ...blankInputs() };
-    for (const key of Object.keys(g0) as Array<keyof HedgeInputs>) typed[key] = structuredClone(g0[key]);
+    for (const key of Object.keys(g0) as Array<keyof DeskInputs>) typed[key] = structuredClone(g0[key]);
     const desk = typed as ReturnType<typeof blankInputs>;
     expect(isPriceable(desk)).toBe(true);
     const fromBlank = run(desk as unknown as HedgeInputs, undefined, G0_OPTIONS) as HedgingResult;
-    const fromDefaults = run(g0, undefined, G0_OPTIONS);
+    const fromDefaults = run(g0 as unknown as HedgeInputs, undefined, G0_OPTIONS) as HedgingResult;
     const strip = (x: HedgingResult) => ({ ...x, diagnostics: { ...x.diagnostics, timings: {} } });
     expect(strip(fromBlank)).toEqual(strip(fromDefaults));
+    // G0's draft prices as G0's older strike fields do, to float noise: the goal seek may take one more step.
+    const legacy = run(g0Inputs(), undefined, G0_OPTIONS);
+    expect(Math.abs(fromDefaults.summary.actualInbuilt - legacy.summary.actualInbuilt)).toBeLessThan(1e-12);
+    expect(Math.abs(fromDefaults.summary.irr - legacy.summary.irr)).toBeLessThan(1e-12);
   });
 
   it("starts with no value G0 could leak from", () => {
     const blank = blankInputs();
     expect(Number.isNaN(blank.spot)).toBe(true);
     expect(blank.underlying).toBe("");
-    expect(blank.strikePercents.every((x) => Number.isNaN(x))).toBe(true);
-    expect(blank.strikeSides.every((x) => x === "")).toBe(true);
+    // The payoff rows and positions replace the strikes and sides: Blank starts with none of either.
+    expect(blank.payoffRows).toEqual([]);
+    expect(blank.positions).toEqual([]);
   });
 });

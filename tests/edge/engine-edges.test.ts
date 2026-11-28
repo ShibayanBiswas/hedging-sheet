@@ -7,13 +7,13 @@ import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { autoHedgeStrike, seedMarketData } from "@/lib/engine/defaults";
 import { expiryForMonth, resizeList, snapExpiry, validateSchedule } from "@/lib/engine/schedule";
 import { derivedSides, validateStructure } from "@/lib/engine/structure";
-import type { HedgeInputs, HedgingResult, MarketData } from "@/lib/engine/types";
+import type { HedgeInputs, HedgingResult, MarketData, PricingInputs } from "@/lib/engine/types";
 import { deepMismatchCount, DEEP_MONEYNESS, normalizeVolSurface } from "@/lib/engine/vol-surface";
 import { buildHedgingExcel } from "@/lib/excel/build-hedging-excel";
 import { excelCellDisplayLength } from "@/lib/excel/export-theme";
 import { croreText, numberText, percentText } from "@/lib/format";
-import type { DeskInputs } from "@/lib/inputs/draft";
-import { removeStrike, setSpreadCount } from "@/lib/inputs/strikes";
+import { isPriceable, toDraft, type DeskInputs } from "@/lib/inputs/draft";
+import { removeRow } from "@/lib/inputs/positions";
 import { checkFieldEdit, validateDeskInputs } from "@/lib/validation/inputRules";
 
 import { FIXTURE_DATE, fixtureInputs } from "../helpers/fixture";
@@ -26,8 +26,14 @@ vi.mock("@/lib/engine/solver", async (original) => {
   };
 });
 
-const desk = (overrides: Partial<HedgeInputs> = {}) => fixtureInputs(overrides) as DeskInputs;
-const run = (inputs: HedgeInputs, market: MarketData = seedMarketData()) => computeHedgingSheet(inputs, market);
+/** The fixture product as the Inputs page edits it: payoff rows and positions. */
+const desk = (overrides: Partial<HedgeInputs> = {}) => toDraft(fixtureInputs(overrides));
+const run = (inputs: PricingInputs, market: MarketData = seedMarketData()) => computeHedgingSheet(inputs, market);
+/** A draft with its underlying and every position's type in, as Run prices it. */
+function priceable(d: DeskInputs): DeskInputs & PricingInputs {
+  if (!isPriceable(d)) throw new Error("The draft has a blank underlying or position type.");
+  return d;
+}
 
 /** Every number anywhere in a result, with its path. */
 function badNumbers(value: unknown, path = "result", out: string[] = []): string[] {
@@ -46,11 +52,12 @@ function expectPriced(r: ReturnType<typeof run>): HedgingResult {
 /** Ten monthly expiries from the fixture date, all before maturity. */
 const tenExpiries = Array.from({ length: 10 }, (_, i) => expiryForMonth(FIXTURE_DATE, (i + 1) * 3, "Sensex"));
 
-/** The largest book the desk allows: 10 expiries and 6 spreads, so 10 strikes. */
+/**
+ * The largest book of the older strike fields: 10 expiries and 6 spreads, so 10 strikes. The spreads added above the desk's 137%
+ * are 5 points apart, each at a participation of 1, the top one taking the Coupon's rest.
+ */
 function maximumBook(): HedgeInputs {
-  const base = fixtureInputs({ expiryCount: 10, expiryDates: tenExpiries });
-  const strikes = setSpreadCount(base as DeskInputs, 6, "default");
-  const merged = { ...base, ...strikes } as HedgeInputs;
+  const merged = fixtureInputs({ expiryCount: 10, expiryDates: tenExpiries, strikePercents: [157, 152, 147, 142, 137, 127, 125, 85, 84, 70], participations: [1, 1, 1, 1, 1, null] });
   return { ...merged, strikeOptionTypes: merged.strikePercents.map(() => "P"), strikeSides: derivedSides(merged) };
 }
 
@@ -148,9 +155,9 @@ describe("Edge · Expiries", () => {
 
 describe("Edge · Strikes And Spreads", () => {
   it("A Strike % Of 0, Negative Or Very Large Is Reverted", () => {
-    expect(checkFieldEdit(desk(), "strikePercents.2", 0)?.message).toBe("Strike 3 must be above 0 and at most 500.");
-    expect(checkFieldEdit(desk(), "strikePercents.2", -10)?.message).toBe("Strike 3 must be above 0 and at most 500.");
-    expect(checkFieldEdit(desk(), "strikePercents.2", 10_000)?.message).toBe("Strike 3 must be above 0 and at most 500.");
+    expect(checkFieldEdit(desk(), "positions.2.percent", 0)?.message).toBe("Position 3 Strike % must be above 0 and at most 500.");
+    expect(checkFieldEdit(desk(), "positions.2.percent", -10)?.message).toBe("Position 3 Strike % must be above 0 and at most 500.");
+    expect(checkFieldEdit(desk(), "positions.2.percent", 10_000)?.message).toBe("Position 3 Strike % must be above 0 and at most 500.");
   });
 
   it("Duplicate Strikes Are Refused As Out Of Order", () => {
@@ -160,13 +167,13 @@ describe("Edge · Strikes And Spreads", () => {
     expect(issues.map((i) => i.code)).toContain("strike-order");
   });
 
-  it("A Spread Never Points To A Deleted Strike: Removing One Joins Its Two Spreads", () => {
-    const book = maximumBook();
-    const removed = removeStrike(book as DeskInputs, 3, "default")!;
-    expect(removed.strikePercents).toHaveLength(book.strikePercents.length - 1);
-    expect(removed.participations).toHaveLength(book.participations.length - 1);
-    expect(removed.participations.at(-1)).toBeNull();
-    expectPriced(run({ ...book, ...removed } as HedgeInputs));
+  it("Removing A Payoff Row Leaves The Positions On Their Own Strikes, And The Product Still Prices", () => {
+    const book = toDraft(maximumBook());
+    // The 137% to 142% spread goes: the positions at 137% and 142% stay, each now on the slope change the rows leave.
+    const removed = { ...book, payoffRows: removeRow(book.payoffRows, 2) };
+    expect(removed.payoffRows).toHaveLength(book.payoffRows.length - 1);
+    expect(removed.positions).toHaveLength(10);
+    expectPriced(run(priceable(removed)));
   });
 
   it("All Calls, All Puts And Mixed Buy And Sell All Price With No NaN", () => {
@@ -238,9 +245,10 @@ describe("Edge · Rates And Terms", () => {
     expect(r.warnings.find((w) => w.code === "expiry-surface")?.message).toMatch(/after the last surface row/);
   });
 
-  it("A Coupon Of 0 And A Decay Of 0 Are Reverted", () => {
-    expect(checkFieldEdit(desk(), "coupon", 0)?.message).toBe("Coupon must be above 0% and at most 1000%.");
-    expect(checkFieldEdit(desk(), "decay", 0)?.message).toBe("Decay must be above 0 and at most 10.");
+  it("A Coupon Below A 100% Loss And A Step Band Of 0 Are Reverted; A Coupon Of 0 Is A Product's Own", () => {
+    expect(checkFieldEdit(desk(), "coupon", -2)?.message).toBe("Coupon must be at least -100% and at most 1000%.");
+    expect(checkFieldEdit(desk(), "coupon", 0)).toBeNull();
+    expect(checkFieldEdit(desk(), "payoffRows.2.band", 0)?.message).toBe("Row 3 Band In Points must be above 0 and at most 500.");
   });
 });
 
@@ -297,7 +305,8 @@ describe("Edge · Goal Seek", () => {
 describe("Edge · Downloads", () => {
   it("The Largest Book Builds Every Sheet, And No Cell Is Clipped: Each Fits Its Column Or Wraps", async () => {
     const wb = new ExcelJS.Workbook();
-    buildHedgingExcel(wb, expectPriced(run(maximumBook())), null);
+    // The download reads the run as the Inputs page priced it: payoff rows and positions.
+    buildHedgingExcel(wb, expectPriced(run(priceable(toDraft(maximumBook())))), null);
     const clipped: string[] = [];
     wb.eachSheet((ws) =>
       ws.eachRow((row) =>

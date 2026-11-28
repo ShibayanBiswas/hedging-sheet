@@ -12,6 +12,10 @@ const rbm = productOf(W4, "3Y Nifty Range Bound Magnifier");
  * plateau. Start level ROUNDUP(spot + 150, −2), 16,000, the same as round down plus 200 at this spot. Margin is the typed
  * 27.219% of the notional. Row 36 is each expiry's Fwd Sell rate as is.
  *
+ * Below −80% the option book is the truth: the client keeps losing at 0.25 per point, −55% at −100%. The workbook's Product
+ * Description formula rises again there, MAX(−100%, 1.25p) clipping before the floor term, a spreadsheet artefact; those cells
+ * are not compared.
+ *
  * Not compared, each typed or stale (spec §11): Summary R10 is typed, not from the MTM (fed as the fixed share); the Product
  * Description's K32:K34 are typed, and they agree with the give-back row, so they are compared; the grid holds no point below
  * −80%, where the formula as written rises; the MTM E column is typed by older runs at other notionals, so the MTM H:K that follow

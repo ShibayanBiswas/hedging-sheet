@@ -13,7 +13,6 @@ import {
   validateStructure,
 } from "@/lib/engine/structure";
 import type { HedgeInputs, OptionType } from "@/lib/engine/types";
-import { canRemoveStrike, insertStrike, removeStrike } from "@/lib/inputs/strikes";
 import { INLINE_ONLY_CODES } from "@/lib/validation/inputRules";
 
 const base = (overrides: Partial<HedgeInputs> = {}): HedgeInputs => ({
@@ -129,60 +128,7 @@ describe("Buy Or Sell", () => {
   });
 });
 
-/** Units by finite differences of the client payoff: slope above less slope below each strike, in start units. */
-function slopeUnits(i: HedgeInputs): number[] {
-  const h = 1e-6;
-  return i.strikePercents.map((pct) => {
-    const p = pct / 100 - 1;
-    const above = (clientReturn(i, p + 2 * h) - clientReturn(i, p + h)) / h;
-    const below = (clientReturn(i, p - h) - clientReturn(i, p - 2 * h)) / h;
-    return above - below;
-  });
-}
-
-describe("adding and removing strikes", () => {
-  it("a strike at 100 adds a bottom spread and its units follow the payoff", () => {
-    const d = base();
-    const next = insertStrike(d, 100, "default")!;
-    expect(next.strikePercents).toEqual([137, 127, 125, 100, 85, 84, 70]);
-    expect(next.participations).toEqual([1, 1, null]);
-    const i = { ...d, ...next } as HedgeInputs;
-    const units = buildStrikes(i, 100).map((s) => s.units);
-    slopeUnits(i).forEach((u, k) => {
-      // The outflow step is a one point drop the payoff table spreads, so only spread strikes compare by slope.
-      if (k <= 3) expect(units[k]).toBeCloseTo(u, 4);
-    });
-    expect(units[3]).toBeCloseTo(1, 9);
-    expect(next.strikeSides).toEqual(units.map((u) => (u < 0 ? "S" : "B")));
-    expect(validateStructure(i)).toEqual([]);
-  });
-
-  it("splitting a spread keeps the payoff", () => {
-    const d = base();
-    const next = insertStrike(d, 132, "default")!;
-    const i = { ...d, ...next } as HedgeInputs;
-    for (const p of [0, 0.26, 0.3, 0.32, 0.35, 0.37, 0.5]) expect(clientReturn(i, p)).toBeCloseTo(clientReturn(d, p), 9);
-  });
-
-  it("removing a strike recomputes the units", () => {
-    const d = base();
-    const next = removeStrike(d, 1, "default")!;
-    expect(next.strikePercents).toEqual([137, 125, 85, 84, 70]);
-    expect(next.participations).toEqual([null]);
-    const i = { ...d, ...next } as HedgeInputs;
-    const units = buildStrikes(i, 100).map((s) => s.units);
-    expect(units[0]).toBeCloseTo(-1.025 / 0.12, 9);
-    expect(units[1]).toBeCloseTo(1.025 / 0.12, 9);
-    expect(validateStructure(i)).toEqual([]);
-  });
-
-  it("protection, outflow and floor strikes cannot be removed, nor the last spread", () => {
-    const d = base();
-    expect([0, 1, 2, 3, 4, 5].map((k) => canRemoveStrike(d, k))).toEqual([true, true, true, false, false, false]);
-    const one = { ...d, ...removeStrike(d, 1, "default")! };
-    expect(canRemoveStrike(one, 0)).toBe(false);
-  });
-
+describe("Nifty strikes", () => {
   it("Nifty strikes are in index points", () => {
     const i = base({ underlying: "Nifty", spot: 23500 });
     expect(startLevel(i)).toBe(23700);

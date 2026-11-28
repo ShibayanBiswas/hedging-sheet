@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { autoHedgeStrike, DEFAULT_TERMS, defaultInputs } from "@/lib/engine/defaults";
 import { rupeeStrike, startLevel, strikeUnits } from "@/lib/engine/structure";
 import { deriveInputs } from "@/lib/inputs/derive";
-import { blankInputs, type DeskInputs } from "@/lib/inputs/draft";
-import { setSpreadCount, tableUnits } from "@/lib/inputs/strikes";
+import { blankInputs, defaultDraft, type DeskInputs } from "@/lib/inputs/draft";
+import { draftUnits } from "@/lib/inputs/positions";
 import { fmtNumber } from "@/lib/format";
 
 /** One edit as the desk provider applies it. */
@@ -57,34 +57,42 @@ describe("Blank Inputs Fill The Calculated Fields Once There Is A Spot", () => {
   });
 });
 
-describe("Strike Table Level In Points And Units In Blank Inputs", () => {
+describe("Option Positions Level In Points And Quantities In Blank Inputs", () => {
   const start = 24200;
-  const strikes = (inputs: DeskInputs) => ({ ...inputs, ...setSpreadCount(inputs, 2, "blank"), strikePercents: [137, 127, 125, 85, 84, 70] });
+  /** Blank Inputs with G0's payoff rows and positions typed in, the Coupon still empty. */
+  const rowsTyped = (inputs: DeskInputs): DeskInputs => {
+    const g0 = defaultDraft({ valuationDate: "2026-11-05", spot: 23960.6 });
+    return { ...inputs, payoffRows: g0.payoffRows, payoffAnchor: g0.payoffAnchor, positions: g0.positions };
+  };
 
   it("Level In Points Is ROUND(Start Level × Level %, 0), Pricer Row 19", () => {
     expect(rupeeStrike(start, 137)).toBe(33154);
     expect(rupeeStrike(start, 85)).toBe(20570);
   });
 
-  it("Units Show Once Every Level % Is In, Reading The Default Values Terms Not Entered Yet", () => {
-    const blank = strikes(blankInputs());
+  it("Quantities Show Once Every Row And Strike Is In; A Spread Taking The Coupon Waits For The Coupon", () => {
+    const blank = { ...rowsTyped(blankInputs()), spot: 23960.6, startLevelUplift: 0.006 };
     expect(blank.coupon).toBeNaN();
-    const units = tableUnits(blank, start);
+    const units = draftUnits(blank)!.units;
     expect(units).toHaveLength(6);
-    expect(units.every(Number.isFinite)).toBe(true);
+    // The 137% and 127% Puts hang on the top spread's participation, which needs the Coupon.
+    expect(units.slice(2).every(Number.isFinite)).toBe(true);
+    expect(units.slice(0, 2).every(Number.isNaN)).toBe(true);
+    const withCoupon = { ...blank, coupon: 1.025 };
     const defaults = defaultInputs({ valuationDate: "2026-11-05", spot: 23960.6 });
-    expect(units).toEqual(strikeUnits(defaults, start));
+    draftUnits(withCoupon)!.units.forEach((u, i) => expect(u).toBeCloseTo(strikeUnits(defaults, startLevel(defaults))[i]!, 9));
   });
 
-  it("Entered Terms Replace The Defaults", () => {
-    const typed = { ...strikes(blankInputs()), coupon: 1.1, decay: 1.5, floorUnits: 0.5, participations: [2, null] };
-    expect(tableUnits(typed, start)).toEqual(strikeUnits(typed, start));
-    expect(tableUnits(typed, start)).not.toEqual(tableUnits(strikes(blankInputs()), start));
+  it("Entered Terms Change The Quantities", () => {
+    const typed = { ...rowsTyped(blankInputs()), spot: 23960.6, startLevelUplift: 0.006, coupon: 1.1 };
+    const other = { ...typed, coupon: 1.025 };
+    expect(draftUnits(typed)!.units[0]).not.toBeCloseTo(draftUnits(other)!.units[0]!, 6);
   });
 
-  it("Stay Empty Until Every Level % And The Start Level Are In", () => {
-    const partial = { ...strikes(blankInputs()), strikePercents: [137, 127, NaN, 85, 84, 70] };
-    expect(tableUnits(partial, start)).toEqual([]);
-    expect(tableUnits(strikes(blankInputs()), NaN)).toEqual([]);
+  it("Stay Empty Until Every Row And Each Position's Strike And Type Are In", () => {
+    const typed = { ...rowsTyped(blankInputs()), spot: 23960.6, startLevelUplift: 0.006, coupon: 1.025 };
+    expect(draftUnits({ ...typed, payoffRows: typed.payoffRows.map((r, i) => (i === 0 && r.kind === "spread" ? { ...r, lower: NaN } : r)) })).toBeNull();
+    expect(draftUnits({ ...typed, positions: typed.positions.map((p, i) => (i === 0 ? { ...p, type: "" as const } : p)) })).toBeNull();
+    expect(draftUnits({ ...typed, positions: typed.positions.map((p, i) => (i === 0 ? { ...p, percent: NaN } : p)) })).toBeNull();
   });
 });

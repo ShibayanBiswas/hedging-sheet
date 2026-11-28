@@ -8,7 +8,9 @@ import { BulkEditDialog } from "@/components/inputs/bulk-edit-dialog";
 import { noteTestId, useCorrect } from "@/components/inputs/field-corrections";
 import { ChoiceSelect, CountPicker, DateInput, FieldNote, FieldRow, NumberInput, Segmented, Toggle } from "@/components/ui/fields";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
-import { focusField, useDesk } from "@/lib/context/desk-provider";
+import { useFieldErrors } from "@/lib/context/field-errors";
+import { useDesk } from "@/lib/context/desk-provider";
+import { focusField } from "@/lib/validation/field-focus";
 import { autoHedgeStrike } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
@@ -42,7 +44,7 @@ import { cn } from "@/lib/cn";
 
 /** Inline error for a field: invalid values at once, empty fields after a run attempt. */
 function useFieldError() {
-  const { visibleErrors } = useDesk();
+  const { visibleErrors } = useFieldErrors();
   return (field: string) => visibleErrors.find((e) => e.field === field)?.message ?? null;
 }
 
@@ -270,6 +272,10 @@ function UnderlyingGroup({ open }: { open: number }) {
 
 // ------------------------------------------------------------------ 2 Product Terms
 
+const RUPEE_STRIKES: Array<{ value: "round" | "exact"; label: string }> = [
+  { value: "round", label: "Whole Points" },
+  { value: "exact", label: "Unrounded" },
+];
 const DIRECTIONS: Array<{ value: RoundingDirection; label: string }> = [
   { value: "up", label: "Up" },
   { value: "down", label: "Down" },
@@ -300,8 +306,14 @@ function ProductTermsGroup({ open }: { open: number }) {
           <Segmented<RoundingDirection> label="Start Level Rounds" value={inputs.startLevelDirection} options={DIRECTIONS} testId="input-startLevelDirection" onChange={(v) => setInputs({ startLevelDirection: v })} />
         </FieldRow>
         <Num k="startLevelOffset" label="Start Level Offset In Points" kind="integer" eg="0" />
-        <FieldRow label="Rupee Strikes" tip="Each Strike Rounded To A Whole Point, Pricer Row 19">
-          <Toggle label="Round To Whole Points" checked={inputs.roundRupeeStrikes} testId="input-roundRupeeStrikes" onChange={(v) => setInputs({ roundRupeeStrikes: v })} />
+        <FieldRow label="Rupee Strikes" tip="Each Strike Rounded To A Whole Point, Pricer Row 19, Or Kept As Start Times Strike %">
+          <Segmented<"round" | "exact">
+            label="Rupee Strikes"
+            value={inputs.roundRupeeStrikes ? "round" : "exact"}
+            options={RUPEE_STRIKES}
+            testId="input-roundRupeeStrikes"
+            onChange={(v) => setInputs({ roundRupeeStrikes: v === "round" })}
+          />
         </FieldRow>
       </div>
     </Group>
@@ -320,9 +332,32 @@ const ANCHORS: Array<{ value: PayoffAnchor["kind"]; label: string }> = [
   { value: "plateau", label: "Return On The Top Plateau" },
 ];
 const isPayoffNote = (f: string) => /^(payoffRows|positions)\./.test(f);
+const isPositionNote = (f: string) => f.startsWith("positions.");
 
 /** One row cell's number: Lower, Upper, Level, Band, Participation, Slope or Size. */
-function RowNumber({ i, k, label, kind, digits, suffix, blank }: { i: number; k: string; label: string; kind?: "number" | "percent"; digits?: number; suffix?: string; blank?: number | null }) {
+function RowNumber({
+  i,
+  k,
+  label,
+  kind,
+  digits,
+  suffix,
+  blank,
+  placeholder = "-",
+  shown,
+}: {
+  i: number;
+  k: string;
+  label: string;
+  kind?: "number" | "percent";
+  digits?: number;
+  suffix?: string;
+  /** What a cleared field holds: NaN, or null for no limit or the Coupon's rest. */
+  blank?: number | null;
+  placeholder?: string;
+  /** A calculated value shown, to `digits`, while the field holds none of its own. */
+  shown?: number;
+}) {
   const { inputs, setInputs } = useDesk();
   const errorFor = useFieldError();
   const fix = useCorrect();
@@ -332,14 +367,15 @@ function RowNumber({ i, k, label, kind, digits, suffix, blank }: { i: number; k:
   const value = row[k];
   return (
     <NumberInput
-      value={value == null ? NaN : value}
+      value={value == null ? (shown ?? NaN) : value}
+      fixed={value == null && shown != null}
       kind={kind}
       digits={digits}
       suffix={suffix}
       ariaLabel={`Row ${i + 1} ${label}`}
       testId={`input-payoffRows-${i}-${k}`}
       invalid={Boolean(errorFor(field))}
-      placeholder={blank === null ? "No Limit" : blank !== undefined ? "Coupon" : "-"}
+      placeholder={placeholder}
       onChange={(v) => set(v)}
       onBlankChange={() => set(blank === undefined ? NaN : blank)}
       {...fix(field, (v) => set(v ?? (blank === undefined ? NaN : blank)))}
@@ -432,13 +468,16 @@ function PayoffTermsGroup({ open }: { open: number }) {
                         </span>
                         <span className="flex items-center gap-1" role="cell">
                           <span className="min-w-0 flex-1">
-                            {derived ? (
-                              <output className="inputs-readonly inputs-num" data-testid={`input-payoffRows-${i}-participation`} aria-label={`Row ${i + 1} Participation`}>
-                                {resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? fmtNumber(resolved.participation, 4) : "-"}
-                              </output>
-                            ) : (
-                              <RowNumber i={i} k="participation" label="Participation" digits={4} blank={null} />
-                            )}
+                            {/* From the Coupon it shows the calculated rate; typing one makes it the row's own. */}
+                            <RowNumber
+                              i={i}
+                              k="participation"
+                              label="Participation"
+                              digits={4}
+                              blank={NaN}
+                              placeholder={derived ? "Coupon" : "-"}
+                              shown={derived && resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? resolved.participation : undefined}
+                            />
                           </span>
                           {derived ? (
                             <StatusTag edited={false} testId={`payoff-${i}-participation-status`} />
@@ -461,7 +500,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
                           <RowNumber i={i} k="lower" label="Lower %" digits={4} suffix="%" />
                         </span>
                         <span role="cell">
-                          <RowNumber i={i} k="upper" label="Upper %" digits={4} suffix="%" blank={null} />
+                          <RowNumber i={i} k="upper" label="Upper %" digits={4} suffix="%" blank={null} placeholder="No Limit" />
                         </span>
                         <span role="cell">
                           <RowNumber i={i} k="slope" label="Slope" digits={4} />
@@ -530,7 +569,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
             {summary.cash != null ? fmtPercent(summary.cash) : "-"}
           </output>
         </FieldRow>
-        <FieldRow label="Maximum And Minimum Return" tip="Calculated: Up To 500% Of The Start Level">
+        <FieldRow label="Return Range" tip="Calculated: The Highest And Lowest Return Up To 500% Of The Start Level">
           <output className="inputs-readonly inputs-num" data-testid="payoff-range">
             {summary.max != null && summary.min != null ? `${fmtPercent(summary.max)} · ${fmtPercent(summary.min)}` : summary.min != null ? `No Limit · ${fmtPercent(summary.min)}` : "-"}
           </output>
@@ -605,7 +644,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
       alert("Fill every payoff row first, so the kinks are known.", { variant: "warning", title: "Payoff Rows Not Complete" });
       return;
     }
-    clearNotes(isPayoffNote);
+    clearNotes(isPositionNote);
     setInputs({ positions: filled, legVolOverrides: {} });
   };
   return (
@@ -687,7 +726,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
                           data-testid={`positions-remove-${i}`}
                           className="glass-control inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
                           onClick={() => {
-                            clearNotes(isPayoffNote);
+                            clearNotes(isPositionNote);
                             setInputs((prev) => ({ positions: removePosition(prev.positions, i), legVolOverrides: {} }));
                           }}
                         >
@@ -769,7 +808,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
                           </output>
                         )}
                       </span>
-                      <span role="cell" className="flex items-center gap-2">
+                      <span role="cell">
                         <Toggle
                           label={override ? "Typed" : "Auto"}
                           checked={override}
@@ -783,7 +822,6 @@ function OptionPositionsGroup({ open }: { open: number }) {
                             )
                           }
                         />
-                        <StatusTag edited={override} testId={`positions-${i}-quantity-status`} />
                       </span>
                       <span role="cell">
                         <ChoiceSelect<"surface" | BidOffer>
@@ -832,7 +870,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
         parse={parsePositionPaste}
         render={(p) => [`${p.percent}%`, p.type === "C" ? "Call" : p.type === "F" ? "Futures" : "Put", p.side === "B" ? "Buy" : p.side === "S" ? "Sell" : "Follows Payoff", p.quantity == null ? "Follows Payoff" : fmtNumber(p.quantity, 4)]}
         onApply={(rows) => {
-          clearNotes(isPayoffNote);
+          clearNotes(isPositionNote);
           setInputs({ positions: rows, legVolOverrides: {} });
         }}
         onClose={() => setBulk(false)}
@@ -1178,7 +1216,7 @@ function DeskTermsGroup({ open }: { open: number }) {
 
 /** The eight numbered groups in fill order. A group opens once every field of the steps it depends on is filled. */
 export function InputGroups() {
-  const { fieldErrors } = useDesk();
+  const { fieldErrors } = useFieldErrors();
   const open = unlockedSteps(fieldErrors);
   return (
     <div className="inputs-layout">

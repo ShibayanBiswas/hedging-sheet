@@ -5,6 +5,7 @@ import { PDFParse } from "pdf-parse";
 import type { Page } from "@playwright/test";
 
 import { EXPORT_TABS } from "../lib/exports/tab-specs";
+import { fillValue } from "./blank/helpers";
 import { expect, test } from "./fixtures";
 
 const WIDTHS = [1440, 1024, 390];
@@ -19,13 +20,27 @@ async function runDefault(page: Page, inputs: { goto: () => Promise<void>; run: 
 }
 
 test.describe("Round 11 · Inputs", () => {
-  test("counts: 1 to 10 expiries and 1 to 6 spreads, by dropdown and stepper, nothing below until picked", async ({ page, inputs }) => {
+  test("counts: 1 to 20 positions by Add Position, then 1 to 10 expiries by dropdown and stepper, nothing below until picked", async ({ page, inputs }) => {
     await inputs.goto("blank");
     await expect(page.getByTestId("input-expiryCount")).toHaveValue("");
+    await expect(page.getByTestId("input-expiryCount")).toBeHidden();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(0);
+    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-startLevelUplift"]) await inputs.fill(id, fillValue(id)!);
+
+    // No payoff rows: Option Positions opens with Product Terms, empty until a position is added.
+    await expect(page.getByTestId("positions-empty")).toBeVisible();
+    for (let n = 1; n <= 20; n++) await page.getByTestId("positions-add").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(20);
+    await expect(page.getByTestId("positions-add")).toBeDisabled();
+    for (let n = 20; n > 1; n--) await page.getByTestId("positions-remove-0").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(1);
+    await expect(page.getByTestId("positions-add")).toBeEnabled();
+
+    // Observation Expiries opens once the position has its strike and type.
+    await inputs.fill("input-positions-0-percent", "100");
+    await inputs.fill("input-positions-0-type", "P");
+    await expect(page.getByTestId("input-expiryCount")).toBeVisible();
     await expect(page.getByTestId("input-expiryDates-0")).toHaveCount(0);
-    await expect(page.getByTestId("input-strikePercents-0")).toHaveCount(0);
-    await inputs.fill("input-underlying", "Sensex");
-    await inputs.fill("input-valuationDate", "2026-10-28");
     for (const n of [1, 10, 4]) {
       await page.getByTestId("input-expiryCount").selectOption(String(n));
       await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(n);
@@ -36,15 +51,6 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(4);
     await page.getByTestId("input-expiryCount").selectOption("10");
     await expect(page.getByTestId("input-expiryCount-plus")).toBeDisabled();
-
-    // Strikes And Spreads opens once the expiries are complete.
-    await inputs.fill("input-expiryCount", "1");
-    await inputs.fill("input-expiryDates-0", "2030-04-25");
-    for (const n of [1, 6, 3]) {
-      await page.getByTestId("input-spreadCount").selectOption(String(n));
-      await expect(page.locator('[data-testid^="strike-row-"]')).toHaveCount(n + 4);
-      await expect(page.getByTestId("strike-count")).toHaveText(String(n + 4));
-    }
   });
 
   test("steps open in order: Complete Step 1 First until the Underlying and Valuation Date are in", async ({ page, inputs }) => {
@@ -77,14 +83,18 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.getByTestId("input-expiryDates-1")).toHaveValue("25-Jul-2030");
   });
 
-  test("Bulk Edit pastes strikes and the spread count follows", async ({ page, inputs }) => {
+  test("Bulk Edit pastes positions with a live preview, rejects more than 20 rows, and the position count follows", async ({ page, inputs }) => {
     await inputs.goto();
-    await page.getByTestId("strikes-bulk").click();
-    await page.getByTestId("bulk-strikes-text").fill("140\n137\n127\n125\n85\n84\n70");
-    await expect(page.getByTestId("bulk-strikes-preview")).toBeVisible();
-    await page.getByTestId("bulk-strikes-apply").click();
-    await expect(page.getByTestId("input-spreadCount")).toHaveValue("3");
-    await expect(page.getByTestId("input-strikePercents-0")).toHaveAttribute("data-value", "140");
+    await page.getByTestId("positions-bulk").click();
+    const text = page.getByTestId("bulk-positions-text");
+    await text.fill(Array.from({ length: 21 }, (_, i) => String(100 + i)).join("\n"));
+    await expect(page.getByTestId("bulk-positions-error")).toContainText("At most 20 positions can be pasted");
+    await expect(page.getByTestId("bulk-positions-apply")).toBeDisabled();
+    await text.fill("140\n137\n127\n125\n85\n84\n70");
+    await expect(page.getByTestId("bulk-positions-preview")).toBeVisible();
+    await page.getByTestId("bulk-positions-apply").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(7);
+    await expect(page.getByTestId("input-positions-0-percent")).toHaveAttribute("data-value", "140");
   });
 
   test("an edit that breaks a rule is corrected with a note and no popup; a valid one sticks", async ({ page, inputs, dialog }) => {

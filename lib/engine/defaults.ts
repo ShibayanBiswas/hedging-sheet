@@ -2,7 +2,7 @@ import pricingSeed from "@/lib/data/pricing-params-seed.json";
 import { istTodayYmd, isValidYmd } from "@/lib/engine/dates";
 import { defaultRateCurve } from "@/lib/engine/rates";
 import { expiryForMonth } from "@/lib/engine/schedule";
-import { derivedSides } from "@/lib/engine/structure";
+import { derivedSides } from "@/lib/engine/legacy";
 import type { DividendPoint, HedgeInputs, MarketData, PricingParams, RatePoint, Underlying } from "@/lib/engine/types";
 import { normalizeVolSurface, SEED_SURFACE } from "@/lib/engine/vol-surface";
 

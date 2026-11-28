@@ -68,11 +68,14 @@ test.describe("B13 Full valid fill", () => {
     await inputs.dialog.dismissAll();
     await inputs.run();
     const fromBlank = await readAllOutputs(page);
+    // The shown text is identical. The numbers behind it agree to 1e-12: the Step's size typed as 24% is 0.24, where Default Values
+    // keeps G0's protection × decay, 0.15 × 1.6 = 0.24000000000000005.
+    const same = (a: number | null, b: number | null) => a === b || (a != null && b != null && close(a, b, 1e-12));
     const diffs: string[] = [];
     for (const [table, cells] of Object.entries(fromDefaults)) {
       for (const [key, c] of Object.entries(cells)) {
         const b = fromBlank[table]?.[key];
-        if (!b || b.text !== c.text || b.value !== c.value) diffs.push(`${table} ${key}: ${c.value ?? c.text} vs ${b?.value ?? b?.text}`);
+        if (!b || b.text !== c.text || !same(b.value, c.value)) diffs.push(`${table} ${key}: ${c.value ?? c.text} vs ${b?.value ?? b?.text}`);
       }
     }
     expect(diffs.slice(0, 20)).toEqual([]);
@@ -100,18 +103,19 @@ test.describe("B15 Payoff", () => {
     const levels = await table.locator("tbody tr").evaluateAll((rows) => rows.map((r) => Number((r.querySelector("[data-cell]") as HTMLElement).dataset.value)));
     const i = blankFillInputs();
     const has = (x: number) => levels.some((l) => Math.abs(l - x) < 1e-9);
-    for (const k of i.strikePercents) expect(has(k / 100 - 1), `strike ${k}`).toBe(true);
+    const strikes = i.positions.map((p) => p.percent);
+    for (const k of strikes) expect(has(k / 100 - 1), `strike ${k}`).toBe(true);
     expect(has(-0.15)).toBe(true);
     expect(has(-0.1501)).toBe(true);
     expect(has(0)).toBe(true);
     for (let x = -0.5; x <= 0.37 + 1e-9; x += 0.05) expect(has(Math.round(x * 1e6) / 1e6), `step ${x}`).toBe(true);
     expect([...levels].sort((a, b) => b - a)).toEqual(levels);
 
-    await expect(page.getByTestId("payoff-chart").locator(".recharts-reference-dot")).toHaveCount(i.strikePercents.length);
+    await expect(page.getByTestId("payoff-chart").locator(".recharts-reference-dot")).toHaveCount(strikes.length);
     expect((await table.locator("th").allTextContents()).some((t) => /Description/.test(t))).toBe(false);
 
     const cells = await readCells(page, "pd-payoff");
-    for (const k of i.strikePercents) {
+    for (const k of strikes) {
       const p = k / 100 - 1;
       const row = Object.entries(cells).find(([key, c]) => key.endsWith("Performance") && c.value != null && Math.abs(c.value - p) < 1e-9)![0].split("::")[0];
       const shown = cells[`${row}::Client Return`]!.value!;

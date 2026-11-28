@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/engine/dates";
 import type { HedgingResult, MarketData } from "@/lib/engine/types";
 import { AUDIT_SHEET, auditSpecs, EXPORT_TABS, tabSpecs } from "@/lib/exports/tab-specs";
 import { fmtDeskClock, fmtNumber } from "@/lib/format";
-import type { DeskInputs } from "@/lib/inputs/draft";
+import { draftOf, type DeskInputs } from "@/lib/inputs/draft";
 import type { VolHistory } from "@/lib/logic-atlas";
 import { strikeTypesLabel, type AnySpec, type GridSpec, type KeyValueSpec, type TableSpec } from "@/lib/tables";
 import { writeTypedCell } from "@/lib/excel/excel-cells";
@@ -137,8 +137,8 @@ export function buildHedgingExcel(
   extra: { market?: MarketData; inputs?: DeskInputs; runAt?: string; history?: VolHistory | null } = {},
 ): ExcelJS.Workbook {
   const market = extra.market ?? seedMarketData();
-  // A run's inputs are the inputs the desk priced, as the Inputs page holds them.
-  const inputs = extra.inputs ?? (result.inputs as DeskInputs);
+  // A run's inputs as the Inputs page holds them; a run priced from the older strike fields converts.
+  const inputs = extra.inputs ?? draftOf(result.inputs);
   const i = result.inputs;
   const runAt = extra.runAt ?? fmtDeskClock(new Date());
   const subtitle = `${result.underlyingLabel} · Valuation Date ${formatDate(i.valuationDate)} · Spot ${fmtNumber(i.spot, 2)}`;

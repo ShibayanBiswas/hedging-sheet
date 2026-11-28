@@ -4,7 +4,8 @@ import { useCallback } from "react";
 
 import type { FieldCheck, FieldCorrection } from "@/components/ui/fields";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
-import { focusField, useDesk } from "@/lib/context/desk-provider";
+import { useDesk } from "@/lib/context/desk-provider";
+import { focusField } from "@/lib/validation/field-focus";
 import { correctNumber } from "@/lib/validation/corrections";
 import { allowedRange, numberFieldRules } from "@/lib/validation/inputRules";
 

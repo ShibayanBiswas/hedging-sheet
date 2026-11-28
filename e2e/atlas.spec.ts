@@ -10,7 +10,7 @@ const STAGES = [
   "Inputs",
   "Live Close",
   "Expiries",
-  "Strikes And Spreads",
+  "Option Positions",
   "Volatility",
   "Surface Lookup",
   "Forwards",
@@ -85,7 +85,7 @@ test.describe("Logic Atlas", () => {
   test("Blank Inputs: descriptions show a dash for every missing value", async ({ page, inputs, atlas }) => {
     await inputs.goto("blank");
     await atlas.open();
-    await expect(page.getByTestId("stage-inputs-description")).toHaveText("Underlying product of - Crore valued on -: coupon -, tenor - days, NBFC rate - and premium growth rate -.");
+    await expect(page.getByTestId("stage-inputs-description")).toHaveText(/^Underlying .+ of - Crore valued on -: .+, tenor - days, NBFC rate - and premium growth rate -\.$/);
     await expect(atlas.flows).not.toContainText(/NaN|Infinity|undefined/);
   });
 

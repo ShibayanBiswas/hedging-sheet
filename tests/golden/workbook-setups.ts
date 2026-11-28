@@ -92,7 +92,8 @@ export const WB3_PIP: ProductSetup = {
   marginRate: 0,
   // Pricer row 36 here is INDEX('Pricing Params'!B:H, MATCH(maturity, B, 1), 7): each expiry's rate as it is, calls too.
   extra: { forwardGrowthRule: "expiryRate" },
-  // Pricer O8 grows the premium at L8, the NBFC rate, not M8: the premium pot's rate is the NBFC rate.
+  // Pricer O8 grows the premium at L8, the NBFC rate, not M8: a workbook typo. Fed only to reproduce the saved values; the app
+  // grows premium at the Premium Growth Rate.
   premiumRate: Number(pip.pots.L),
   ...DESK_1_TO_4,
 };
@@ -100,7 +101,7 @@ export const WB3_PIP: ProductSetup = {
 // ------------------------------------------------------------------ 4 Range Bound Magnifier
 const rbm = productOf(W4, "3Y Nifty Range Bound Magnifier");
 /** Summary R10, typed: 27.219% of the notional, not the MTM's 0% row (13.65%). */
-export const WB4_MARGIN_SHARE = 0.27219277803110004;
+const WB4_MARGIN_SHARE = 0.27219277803110004;
 export const WB4_RANGE_BOUND: ProductSetup = {
   productName: "Range Bound Magnifier",
   rows: [

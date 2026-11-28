@@ -1,5 +1,5 @@
 import { defaultInputs } from "@/lib/engine/defaults";
-import { legacyPayoffRows } from "@/lib/engine/structure";
+import { legacyPayoffRows } from "@/lib/engine/legacy";
 import type {
   BidOffer,
   ForwardGrowthRule,
@@ -83,7 +83,7 @@ export const DEFAULT_RULES = {
 } as const satisfies Partial<DeskInputs>;
 
 /** The product's name when Default Values fills the page: G0's Accelerator. */
-export const DEFAULT_PRODUCT_NAME = "Accelerator";
+const DEFAULT_PRODUCT_NAME = "Accelerator";
 
 /**
  * The older strike fields as the Inputs page edits the same product: Payoff Terms and Option Positions (legacyPayoffRows). Every
@@ -163,4 +163,21 @@ export function underlyingName(inputs: Pick<DeskInputs, "underlying">): string {
 /** Inputs the engine can price: the underlying and every position's Put, Call or Futures are chosen. */
 export function isPriceable(inputs: DeskInputs): inputs is DeskInputs & PricingInputs {
   return inputs.underlying !== "" && inputs.positions.every((p) => p.type !== "");
+}
+
+/**
+ * The inputs of a run as the Inputs page holds them: a draft as it is, or the older strike fields converted, as a run priced
+ * from them (a script, a saved fixture) carries.
+ */
+export function draftOf(run: PricingInputs | DeskInputs): DeskInputs {
+  if (Array.isArray(run.payoffRows) && Array.isArray(run.positions)) return run as DeskInputs;
+  const inputs = run as PricingInputs;
+  if (inputs.bookMode === "custom") {
+    // The older Custom Option Book: no payoff rows, every leg a position with its quantity typed.
+    const { decay: _d, strikePercents: _k, participations: _p, floorUnits: _f, strikeOptionTypes: _t, strikeSides: _s, bookMode: _b, customLegs, ...rest } = inputs;
+    void [_d, _k, _p, _f, _t, _s, _b];
+    const positions = (customLegs ?? []).map((l): DeskPosition => ({ percent: l.percent, type: l.optionType, side: l.side, quantity: l.quantity }));
+    return { ...DEFAULT_RULES, ...rest, productName: inputs.productName ?? "", payoffRows: [], payoffAnchor: { kind: "start", value: 0 }, positions } as DeskInputs;
+  }
+  return toDraft(inputs as HedgeInputs, inputs.productName ?? DEFAULT_PRODUCT_NAME);
 }

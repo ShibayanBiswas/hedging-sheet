@@ -3,22 +3,39 @@ import path from "node:path";
 
 import ExcelJS from "exceljs";
 
-import invalidCases from "../../tests/fixtures/invalid-cases.json";
-import { defaultInputs } from "../../lib/engine/defaults";
+import { defaultDraft } from "../../lib/inputs/draft";
 import { MOCK_SPOTS } from "../../lib/test/mocks/yahoo";
 import { correctExpiryDate, correctNumber, correctValuationDate } from "../../lib/validation/corrections";
+import { numberFieldRules } from "../../lib/validation/inputRules";
+
+/**
+ * Values that break a rule in Default Values, one field each, on G0's rows and positions. `kink` is the level a corrected row
+ * or position leaves without its position: that shows under the positions, with no popup.
+ */
+const INVALID: Array<{ name: string; fill: [string, string]; kink?: string }> = [
+  { name: "a Spread's Upper below its Lower", fill: ["input-payoffRows-0-upper", "120"], kink: "126%" },
+  { name: "a Step's band past its level", fill: ["input-payoffRows-2-band", "90"], kink: "1%" },
+  { name: "a Slope's Lower above its Upper", fill: ["input-payoffRows-4-lower", "80"], kink: "69%" },
+  { name: "a payoff anchor below a 100% loss", fill: ["input-payoffAnchor-value", "-150"] },
+  { name: "a position's strike at zero", fill: ["input-positions-2-percent", "0"], kink: "125%" },
+  { name: "expiries not strictly ascending", fill: ["input-expiryDates-2", "2030-07-25"] },
+  { name: "valuation date in the future", fill: ["input-valuationDate", "2027-01-04"] },
+  { name: "coupon out of range", fill: ["input-coupon", "2000"] },
+  { name: "coupon below what the other rows pay", fill: ["input-coupon", "1"] },
+];
 
 /** What lib/validation/corrections makes of a value typed into Default Values at the mock close. */
 function expectedFix(id: string, typed: string): { value: number | string | null; note: string } {
-  const inputs = defaultInputs({ valuationDate: "2026-10-28", spot: MOCK_SPOTS["^BSESN"] });
+  const inputs = defaultDraft({ valuationDate: "2026-10-28", spot: MOCK_SPOTS["^BSESN"] });
   const ctx = { today: "2026-10-28", spot: MOCK_SPOTS["^BSESN"] };
   if (id === "input-valuationDate") return correctValuationDate(inputs, typed, ctx)!;
   const expiry = /^input-expiryDates-(\d+)$/.exec(id);
   if (expiry) return correctExpiryDate(inputs, Number(expiry[1]), typed);
-  const percent = id === "input-protection" || id === "input-coupon";
-  const field = id.replace(/^input-/, "").replace("-", ".");
+  const field = id.replace(/^input-/, "").replace(/-/g, ".");
+  const percent = Boolean(numberFieldRules(inputs).find((r) => r.field === field)?.percent);
   return correctNumber(inputs, field, Number(typed) / (percent ? 100 : 1), ctx)!;
 }
+import { expectMissingKink } from "../blank/helpers";
 import { expect, test } from "../fixtures";
 import { restoreMarketFixtures } from "../support/market";
 
@@ -100,10 +117,10 @@ test.describe("Default Values mode", () => {
   });
 
   // A value that breaks a rule is corrected on leaving the field, with a note under it: no popup, and Run stays on.
-  for (const c of invalidCases.cases.filter((c) => c.fill.length)) {
+  for (const c of INVALID) {
     test(`invalid input is corrected with a note and never blocks the run: ${c.name}`, async ({ inputs, page }) => {
       await inputs.goto();
-      const [id, typed] = c.fill[0]!;
+      const [id, typed] = c.fill;
       const expected = expectedFix(id!, typed!);
       await inputs.fill(id!, typed!);
       const expiry = /^input-expiryDates-(\d+)$/.exec(id!);
@@ -111,34 +128,36 @@ test.describe("Default Values mode", () => {
       if (typeof expected.value === "number") expect(Number(await page.getByTestId(id!).getAttribute("data-value"))).toBeCloseTo(expected.value, 9);
       if (typeof expected.value === "string") await expect(page.getByTestId(id!)).toHaveAttribute("data-value", expected.value);
       await expect(page.getByTestId(id!)).not.toHaveAttribute("aria-invalid", "true");
+      if (c.kink) await expectMissingKink(inputs, c.kink);
       await expect(inputs.dialog.root).toHaveCount(0);
       await expect(inputs.runButton).toBeEnabled();
     });
   }
 
-  test("corrected values run straight away", async ({ inputs, outputs }) => {
+  test("corrected values run straight away", async ({ inputs, outputs, page }) => {
     await inputs.goto();
-    await inputs.fill("input-strikePercents-2", "128");
-    await inputs.fill("input-floorUnits", "2");
-    await inputs.fill("input-participations-1", "2");
+    await inputs.fill("input-payoffRows-0-upper", "120");
+    await expectMissingKink(inputs, "126%");
+    await page.getByTestId("positions-from-payoff").click();
+    await inputs.fill("input-positions-0-percent", "-137");
+    await inputs.fill("input-coupon", "1");
     await inputs.run();
     await outputs.summary.expectResults();
   });
 
-  test("spreads follow the strikes and participation resets to calculated", async ({ inputs, page }) => {
+  test("the Coupon's Spread is Calculated, and a payoff row is added and removed", async ({ inputs, page }) => {
     await inputs.goto();
     await expect(page.getByTestId("max-coupon")).toContainText("102.50%");
-    await expect(page.getByTestId("spread-1-participation-status")).toContainText("Calculated");
-    // Only the rate that reaches the Coupon exactly can be typed into the top spread: it pins it, Edited. The field shows
-    // 10.05 already, so it is typed as 10.050 to be an edit.
-    await inputs.fill("participations-1", "10.050");
-    await expect(page.getByTestId("spread-1-participation-status")).toContainText("Edited");
-    await page.getByTestId("spread-1-reset").click();
-    await expect(page.getByTestId("spread-1-participation-status")).toContainText("Calculated");
-    await page.getByTestId("input-spreadCount-plus").click();
-    await expect(page.getByTestId("spread-card-2")).toBeVisible();
-    await page.getByTestId("input-spreadCount-minus").click();
-    await expect(page.getByTestId("spread-card-2")).toHaveCount(0);
+    await expect(page.getByTestId("payoff-1-participation-status")).toContainText("Calculated");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
+    await page.getByTestId("payoff-add-spread").click();
+    await expect(page.getByTestId("payoff-row-5")).toBeVisible();
+    await expect(page.getByTestId("payoff-kind-5")).toHaveText("Spread");
+    // The new Spread, 100% to 110%, bends the payoff where no position sits: that shows under the positions, with no popup.
+    await expectMissingKink(inputs, "100%");
+    await page.getByTestId("payoff-remove-5").click();
+    await expect(page.getByTestId("payoff-row-5")).toHaveCount(0);
+    await expect(page.getByTestId("max-coupon")).toContainText("102.50%");
   });
 
   test("Excel download after a run has one title-case sheet per tab, the Audit sheet and no pivots", async ({ inputs, nav }) => {

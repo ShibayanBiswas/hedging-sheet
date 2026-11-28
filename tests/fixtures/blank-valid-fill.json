@@ -1,57 +1,217 @@
 {
-  "note": "Values typed into Blank Inputs mode, by data-testid, in the fill order of the page: Underlying And Market, Observation Expiries, Strikes And Spreads, then the rest. Selects take an option value. The result prices the desk product at the mock close.",
+  "note": "Values typed into Blank Inputs mode, by data-testid, in the fill order of the page: Underlying And Market, Product Terms, Payoff Terms (G0's two spreads, the 85% step, the decay and the floor's slope back, anchored at 0), Option Positions from the payoff, Observation Expiries, then the rest. A value of click presses that button. Selects take an option value. The result prices the desk product at the mock close.",
   "fill": [
-    ["input-underlying", "Sensex"],
-    ["input-valuationDate", "2026-10-28"],
-    ["input-spot", "76835.78"],
-    ["input-expiryCount", "6"],
-    ["input-expiryDates-0", "2030-03-28"],
-    ["input-expiryDates-1", "2030-07-25"],
-    ["input-expiryDates-2", "2030-09-26"],
-    ["input-expiryDates-3", "2030-12-26"],
-    ["input-expiryDates-4", "2031-04-24"],
-    ["input-expiryDates-5", "2031-07-31"],
-    ["input-spreadCount", "2"],
-    ["input-strikePercents-0", "137"],
-    ["input-strikePercents-1", "127"],
-    ["input-strikePercents-2", "125"],
-    ["input-strikePercents-3", "85"],
-    ["input-strikePercents-4", "84"],
-    ["input-strikePercents-5", "70"],
-    ["input-strikeOptionTypes-0", "P"],
-    ["input-strikeOptionTypes-1", "P"],
-    ["input-strikeOptionTypes-2", "P"],
-    ["input-strikeOptionTypes-3", "P"],
-    ["input-strikeOptionTypes-4", "P"],
-    ["input-strikeOptionTypes-5", "P"],
-    ["input-strikeSides-0", "S"],
-    ["input-strikeSides-1", "B"],
-    ["input-strikeSides-2", "B"],
-    ["input-strikeSides-3", "S"],
-    ["input-strikeSides-4", "B"],
-    ["input-strikeSides-5", "B"],
-    ["input-participations-0", "1"],
-    ["input-nbfcRate", "8"],
-    ["input-premiumRate", "6.5"],
-    ["input-marginGrowthRate", "6.579"],
-    ["input-coupon", "102.5"],
-    ["input-decay", "1.6"],
-    ["input-floorUnits", "1"],
-    ["input-tenorDays", "1940"],
-    ["input-startLevelUplift", "0.6"],
-    ["input-notionalCr", "100"],
-    ["input-dailyVol", "0.8737"],
-    ["input-transactionCost", "2.25"],
-    ["input-issuanceCost", "0.13"],
-    ["input-marginCost", "0"],
-    ["input-exchangeForwardRate", "3.48"],
-    ["input-exchangeDiscountRate", "3.48"],
-    ["input-stressedForwardRate", "3.48"],
-    ["input-stressedDiscountRate", "3.48"],
-    ["input-stressSigmas", "6"],
-    ["input-stressDays", "2"],
-    ["input-stressVolMultiplier", "1.25"],
-    ["input-exposureMargin", "5"],
-    ["input-futuresMargin", "20"]
+    [
+      "input-underlying",
+      "Sensex"
+    ],
+    [
+      "input-valuationDate",
+      "2026-10-28"
+    ],
+    [
+      "input-spot",
+      "76835.78"
+    ],
+    [
+      "input-productName",
+      "Accelerator"
+    ],
+    [
+      "input-notionalCr",
+      "100"
+    ],
+    [
+      "input-tenorDays",
+      "1940"
+    ],
+    [
+      "input-coupon",
+      "102.5"
+    ],
+    [
+      "input-startLevelUplift",
+      "0.6"
+    ],
+    [
+      "payoff-add-spread",
+      "click"
+    ],
+    [
+      "input-payoffRows-0-lower",
+      "125"
+    ],
+    [
+      "input-payoffRows-0-upper",
+      "127"
+    ],
+    [
+      "input-payoffRows-0-participation",
+      "1"
+    ],
+    [
+      "payoff-add-spread",
+      "click"
+    ],
+    [
+      "input-payoffRows-1-lower",
+      "127"
+    ],
+    [
+      "input-payoffRows-1-upper",
+      "137"
+    ],
+    [
+      "payoff-1-from-coupon",
+      "click"
+    ],
+    [
+      "payoff-add-step",
+      "click"
+    ],
+    [
+      "input-payoffRows-2-level",
+      "85"
+    ],
+    [
+      "input-payoffRows-2-band",
+      "1"
+    ],
+    [
+      "input-payoffRows-2-size",
+      "24"
+    ],
+    [
+      "payoff-add-slope",
+      "click"
+    ],
+    [
+      "input-payoffRows-3-lower",
+      "0"
+    ],
+    [
+      "input-payoffRows-3-upper",
+      "85"
+    ],
+    [
+      "input-payoffRows-3-slope",
+      "1.6"
+    ],
+    [
+      "payoff-add-slope",
+      "click"
+    ],
+    [
+      "input-payoffRows-4-lower",
+      "0"
+    ],
+    [
+      "input-payoffRows-4-upper",
+      "70"
+    ],
+    [
+      "input-payoffRows-4-slope",
+      "-1"
+    ],
+    [
+      "input-payoffAnchor-value",
+      "0"
+    ],
+    [
+      "positions-from-payoff",
+      "click"
+    ],
+    [
+      "input-expiryCount",
+      "6"
+    ],
+    [
+      "input-expiryDates-0",
+      "2030-03-28"
+    ],
+    [
+      "input-expiryDates-1",
+      "2030-07-25"
+    ],
+    [
+      "input-expiryDates-2",
+      "2030-09-26"
+    ],
+    [
+      "input-expiryDates-3",
+      "2030-12-26"
+    ],
+    [
+      "input-expiryDates-4",
+      "2031-04-24"
+    ],
+    [
+      "input-expiryDates-5",
+      "2031-07-31"
+    ],
+    [
+      "input-nbfcRate",
+      "8"
+    ],
+    [
+      "input-premiumRate",
+      "6.5"
+    ],
+    [
+      "input-marginGrowthRate",
+      "6.579"
+    ],
+    [
+      "input-dailyVol",
+      "0.8737"
+    ],
+    [
+      "input-transactionCost",
+      "2.25"
+    ],
+    [
+      "input-issuanceCost",
+      "0.13"
+    ],
+    [
+      "input-marginCost",
+      "0"
+    ],
+    [
+      "input-exchangeForwardRate",
+      "3.48"
+    ],
+    [
+      "input-exchangeDiscountRate",
+      "3.48"
+    ],
+    [
+      "input-stressedForwardRate",
+      "3.48"
+    ],
+    [
+      "input-stressedDiscountRate",
+      "3.48"
+    ],
+    [
+      "input-stressSigmas",
+      "6"
+    ],
+    [
+      "input-stressDays",
+      "2"
+    ],
+    [
+      "input-stressVolMultiplier",
+      "1.25"
+    ],
+    [
+      "input-exposureMargin",
+      "5"
+    ],
+    [
+      "input-futuresMargin",
+      "20"
+    ]
   ]
 }

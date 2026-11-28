@@ -5,15 +5,15 @@ import { correctExpiryDate, correctNumber } from "../../lib/validation/correctio
 import { blankFillInputs } from "../../tests/helpers/mock-market";
 import { expect, test } from "../fixtures";
 import { readShape } from "../support/tables";
-import { chromiumOnly, expectCorrected, fillBlank, fillValue } from "./helpers";
+import { chromiumOnly, expectMissingKink, expectCorrected, expectNotRun, fillBlank, fillBlankUntil } from "./helpers";
 
 // Data and rule checks read the settled page; motion is covered by the animation smoke tests.
 test.use({ reducedMotion: "reduce" });
 
-const STRIKES = [0, 1, 2, 3, 4, 5].map((i) => Number(fillValue(`input-strikePercents-${i}`)));
 const filled = blankFillInputs();
-/** What lib/validation/corrections makes of a strike typed on the filled page. */
-const strikeFix = (i: number, v: number) => correctNumber(filled, `strikePercents.${i}`, v, { today: "2026-10-28", spot: filled.spot })!;
+const ctx = { today: "2026-10-28", spot: filled.spot };
+/** What lib/validation/corrections makes of a value typed on the filled page. */
+const fixOf = (field: string, v: number) => correctNumber(filled, field, v, ctx)!;
 
 /** Independent of the engine: the last given weekday of a date's month. */
 function lastWeekday(ymd: string, weekday: number): string {
@@ -34,39 +34,72 @@ async function pasteExpiries(page: Page, dates: string[]) {
   await expect(page.getByTestId("input-expiryCount")).toHaveValue(String(dates.length));
 }
 
-test.describe("B4 Strikes", () => {
+test.describe("B4 Payoff rows and positions", () => {
   test.beforeEach(async ({ inputs }) => {
     await fillBlank(inputs);
   });
 
-  // Strikes keep their row's role, so one out of order is clamped one point inside the neighbour it crossed, not re-sorted.
-  test("B4.1 a strike typed above the strike before is clamped below it at each adjacent pair, with a note and no popup", async ({ page, inputs }, testInfo) => {
-    chromiumOnly(testInfo);
-    for (let i = 0; i < 5; i++) {
-      await test.step(`Strike ${i + 2} above Strike ${i + 1}`, async () => {
-        const fix = strikeFix(i + 1, STRIKES[i]! + 1);
-        // The protection strike stops at 100%, zero protection, before it meets Strike 3.
-        expect(fix.note).toMatch(i === 2 ? /^Lowered To Zero Protection, / : new RegExp(`^Lowered Below Strike ${i + 1}, `));
-        await expectCorrected(page, `input-strikePercents-${i + 1}`, String(STRIKES[i]! + 1), fix);
-        expect(fix.value).toBeLessThan(STRIKES[i]!);
-        await inputs.fill(`strikePercents-${i + 1}`, String(STRIKES[i + 1]));
-      });
+  // A row keeps its kind and its other end, so a level that crosses its pair lands one point inside it, with a note.
+  test("B4.1 a Spread's Upper typed at or below its Lower is raised one point above it, with a note and no popup", async ({ page, inputs }) => {
+    for (const [n, typed] of [125, 120].entries()) {
+      const fix = fixOf("payoffRows.0.upper", typed);
+      expect(fix).toEqual({ value: 126, note: "Raised Above Lower, 126.000%" });
+      await expectCorrected(page, "input-payoffRows-0-upper", String(typed), fix);
+      // The payoff now bends at 126% too, where no position sits: that shows under the positions, with no popup.
+      if (n === 0) await expectMissingKink(inputs, "126%");
     }
   });
 
-  test("B4.2 a strike equal to the one before is clamped one point below it", async ({ page }) => {
-    const fix = strikeFix(2, STRIKES[1]!);
-    expect(fix).toEqual({ value: STRIKES[1]! - 1, note: `Lowered Below Strike 2, ${(STRIKES[1]! - 1).toFixed(3)}%` });
-    await expectCorrected(page, "input-strikePercents-2", String(STRIKES[1]), fix);
+  test("B4.2 a Step whose band would run past 0% is lowered below its level", async ({ page, inputs }) => {
+    const fix = fixOf("payoffRows.2.band", 90);
+    expect(fix).toEqual({ value: 84, note: "Lowered Below The Level, 84.00" });
+    await expectCorrected(page, "input-payoffRows-2-band", "90", fix);
+    // The Step now runs from 1% to 85%: the payoff bends at 1%, where no position sits.
+    await expectMissingKink(inputs, "1%");
   });
 
-  test("B4.3 a floor strike of zero takes its default, and a negative one is made positive", async ({ page }) => {
-    await expectCorrected(page, "input-strikePercents-5", "0", { value: 70, note: "Set To The Default, 70.000%" });
-    await expectCorrected(page, "input-strikePercents-5", "-5", { value: 5, note: "Made Positive, 5.000%" });
+  test("B4.3 a position's strike of zero takes its default, and a negative one is made positive", async ({ page, inputs }) => {
+    await expectCorrected(page, "input-positions-5-percent", "0", { value: 100, note: "Set To The Default, 100.000%" });
+    // The 70% kink has lost its position.
+    await expectMissingKink(inputs, "70%");
+    await expectCorrected(page, "input-positions-5-percent", "-5", { value: 5, note: "Made Positive, 5.000%" });
   });
 
-  test("B4.4 a strike out of order never blocks the run", async ({ page, inputs, outputs }) => {
-    await expectCorrected(page, "input-strikePercents-2", "128", strikeFix(2, 128));
+  test("B4.4 Positions From Payoff puts an automatic Put at each kink, its quantity the change in slope there", async ({ page }) => {
+    const want = [-10.05, 9.05, 1, -25.6, 24, 1];
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(want.length);
+    for (const [i, u] of want.entries()) {
+      await expect(page.getByTestId(`input-positions-${i}-type`)).toHaveAttribute("data-value", "P");
+      await expect(page.getByTestId(`input-positions-${i}-side`)).toHaveAttribute("data-value", u < 0 ? "S" : "B");
+      const shown = (await page.getByTestId(`input-positions-${i}-quantity`).textContent()) ?? "";
+      expect(Number(shown.replace(/,/g, "")), `Position ${i + 1} quantity`).toBeCloseTo(Math.abs(u), 4);
+      await expect(page.getByTestId(`input-positions-${i}-override`)).not.toBeChecked();
+    }
+    await expect(page.getByTestId("payoff-kinks")).toContainText(/137(\.0+)?% Sell 10\.050*/);
+    await expect(page.getByTestId("payoff-cash")).toHaveText(/^102\.50*%$/);
+  });
+
+  test("B4.5 a kink with no position blocks Run, naming its level and units; Positions From Payoff fills it and the run goes ahead", async ({ page, inputs, outputs }) => {
+    await page.getByTestId("positions-remove-4").click();
+    // Nothing corrects a missing position, so it pops up as soon as the kink is left bare; Run then lists it too.
+    await expectMissingKink(inputs, "84%");
+    await inputs.runButton.click();
+    await inputs.dialog.expectTitle("Missing Or Invalid Inputs");
+    await expect(inputs.dialog.groups).toContainText("The Payoff Bends At 84% But No Position Sits There: Add A Put At 84% To Buy 24 Units");
+    await inputs.dialog.close();
+    await expectNotRun(page);
+    await page.getByTestId("positions-from-payoff").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(6);
+    await inputs.run();
+    await outputs.summary.expectResults();
+  });
+
+  test("B4.6 a row corrected into a new shape runs once its new kink has a position", async ({ page, inputs, outputs }) => {
+    // Spread 1 now ends at 126%: the payoff bends there too, so Positions From Payoff adds the 126% Put.
+    await expectCorrected(page, "input-payoffRows-0-upper", "120", fixOf("payoffRows.0.upper", 120));
+    await expectMissingKink(inputs, "126%");
+    await page.getByTestId("positions-from-payoff").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(7);
     await inputs.run();
     await outputs.summary.expectResults();
   });
@@ -74,9 +107,8 @@ test.describe("B4 Strikes", () => {
 
 test.describe("B5 Expiries", () => {
   test("B5.1 the count runs from 1 to 10 and that many date rows render", async ({ page, inputs }) => {
-    await inputs.goto("blank");
-    await inputs.fill("underlying", "Sensex");
-    await inputs.fill("valuationDate", "2026-10-28");
+    // Observation Expiries is step 5: it opens once Product Terms, Payoff Terms and Option Positions are in.
+    await fillBlankUntil(inputs, "input-expiryCount");
     const options = await inputs.field("expiryCount").locator("option:not([disabled])").allTextContents();
     expect(options).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     for (const n of [1, 6, 10, 3]) {
@@ -101,7 +133,7 @@ test.describe("B5 Expiries", () => {
   test("B5.3 an expiry beyond the surface runs with no popup and a note on the Pricer; expiries inside it have no note", async ({ page, inputs, nav }) => {
     await fillBlank(inputs);
     await inputs.runButton.click();
-    await expect(page).toHaveURL(/\/summary$/);
+    await expect(page).toHaveURL(/\/summary$/, { timeout: 90_000 });
     await expect(page.getByTestId("desk-toast")).toHaveText("Simulation Completed");
     await expect(inputs.dialog.root).toHaveCount(0);
     await nav.go("pricer");
@@ -109,13 +141,13 @@ test.describe("B5 Expiries", () => {
     await nav.go("inputs");
     await pasteExpiries(page, ["2027-01-28", "2027-04-29", "2027-07-29", "2027-10-28", "2028-01-27", "2028-04-27"]);
     await inputs.runButton.click();
-    await expect(page).toHaveURL(/\/summary$/);
+    await expect(page).toHaveURL(/\/summary$/, { timeout: 90_000 });
     await expect(inputs.dialog.root).toHaveCount(0);
     await nav.go("pricer");
     await expect(page.getByTestId("surface-coverage-note")).toHaveCount(0);
   });
 
-  test("B5.4 for each count the Pricer shows one column per strike and expiry", async ({ page, inputs, nav }, testInfo) => {
+  test("B5.4 for each count the Pricer shows one column per position and expiry", async ({ page, inputs, nav }, testInfo) => {
     chromiumOnly(testInfo);
     test.setTimeout(400_000);
     await fillBlank(inputs);
@@ -126,7 +158,7 @@ test.describe("B5 Expiries", () => {
         await inputs.run();
         await nav.go("pricer");
         const { headers } = await readShape(page, "pricer-legs");
-        expect(headers[1]!.length - 1, `${n} expiries`).toBe(STRIKES.length * n);
+        expect(headers[1]!.length - 1, `${n} expiries`).toBe(filled.positions.length * n);
       });
     }
   });
@@ -161,9 +193,8 @@ test.describe("B5 Expiries", () => {
       ["Sensex", 4],
       ["Nifty", 2],
     ] as const) {
-      await inputs.goto("blank");
+      await fillBlankUntil(inputs, "input-expiryCount");
       await inputs.fill("underlying", underlying);
-      await inputs.fill("valuationDate", "2026-10-28");
       await inputs.fill("expiryCount", "4");
       const monthly = page.getByTestId("expiries-monthly");
       await expect(monthly).toHaveText("Monthly From First Expiry");
@@ -200,9 +231,8 @@ test.describe("B6 Weekday rule", () => {
       ["Sensex", 4, "Thursday"],
       ["Nifty", 2, "Tuesday"],
     ] as const) {
-      await inputs.goto("blank");
+      await fillBlankUntil(inputs, "input-expiryCount");
       await inputs.fill("underlying", underlying);
-      await inputs.fill("valuationDate", "2026-10-28");
       await inputs.fill("expiryCount", String(TYPED.length));
       await expect(page.getByTestId("expiry-weekday")).toHaveText(`Last ${name} Of The Month`);
       for (const [i, typed] of TYPED.entries()) {

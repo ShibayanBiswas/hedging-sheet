@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildHedgingExcel } from "@/lib/excel/build-hedging-excel";
 import { outputTables, specCells, specHeaders } from "@/lib/tables";
 
-import { priced } from "../helpers/fixture";
+import { pricedDraft } from "../helpers/draft-run";
 import { atlasCopy } from "../helpers/atlas-copy";
 
 /** Columns and tables taken off the display. */
@@ -21,7 +21,8 @@ function cellText(value: ExcelJS.CellValue): string {
 const hits = (texts: string[]) => texts.flatMap((t) => REMOVED.filter((gone) => t.includes(gone)).map((gone) => `"${gone}" in "${t.slice(0, 80)}"`));
 
 describe("the removed columns and tables appear nowhere", () => {
-  const r = priced();
+  // The downloads read a run's inputs as the Inputs page holds them: payoff rows and positions.
+  const r = pricedDraft();
 
   it("not in the five tab Excel file: sheet names, headers or cells", () => {
     const wb = new ExcelJS.Workbook();

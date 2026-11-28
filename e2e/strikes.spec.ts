@@ -11,9 +11,9 @@ const OUTPUT_PAGES = ["summary", "pricer", "product", "vega-hedge", "margin"] as
 const digits = (s: string) => s.replace(/[^\d]/g, "");
 
 async function strikeState(page: Page) {
-  const read = (prefix: string) =>
-    page.locator(`[data-testid^="${prefix}"]`).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
-  return { percents: await read("input-strikePercents-"), levels: (await read("input-strikeLevel-")).map(digits) };
+  const read = (suffix: string) =>
+    page.locator(`[data-testid^="input-positions-"][data-testid$="-${suffix}"]`).evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value));
+  return { percents: await read("percent"), levels: (await read("level")).map(digits) };
 }
 
 /** Headline Premium and Inbuilt, and the client return at 0%, as rendered after a run. */
@@ -27,35 +27,35 @@ async function readRun(page: Page, nav: { go: (id: "pricer" | "product") => Prom
   return { premium, inbuilt, zero: zero?.trim() };
 }
 
-test.describe("Strikes, spreads and per spread option type", () => {
-  test("S1 strike rows fill at least 95% of their group at 1440 and 390 px", async ({ page, inputs }) => {
+test.describe("Positions, payoff rows and per position option type", () => {
+  test("S1 position rows fill at least 95% of their group at 1440 and 390 px", async ({ page, inputs }) => {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await inputs.goto();
-      const ratios = await page.locator("#group-3").evaluate((section) => {
+      const ratios = await page.locator("#group-4").evaluate((section) => {
         const inner = section.getBoundingClientRect().width - parseFloat(getComputedStyle(section).paddingLeft) - parseFloat(getComputedStyle(section).paddingRight);
-        return Array.from(section.querySelectorAll<HTMLElement>('[data-testid^="strike-row-"]')).map((row) => row.getBoundingClientRect().width / inner);
+        return Array.from(section.querySelectorAll<HTMLElement>('[data-testid^="position-row-"]')).map((row) => row.getBoundingClientRect().width / inner);
       });
-      expect(ratios.length, `strike rows at ${width}`).toBe(6);
-      for (const r of ratios) expect(r, `strike rows at ${width}`).toBeGreaterThanOrEqual(0.95);
+      expect(ratios.length, `position rows at ${width}`).toBe(6);
+      for (const r of ratios) expect(r, `position rows at ${width}`).toBeGreaterThanOrEqual(0.95);
     }
   });
 
-  test("S2 typing 92,625 in Strike Level makes Strike % read 125.000 at a start of 74,100", async ({ inputs }) => {
+  test("S2 typing 92,625 in Level In Points makes Strike % read 125.000 at a start of 74,100", async ({ inputs }) => {
     await inputs.goto();
     await inputs.fill("spot", "73598.67");
-    await inputs.fill("strikePercents-2", "126");
-    await inputs.fill("strikeLevel-2", "92625");
-    await expect(inputs.field("strikePercents-2")).toHaveValue("125.000");
+    await inputs.fill("positions-2-percent", "126");
+    await inputs.fill("positions-2-level", "92625");
+    await expect(inputs.field("positions-2-percent")).toHaveValue("125.000");
   });
 
-  test("S3 spot 80,000 makes Strike Level 1 read 110,285", async ({ inputs }) => {
+  test("S3 spot 80,000 makes Position 1's level read 110,285", async ({ inputs }) => {
     await inputs.goto();
     await inputs.fill("spot", "80000");
-    await expect.poll(async () => digits(await inputs.field("strikeLevel-0").inputValue())).toBe("110285");
+    await expect.poll(async () => digits(await inputs.field("positions-0-level").inputValue())).toBe("110285");
   });
 
-  test("S4 a Nifty refetch moves every Strike Level and keeps every Strike %", async ({ page, inputs }) => {
+  test("S4 a Nifty refetch moves every position's level and keeps every Strike %", async ({ page, inputs }) => {
     await inputs.goto();
     const before = await strikeState(page);
     const sensexSpot = await inputs.field("spot").inputValue();
@@ -67,21 +67,20 @@ test.describe("Strikes, spreads and per spread option type", () => {
     expect((await strikeState(page)).percents).toEqual(before.percents);
   });
 
-  test("S5 Strike 2 at 128 makes the Spread 1 Sell Level 28.00 and the top participation 11.06", async ({ inputs }) => {
+  test("S5 Spread 1 up to 128 and Spread 2 from 128 make Spread 1 pay 3.000% and Spread 2's participation 11.056", async ({ page, inputs }) => {
     await inputs.goto();
-    await inputs.fill("strikePercents-1", "128");
-    await expect(inputs.field("spreads-0-sell")).toHaveText("28.00%");
-    await expect(inputs.field("spreads-1-buy")).toHaveText("28.00%");
-    await expect(inputs.field("participations-1")).toHaveValue("11.06");
+    await inputs.fill("payoffRows-0-upper", "128");
+    await inputs.fill("payoffRows-1-lower", "128");
+    await expect(page.getByTestId("payoff-pays-0")).toHaveText("3.000%");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("11.056");
+    await expect(page.getByTestId("max-coupon")).toContainText("102.50%");
   });
 
-  test("S6 a top participation of 12, which pays 122.00% against the 102.50% Coupon, goes back to Calculated with a note and Run stays on", async ({ page, inputs }) => {
+  test("S6 a Spread 1 participation of 60, which pays 120.00% against the 102.50% Coupon, marks the Coupon and Run stays on", async ({ page, inputs }) => {
     await inputs.goto();
-    await inputs.fill("participations-1", "12");
-    await expect(page.getByTestId("note-participations-1")).toHaveText("Back To Calculated, 10.05");
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
-    await expect(inputs.field("participations-1")).toHaveValue("10.05");
-    await expect(page.getByTestId("participation-error-1")).toHaveCount(0);
+    await inputs.fill("payoffRows-0-participation", "60");
+    await expect(inputs.field("coupon")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByTestId("payoff-pays-0")).toHaveText("120.000%");
     await expect(inputs.dialog.root).toHaveCount(0);
     await expect(inputs.runButton).toBeEnabled();
   });
@@ -102,10 +101,10 @@ test.describe("Strikes, spreads and per spread option type", () => {
     expect(put.zero).toBe("0.00%");
 
     await nav.go("inputs");
-    for (let i = 0; i < 6; i++) await inputs.fill(`strikeOptionTypes-${i}`, "C");
+    for (let i = 0; i < 6; i++) await inputs.fill(`positions-${i}-type`, "C");
     await inputs.run();
     const call = await readRun(page, nav);
-    // Each call strike carries its futures leg, so the book is the put book: same Premium and Inbuilt.
+    // Each call position carries its futures leg, so the book is the put book: same Premium and Inbuilt.
     expect(close(call.premium, put.premium, 1e-9), `call premium ${call.premium}`).toBe(true);
     expect(Math.abs(call.inbuilt - put.inbuilt), `call inbuilt ${call.inbuilt}`).toBeLessThan(0.0025);
     expect(call.zero).toBe("0.00%");
@@ -216,7 +215,7 @@ test.describe("Strikes, spreads and per spread option type", () => {
   test("S13 Inputs carry none of the removed jargon", async ({ page, inputs }) => {
     await inputs.goto();
     const text = await page.locator("main").innerText();
-    // Units is shown on purpose: each strike row carries its units, read-only.
-    for (const re of [/Outflow Step/, /ROUNDUP/, /slope/i, /Maturity Date/, /Strike \d+ To Strike \d+/]) expect(text, String(re)).not.toMatch(re);
+    // Slope is shown on purpose: it is a payoff row's kind, and each position's quantity is the change in the payoff's slope.
+    for (const re of [/Outflow Step/, /ROUNDUP/, /Maturity Date/, /Strike \d+ To Strike \d+/]) expect(text, String(re)).not.toMatch(re);
   });
 });

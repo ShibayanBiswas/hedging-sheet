@@ -41,7 +41,7 @@ export type Column = {
   typed?: string[];
 };
 
-export type Leg = {
+type Leg = {
   pct: number;
   type: "P" | "C";
   side: "Buy" | "Sell" | "-";
@@ -129,7 +129,7 @@ export function workbookMarket(w: Workbook): MarketData {
 }
 
 /** A position per workbook leg, its quantity automatic and its side following the payoff, on the leg's own Bid Or Offer. */
-export function positionsOf(p: Product): OptionPosition[] {
+function positionsOf(p: Product): OptionPosition[] {
   return p.legs.map((l) => ({ percent: l.pct, type: l.type, side: "", quantity: null, ...(l.bidOffer === "O" ? { bidOffer: "O" as const } : {}) }));
 }
 

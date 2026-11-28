@@ -10,7 +10,9 @@ const pip = productOf(W3, "3Y Nifty Portfolio Insurance Product (PIP)");
  * Workbook 3, PIP 3 Yr of 13-Oct-2021 (spec §4): principal back plus 4.4 × the fall for falls up to 20%, one Slope of −4.4 from
  * 80% to 100%. The 100% Put and Call share one strike: the Call takes the top slope less every other Call, 0, and the Put all 4.4,
  * so no futures are left. The unused slots, a 200% Call, 198%, 70% and 10% Puts, price at 0 units with the leg-zero warning.
- * Pricer O8 grows the premium at the NBFC rate (L8): fed as the premium growth rate. Row 36 is each expiry's Fwd Sell rate as is.
+ * Pricer O8 grows the premium at L8, the NBFC rate, where every other product uses M8: a workbook typo. The app grows premium at
+ * the Premium Growth Rate; this test feeds the NBFC rate as the premium growth rate only to reproduce the saved values. Row 36
+ * is each expiry's Fwd Sell rate as is.
  *
  * Not compared, each typed or stale (spec §11): the saved H8 and F8, the goal seek not re-run, so the re-solved 5.98381% is
  * checked instead; the MTM E column, typed by older macro runs at other notionals, so the MTM H:K that follow it are not; the

@@ -3,12 +3,14 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { hook } from "../pipeline/helpers";
 import { OUTPUT_TAB_IDS, readCells, schema } from "../support/tables";
-import { chromiumOnly, expectCorrected, fillBlank } from "./helpers";
+import { chromiumOnly, expectMissingKink, expectAccepted, expectCorrected, expectNotRun, fillBlank } from "./helpers";
 
 // Data and rule checks read the settled page; motion is covered by the animation smoke tests.
 test.use({ reducedMotion: "reduce" });
 
 const value = async (page: Page, testId: string) => Number(await page.getByTestId(testId).getAttribute("data-value"));
+/** A shown number: grouping commas and a % sign removed. */
+const num = (text: string | null) => Number((text ?? "").replace(/[,%\s]/g, "").replace(/−/g, "-"));
 
 /** The Pricer headline premium, read from its raw value. */
 const pricerPremium = async (page: Page) => Number(await page.locator('[data-testid="table-pricer-headline"] [data-cell$="::Premium In Crore"]').getAttribute("data-value"));
@@ -34,60 +36,77 @@ async function optionTypeCells(page: Page, nav: { go: (id: (typeof OUTPUT_TAB_ID
   return texts;
 }
 
-test.describe("B7 Spreads", () => {
+test.describe("B7 Payoff Terms", () => {
   test.beforeEach(async ({ inputs }) => {
     await fillBlank(inputs);
   });
 
-  test("B7.1 spread levels are read from the strikes and shown read-only", async ({ page }) => {
-    await expect(page.getByTestId("input-spreads-0-buy")).toHaveText("25.00%");
-    await expect(page.getByTestId("input-spreads-0-sell")).toHaveText("27.00%");
-    await expect(page.getByTestId("input-spreads-1-buy")).toHaveText("27.00%");
-    await expect(page.getByTestId("input-spreads-1-sell")).toHaveText("37.00%");
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
+  test("B7.1 a Spread with no participation takes what is left of the Coupon, Calculated, and each row shows what it pays", async ({ page }) => {
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
+    expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo((1.025 - 0.02) / 0.1, 4);
+    expect(num(await page.getByTestId("payoff-pays-0").textContent())).toBeCloseTo(2, 9);
+    expect(num(await page.getByTestId("payoff-pays-1").textContent())).toBeCloseTo(100.5, 9);
+    expect(num(await page.getByTestId("payoff-pays-2").textContent())).toBeCloseTo(-24, 9);
+    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
   });
 
-  test("B7.2 editing a strike moves its spread, and a typed top participation that misses the Coupon goes back to Calculated", async ({ page, inputs }) => {
-    await inputs.fill("strikePercents-0", "140");
-    await expect(page.getByTestId("input-spreads-1-sell")).toHaveText("40.00%");
-    expect(await value(page, "input-target")).toBeCloseTo(0.4, 12);
-    await expectCorrected(page, "input-participations-1", "8", { value: (1.025 - 0.02) / 0.13, note: "Back To Calculated, 7.73" });
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
+  test("B7.2 moving a Spread's level moves the participation the Coupon gives it", async ({ page, inputs }) => {
+    await inputs.fill("payoffRows-1-upper", "140");
+    expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo((1.025 - 0.02) / 0.13, 3);
+    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
   });
 
-  test("B7.3 the rate that reaches the Coupon exactly pins the top spread, Edited, and Reset To Calculated puts it back", async ({ page, inputs }) => {
-    // The field already shows 10.05, so the same text would be no edit at all: 10.050 is the same rate, typed.
-    await inputs.fill("participations-1", "10.050");
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Edited");
-    await page.getByTestId("spread-1-reset").click();
-    await expect(page.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
-    expect(await value(page, "input-participations-1")).toBeCloseTo((1.025 - 0.02) / 0.1, 9);
+  test("B7.3 only one Spread can take its participation from the Coupon: a second is refused under its row and holds the run", async ({ page, inputs }) => {
+    await page.getByTestId("payoff-0-from-coupon").click();
+    await expect(page.getByTestId("payoff-error-1")).toHaveText("Only One Spread Can Take Its Participation From The Coupon");
+    // It shows under its row only, with no popup while the rows are being typed; Run lists it.
+    await page.waitForTimeout(1_500);
+    await expect(inputs.dialog.root).toHaveCount(0);
+    await inputs.runButton.click();
+    await inputs.dialog.expectTitle("Missing Or Invalid Inputs");
+    await expect(inputs.dialog.groups).toContainText("Only One Spread Can Take Its Participation From The Coupon");
+    await inputs.dialog.close();
+    await expectNotRun(page);
   });
 
-  test("B7.4 a sell level at its buy level is raised one point above it, and the run goes ahead", async ({ page, inputs, outputs }) => {
-    // Spread 1 sells at Strike 2 and buys at Strike 3: equal strikes would leave it no width.
-    await expectCorrected(page, "input-strikePercents-1", "125", { value: 126, note: "Raised Above Strike 3, 126.000%" });
-    await expect(page.getByTestId("input-spreads-0-sell")).toHaveText("26.00%");
+  test("B7.4 a participation taken from the Coupon can be typed again, then handed back to the Coupon", async ({ page, inputs }) => {
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
+    await inputs.fill("payoffRows-1-participation", "9");
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveCount(0);
+    expect(num(await page.getByTestId("payoff-pays-1").textContent())).toBeCloseTo(90, 9);
+    await page.getByTestId("payoff-1-from-coupon").click();
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
+  });
+
+  test("B7.5 a participation of any sign is kept: zero pays nothing and a negative one is a give-back", async ({ page }) => {
+    await expectAccepted(page, "input-payoffRows-0-participation", "0");
+    expect(num(await page.getByTestId("payoff-pays-0").textContent())).toBeCloseTo(0, 9);
+    await expectAccepted(page, "input-payoffRows-0-participation", "-1.5");
+    expect(num(await page.getByTestId("payoff-pays-0").textContent())).toBeCloseTo(-3, 9);
+  });
+
+  test("B7.6 a give-back Spread above the coupon runs once Positions From Payoff puts positions at its two new kinks", async ({ page, inputs, outputs }) => {
+    await page.getByTestId("payoff-add-spread").click();
+    await inputs.fill("payoffRows-5-lower", "145");
+    await inputs.fill("payoffRows-5-upper", "150");
+    await inputs.fill("payoffRows-5-participation", "-6");
+    expect(num(await page.getByTestId("payoff-pays-5").textContent())).toBeCloseTo(-30, 9);
+    await expectMissingKink(inputs, "145%");
+    await page.getByTestId("positions-from-payoff").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(8);
     await inputs.run();
     await outputs.summary.expectResults();
-  });
-
-  test("B7.5 spreads share their boundary strike, so they can neither overlap nor leave a gap", async ({ page, inputs }) => {
-    await inputs.fill("strikePercents-1", "128");
-    await expect(page.getByTestId("input-spreads-0-sell")).toHaveText("28.00%");
-    await expect(page.getByTestId("input-spreads-1-buy")).toHaveText("28.00%");
-  });
-
-  test("B7.6 a participation of zero takes the default and a negative one is made positive", async ({ page }) => {
-    await expectCorrected(page, "input-participations-0", "0", { value: 1, note: "Set To The Default, 1.00" });
-    await expectCorrected(page, "input-participations-0", "-1.5", { value: 1.5, note: "Made Positive, 1.50" });
+    const r = (await hook(page)).result!;
+    expect(r.structure.strikes.map((x) => x.percent)).toEqual([150, 145, 137, 127, 125, 85, 84, 70]);
+    expect(r.structure.payoff.couponReach).toBeCloseTo(1.025, 12);
   });
 });
 
 test.describe("B8 Option Type", () => {
-  test("B8.1 and B8.2 each strike takes its own Option Type, the hedge stays a put, and calls replicate the put book's premium", async ({ page, inputs, nav }, testInfo) => {
+  test("B8.1 and B8.2 each position takes its own type, the hedge stays a put, and calls where the payoff wants puts replicate the put book's premium", async ({ page, inputs, nav }, testInfo) => {
     chromiumOnly(testInfo);
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await fillBlank(inputs);
     await inputs.run();
     const puts = await optionTypeCells(page, nav);
@@ -96,89 +115,85 @@ test.describe("B8 Option Type", () => {
     await nav.go("pricer");
     const putPremium = await pricerPremium(page);
 
+    // Calls at 137%, 127% and 84% leave futures over, so each carries its parity futures leg and prices as its put.
     await nav.go("inputs");
-    for (const i of [0, 1, 2]) await inputs.fill(`strikeOptionTypes-${i}`, "C");
+    for (const i of [0, 1, 4]) await inputs.fill(`positions-${i}-type`, "C");
     await inputs.run();
     const calls = await optionTypeCells(page, nav);
     expect(calls.length).toBe(puts.length);
     expect(new Set(calls)).toEqual(new Set(["Call", "Put"]));
     await nav.go("pricer");
     expect(await pricerPremium(page)).toBeCloseTo(putPremium, 6);
+    expect((await hook(page)).result!.structure.strikes.filter((x) => x.optionType === "C").every((x) => x.parityFutures)).toBe(true);
     await nav.go("product");
-    await expect(page.locator('[data-cell="Option Type::Value"]').first()).toHaveText("Call At Strikes 1, 2 And 3, Put Elsewhere");
+    await expect(page.locator('[data-cell="Option Type::Value"]').first()).toHaveText("Call At Strikes 1, 2 And 5, Put Elsewhere");
   });
 });
 
 test.describe("B9 Coupon and solver", () => {
-  test("B9.1 a participation that leaves the top spread nothing is lowered to the most that leaves it a share", async ({ page, inputs }) => {
+  test("B9.1 a participation that leaves the Coupon's Spread nothing marks the Coupon, and Run raises it just above what the rows pay", async ({ page, inputs, nav }) => {
     await fillBlank(inputs);
-    // Spread 1 is 2 points wide: at 51.25 it alone would pay the 102.5% Coupon.
-    await expectCorrected(page, "input-participations-0", "60", { value: 51.24, note: "Lowered To Leave Room For The Top Spread, 51.24" });
-    await expect(inputs.field("coupon")).not.toHaveAttribute("aria-invalid", "true");
-    expect(await value(page, "input-participations-1")).toBeGreaterThan(0);
+    // Spread 1 is 2 points wide: at 60 it alone pays 120%, past the 102.5% Coupon.
+    await inputs.fill("payoffRows-0-participation", "60");
+    await expect(inputs.field("coupon")).toHaveAttribute("aria-invalid", "true");
+    await inputs.run();
+    await nav.go("inputs");
+    await expect(page.getByTestId("note-coupon")).toHaveText("Raised Above What The Other Rows Pay, 120.001%");
+    expect(await value(page, "input-coupon")).toBeCloseTo(1.20001, 9);
   });
 
-  test("B9.2 a coupon at the reachable boundary converges with a residual below 1e-9; Run sets the side the payoff then needs", async ({ page, inputs }) => {
+  test("B9.2 a coupon at the reachable boundary converges with a residual below 1e-9, the 127% position turning to a Sell", async ({ page, inputs }) => {
     await fillBlank(inputs);
     await inputs.fill("coupon", "2.01");
-    // Just above the 2% the lower spread pays, the top participation is 0.001, so Strike 2 must now be sold. The Buy typed
-    // in Strike And Spreads is not this commit's to change: it shows under the strike, and Run corrects it with a note.
-    await expect(page.getByTestId("strike-error-1")).toHaveText("This Strike Must Be A Sell To Give The Product Payoff");
-    await expect(inputs.runButton).toBeEnabled();
+    // Just above the 2% the lower spread pays, the top participation is 0.001: the 127% Put is now sold, its side following the payoff.
+    await expect(page.getByTestId("input-positions-1-side")).toHaveAttribute("data-value", "S");
     await inputs.run();
     const r = (await hook(page)).result!;
     expect(Math.abs(r.diagnostics.goalSeekResidual)).toBeLessThan(1e-9);
-    expect((await hook(page)).inputs.strikeSides[1]).toBe("S");
+    expect(r.structure.strikes[1]!.side).toBe("S");
   });
 
-  test("B9.3 a coupon below what the lower spreads pay is raised just above it", async ({ page, inputs }) => {
+  test("B9.3 a coupon below what the other rows pay is raised just above it", async ({ page, inputs }) => {
     await fillBlank(inputs);
-    await expectCorrected(page, "input-coupon", "1", { value: 0.02001, note: "Raised Above What The Lower Spreads Pay, 2.001%" });
+    await expectCorrected(page, "input-coupon", "1", { value: 0.02001, note: "Raised Above What The Other Rows Pay, 2.001%" });
   });
 });
 
-test.describe("B10 Protection and floor", () => {
+test.describe("B10 What the rows give, and the start level", () => {
   test.beforeEach(async ({ inputs }) => {
     await fillBlank(inputs);
   });
 
-  test("B10.1 protection below 0% is raised to 0%, a product with no protection; one past the floor keeps the strikes in order", async ({ page, inputs }) => {
-    await expectCorrected(page, "input-protection", "-5", { value: 0, note: "Raised To The Minimum, 0.000%" });
-    await inputs.fill("protection", "0");
-    await expect(inputs.field("protection")).not.toHaveAttribute("aria-invalid", "true");
-    // The outflow strike sits one point below protection and must stay above the 70% floor: 72% and 71% is as low as it goes.
-    await expectCorrected(page, "input-protection", "30", { value: 0.28, note: "Lowered To Keep The Strikes In Order, 28.000%" });
-    expect(await value(page, "input-strikePercents-3")).toBeCloseTo(72, 9);
-    expect(await value(page, "input-strikePercents-4")).toBeCloseTo(71, 9);
+  test("B10.1 protection, the cash part and the 100% loss level follow the rows; a steeper decay meets a 100% loss and Run warns", async ({ page, inputs }) => {
+    expect(num(await page.getByTestId("payoff-protection").textContent())).toBeCloseTo(15, 9);
+    await expect(page.getByTestId("payoff-loss-level")).toHaveText("Never");
+    await expect(page.getByTestId("payoff-residual")).toHaveText(/^0(\.0+)?$/);
+    // A decay of 2 below 85%, less 1 below 70%: the loss reaches 100% at 24% of the start level.
+    await inputs.fill("payoffRows-3-slope", "2");
+    expect(num(await page.getByTestId("payoff-loss-level").textContent())).toBeCloseTo(24, 6);
+    await inputs.runButton.click();
+    await inputs.dialog.expectTitle("Loss Reaches 100% Before A 90% Fall");
   });
 
-  test("B10.2 a floor at or above the outflow strike is lowered one point below it", async ({ page }) => {
-    await expectCorrected(page, "input-floorLevel", "84", { value: 0.83, note: "Lowered Below Strike 5, 83.000%" });
-    expect(await value(page, "input-strikePercents-5")).toBeCloseTo(83, 9);
-  });
-
-  test("B10.3 a Decay Reduction Below Floor above the Decay is lowered to the Decay, and a Decay below it raised to it", async ({ page }) => {
-    await expectCorrected(page, "input-floorUnits", "2", { value: 1.6, note: "Lowered To The Decay, 1.60" });
-    await expectCorrected(page, "input-decay", "1.2", { value: 1.6, note: "Raised To The Decay Reduction Below Floor, 1.60" });
-  });
-
-  test("B10.4 the Decay Floor Level is Strike 6, both ways", async ({ page, inputs }) => {
-    await inputs.fill("floorLevel", "65");
-    expect(await value(page, "input-strikePercents-5")).toBeCloseTo(65, 9);
-    await inputs.fill("strikePercents-5", "72");
-    expect(await value(page, "input-floorLevel")).toBeCloseTo(0.72, 12);
-  });
-
-  test("B10.5 a start level uplift of zero is accepted and a negative one is raised to 0%", async ({ page, inputs }) => {
+  test("B10.2 a start level uplift of zero is accepted and a negative one is raised to 0%", async ({ page, inputs }) => {
     await inputs.fill("startLevelUplift", "0");
     await expect(inputs.field("startLevelUplift")).not.toHaveAttribute("aria-invalid", "true");
     await expectCorrected(page, "input-startLevelUplift", "-1", { value: 0, note: "Raised To The Minimum, 0.000%" });
+  });
+
+  test("B10.3 the start level rounds down and adds an offset, as QUOTIENT(spot, 100) × 100 + 100", async ({ page, inputs }) => {
+    await inputs.fill("startLevelUplift", "0");
+    await inputs.fill("startLevelDirection", "down");
+    await inputs.fill("startLevelOffset", "100");
+    await expect(page.getByTestId("start-level")).toHaveText("76,900");
+    // Each position's rupee strike moves with it: 137% of 76,900.
+    await expect(inputs.field("positions-0-level")).toHaveValue("105,353");
   });
 });
 
 test.describe("B11 Volatility", () => {
   test("B11.1 to B11.3 Compute From History fills both volatilities; editing either moves the other and tags the card Edited", async ({ page, inputs }) => {
-    // Volatility is step 6, open once the strikes are in.
+    // Volatility is step 7, open once the expiries are in.
     await fillBlank(inputs);
     await page.getByTestId("compute-volatility").click();
     await expect(page.getByTestId("daily-vol-status")).toHaveText("Calculated");

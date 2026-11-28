@@ -10,7 +10,7 @@ type DailyVolSource = "calculated" | "overridden" | "fallback";
  * Older saved inputs only. "custom" was the Custom Option Book: it is now empty Payoff Terms with every position's quantity
  * typed, and converts to that on the way in.
  */
-export type BookMode = "product" | "custom";
+type BookMode = "product" | "custom";
 
 /**
  * One payoff row. Levels are % of the start level. Every row adds a slope over its range, and the rows add up.

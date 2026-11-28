@@ -63,7 +63,7 @@ const rules: NumberRule[] = [
   { key: "coupon", label: () => "Coupon", section: "Product Terms", min: -1, max: 10, minInclusive: true, percent: true, optional: true },
   { key: "startLevelUplift", label: () => "Start Level Uplift", section: "Product Terms", min: 0, max: 0.1, minInclusive: true, percent: true },
   { key: "startLevelRounding", label: () => "Start Level Rounding", section: "Product Terms", min: 1, max: 10_000, minInclusive: true, integer: true },
-  { key: "startLevelOffset", label: () => "Start Level Offset", section: "Product Terms", min: -100_000, max: 100_000, minInclusive: true },
+  { key: "startLevelOffset", label: () => "Start Level Offset", section: "Product Terms", min: -100_000, max: 100_000, minInclusive: true, integer: true },
   { key: "nbfcRate", label: () => "NBFC Rate", section: "Rates", min: 0, max: 1, minInclusive: true, percent: true },
   { key: "premiumRate", label: () => "Premium Growth Rate", section: "Rates", min: 0, max: 1, minInclusive: true, percent: true },
   { key: "marginGrowthRate", label: () => "Margin Growth Rate", section: "Rates", min: 0, max: 1, minInclusive: true, percent: true },
@@ -247,7 +247,18 @@ export function checkFieldEdit(inputs: DeskInputs, field: string, value: number 
 }
 
 /** Errors shown only under their field: they open no popup and keep Run off until fixed. */
-export const INLINE_ONLY_CODES = new Set(["coupon-exceeded", "strike-side"]);
+export const INLINE_ONLY_CODES = new Set([
+  "coupon-exceeded",
+  "strike-side",
+  // A book typed one position at a time leaves kinks open on the way: each shows under the positions, and Run lists it.
+  "payoff-leg-missing",
+  "leg-duplicate",
+  "leg-side",
+  "payoff-unbounded",
+  "row-participation-derived",
+  "positions-empty-payoff-empty",
+  "anchor",
+]);
 
 /** Engine issue fields mapped to input keys. */
 function mapEngineField(field: string): { field: string; section: InputSection; label: string } {

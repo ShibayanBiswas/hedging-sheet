@@ -8,7 +8,7 @@ import type { HedgingResult, MarketData } from "@/lib/engine/types";
 import { DEEP_MONEYNESS, pricingRowForMonth, referencePriceForUnderlying } from "@/lib/engine/vol-surface";
 import { fullDigits } from "@/lib/format";
 import { inputHash } from "@/lib/input-hash";
-import { underlyingName, type DeskInputs, type DeskPosition } from "@/lib/inputs/draft";
+import { draftOf, underlyingName, type DeskInputs, type DeskPosition } from "@/lib/inputs/draft";
 import { draftCurve, draftStart, draftUnits, payoffDigest } from "@/lib/inputs/positions";
 import { atlasInsights, atlasOutputs, atlasStages, type VolHistory } from "@/lib/logic-atlas";
 import { NOT_USED, outputTables, type AnySpec, type CellValue, type KeyValueSpec, type TableSpec } from "@/lib/tables";
@@ -339,6 +339,6 @@ export function auditSpecs(r: HedgingResult, market: MarketData, runAt: string):
         { label: "Inbuilt", value: r.summary.actualInbuilt, kind: "percent", digits: 3 },
       ],
     },
-    ...inputsSpecs({ ...(i as DeskInputs) }),
+    ...inputsSpecs(draftOf(i)),
   ];
 }

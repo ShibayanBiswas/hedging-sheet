@@ -5,6 +5,7 @@ import { medianExpiryIndex, quarterlyExpiries } from "@/lib/engine/schedule";
 import { buildHedgingExcel } from "@/lib/excel/build-hedging-excel";
 import { outputTables, type TableSpec } from "@/lib/tables";
 
+import { pricedDraft } from "../helpers/draft-run";
 import { priced } from "../helpers/fixture";
 
 const ROLE = "Observation And Hedge Option Expiry";
@@ -34,7 +35,8 @@ describe("the expiry role follows the chosen Option Expiry", () => {
   });
 
   it("writes the same role to the Summary Sheet of the Excel file", () => {
-    const r = priced({ hedgeExpiryIndex: 3 });
+    // The download reads the run's inputs as the Inputs page holds them: payoff rows and positions.
+    const r = pricedDraft({ hedgeExpiryIndex: 3 });
     const wb = new ExcelJS.Workbook();
     buildHedgingExcel(wb, r, null);
     const roles: string[] = [];

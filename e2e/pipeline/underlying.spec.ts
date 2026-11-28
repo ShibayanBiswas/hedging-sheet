@@ -22,7 +22,7 @@ for (const u of UNDERLYINGS) {
     await expect.poll(async () => Number((await inputs.field("spot").inputValue()).replace(/,/g, ""))).toBeCloseTo(SPOT[u], 2);
 
     const start = roundUp(SPOT[u] * 1.006, 100);
-    await expect(inputs.field("strikeLevel-0")).toHaveAttribute("data-value", String(Math.round(start * 1.37)));
+    await expect(inputs.field("positions-0-level")).toHaveAttribute("data-value", String(Math.round(start * 1.37)));
 
     await inputs.run();
     const r = (await hook(page)).result!;

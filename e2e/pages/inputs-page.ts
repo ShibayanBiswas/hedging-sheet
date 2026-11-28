@@ -5,10 +5,21 @@ import { DeskDialog } from "./desk-dialog";
 export type InputMode = "default" | "blank";
 
 /** Test ids of the fields rendered as select elements. */
-const SELECTS = new Set(["input-underlying", "input-expiryCount", "input-spreadCount", "input-hedgeExpiryIndex"]);
-const isSelect = (id: string) => SELECTS.has(id);
+const SELECTS = new Set([
+  "input-underlying",
+  "input-expiryCount",
+  "input-hedgeExpiryIndex",
+  "input-marginRule",
+  "input-forwardGrowthRule",
+  "input-rateCapRule",
+  "input-payoffAnchor-kind",
+  "input-historyWindowDays",
+]);
+const isSelect = (id: string) => SELECTS.has(id) || /^input-positions-\d+-bidOffer$/.test(id);
 /** Segmented controls: a value is picked by clicking its option. */
-const isSegmented = (id: string) => /^input-strike(OptionTypes|Sides)-\d+$/.test(id);
+const isSegmented = (id: string) => /^input-positions-\d+-(type|side)$/.test(id) || id === "input-startLevelDirection" || id === "input-roundRupeeStrikes";
+/** Check boxes: "true" ticks, "false" clears. */
+const isCheckbox = (id: string) => /^input-positions-\d+-override$/.test(id) || id === "input-hedgeStrikeAuto";
 
 /** The Inputs page: mode switch, every field by `input-<key>`, Run Simulation and its validation popup. */
 export class InputsPage {
@@ -49,8 +60,15 @@ export class InputsPage {
     await expect(this.page.getByTestId(`mode-${mode}`)).toHaveAttribute("aria-selected", "true");
   }
 
-  /** Type or select one value, then leave the field so it commits. */
+  /**
+   * Type or select one value, then leave the field so it commits. A value of "click" presses the button with that test id,
+   * such as payoff-add-spread or positions-from-payoff.
+   */
   async fill(testId: string, value: string) {
+    if (value === "click") {
+      await this.page.getByTestId(testId).click();
+      return;
+    }
     const id = testId.startsWith("input-") ? testId : `input-${testId}`;
     const el = this.page.getByTestId(id);
     if (isSelect(id)) {
@@ -59,6 +77,10 @@ export class InputsPage {
     }
     if (isSegmented(id)) {
       await this.page.getByTestId(`${id}-${value}`).click();
+      return;
+    }
+    if (isCheckbox(id)) {
+      await el.setChecked(value === "true");
       return;
     }
     await el.fill(value);
@@ -78,7 +100,8 @@ export class InputsPage {
   /** Run the simulation and, when it succeeds, close the follow-up popups and land on Summary. */
   async run() {
     await this.runButton.click();
-    await expect(this.page).toHaveURL(/\/summary$/, { timeout: 30_000 });
+    // A dev server pricing a long book can take well past 30 s.
+    await expect(this.page).toHaveURL(/\/summary$/, { timeout: 90_000 });
     await this.dialog.dismissAll();
   }
 

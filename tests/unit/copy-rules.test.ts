@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { copyViolations, type CopyKind } from "@/lib/format/copy-rules";
 import { isTitleCase } from "@/lib/format/title-case";
-import { INPUT_MODES } from "@/lib/inputs/draft";
+import { INPUT_MODES, type DeskInputs } from "@/lib/inputs/draft";
 import { INPUT_SECTIONS, requiredFields, validateDeskInputs } from "@/lib/validation/inputRules";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { outputTables, specCells, specHeaders, specRowLabels } from "@/lib/tables";
@@ -55,8 +55,15 @@ describe("copy rules on the label constants", () => {
   it("validation labels are labels; messages and fixes are prose", () => {
     const filled = blankFillInputs();
     const errors = [
-      ...requiredFields(8, 4),
-      ...invalid.cases.flatMap((c) => validateDeskInputs({ ...filled, ...(c.patch as object) }, { today: "2026-10-28" })),
+      ...requiredFields(8, ["spread", "spread", "spread", "spread", "step", "slope", "slope"], 8),
+      // The fixture's cases whose fields the Inputs page still has; the strike cases have none.
+      ...invalid.cases
+        .filter((c) => Object.keys(c.patch).every((k) => k in filled))
+        .flatMap((c) => validateDeskInputs({ ...filled, ...(c.patch as Partial<DeskInputs>) }, { today: "2026-10-28" })),
+      // The payoff and position checks: a row out of order, a missing kink, a duplicate, a wrong side, an unbounded payoff.
+      ...validateDeskInputs({ ...filled, payoffRows: filled.payoffRows.map((r, i) => (i === 0 && r.kind === "spread" ? { ...r, upper: 120 } : r)) }, { today: "2026-10-28" }),
+      ...validateDeskInputs({ ...filled, positions: [...filled.positions.slice(1), { percent: 127, type: "P", side: "S", quantity: null }] }, { today: "2026-10-28" }),
+      ...validateDeskInputs({ ...filled, payoffRows: [...filled.payoffRows, { kind: "slope", lower: 160, upper: null, slope: 1 }], positions: [...filled.positions, { percent: 160, type: "P", side: "", quantity: null }] }, { today: "2026-10-28" }),
     ];
     const items = errors.flatMap((e): Array<[string, CopyKind]> => [[e.label, "label"], [e.message, "prose"], ...(e.fix ? [[e.fix, "prose"] as [string, CopyKind]] : [])]);
     expect(offenders(items)).toEqual([]);

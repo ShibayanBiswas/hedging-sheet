@@ -12,7 +12,6 @@ import { forwardMarket, normalizeVolSurface } from "@/lib/engine/vol-surface";
 import { blankInputs, defaultDraft, isPriceable, type DeskInputs, type InputMode } from "@/lib/inputs/draft";
 import { splitKeys } from "@/lib/inputs/run-keys";
 import type { CorrectionContext } from "@/lib/validation/corrections";
-import { fieldSection, fieldTestId, groupBySection, INPUT_SECTIONS, validateDeskInputs, type FieldError } from "@/lib/validation/inputRules";
 import type { MarketLevels } from "@/lib/market-data";
 import { traceEnabled, tracePipeline } from "@/lib/trace";
 import { LEVEL_FIELD } from "@/lib/underlyings";
@@ -54,10 +53,8 @@ export type DeskContextValue = {
   datasetError: string | null;
   refreshDataset: () => Promise<MarketData | null>;
   applyMarket: (next: { surface?: VolSurface; params?: PricingParams | null }) => void;
-  /** Field errors from lib/validation/inputRules. Inline display shows invalid values at once and empty fields after a run attempt. */
-  fieldErrors: FieldError[];
-  /** The field errors to show inline right now. */
-  visibleErrors: FieldError[];
+  /** A run was attempted: empty fields show their message too (lib/context/field-errors). */
+  submitted: boolean;
   /** What a correction did to a field, shown under it until that field is edited again. Keyed by field, such as floorUnits. */
   notes: Record<string, string>;
   /** Sets or, with null, clears a field's note. */
@@ -98,18 +95,6 @@ function startInputs(mode: InputMode, levels: MarketLevels | null): DeskInputs {
   if (mode === "blank") return blankInputs();
   const spot = levels?.sensexLevel != null && levels.sensexLevel > 0 ? levels.sensexLevel : undefined;
   return defaultDraft({ valuationDate: levels?.valuationDate ?? istTodayYmd(), spot });
-}
-
-/** Scroll to and focus the input of a field; a field not on the page yet, such as a row of an unpicked count, goes to its group. */
-export function focusField(field: string) {
-  const el =
-    document.querySelector<HTMLElement>(`[data-testid="${fieldTestId(field)}"]`) ??
-    document.querySelector<HTMLElement>(`#group-${1 + INPUT_SECTIONS.indexOf(fieldSection(field))}`);
-  if (!el) return;
-  // A locked group is collapsed to its header, so the link lands there.
-  const target = el.closest<HTMLElement>("[data-locked]") ?? el;
-  target.scrollIntoView({ behavior: "smooth", block: "center" });
-  target.focus({ preventScroll: true });
 }
 
 export function DeskProvider({ today, children }: {
@@ -359,23 +344,17 @@ export function DeskProvider({ today, children }: {
     });
   }, [fetchDailyVol, loadDataset, loadLevels]);
 
-  // The steps unlock from the inputs as they are: a step locked a moment too long cannot take focus, so a value typed
-  // into it would never commit. Only the messages under the fields wait until typing has stopped for 150 ms.
   // The rules read the browser's clock, as ever, from the render after hydration; the first render reads the server's date.
   const ruleToday = useSyncExternalStore(neverChanges, istTodayYmd, () => today);
-  const fieldErrors = useMemo(() => validateDeskInputs(inputs, { today: ruleToday }), [inputs, ruleToday]);
-  const [checkedInputs, setCheckedInputs] = useState(inputs);
-  useEffect(() => {
-    const id = window.setTimeout(() => setCheckedInputs(inputs), 150);
-    return () => window.clearTimeout(id);
-  }, [inputs]);
-  const shownErrors = useMemo(() => validateDeskInputs(checkedInputs, { today: ruleToday }), [checkedInputs, ruleToday]);
-  const visibleErrors = useMemo(() => (submitted ? shownErrors : shownErrors.filter((e) => e.kind === "invalid")), [shownErrors, submitted]);
 
   const runOnce = useCallback(async (): Promise<boolean> => {
     // A value that breaks a rule is corrected, with its note, rather than refused: only empty fields and the like stop a run.
     // The rules load with the first run, so pages that never run, such as Market Data, do not carry them.
-    const { correctForRun } = await import("@/lib/validation/corrections");
+    const [{ correctForRun }, { validateDeskInputs, groupBySection, fieldTestId }, { focusField }] = await Promise.all([
+      import("@/lib/validation/corrections"),
+      import("@/lib/validation/inputRules"),
+      import("@/lib/validation/field-focus"),
+    ]);
     const fixed = correctForRun(inputsRef.current, { today: istTodayYmd(), spot: spotFor(inputsRef.current.underlying, levelsRef.current) });
     if (fixed.inputs !== inputsRef.current) {
       inputsRef.current = fixed.inputs;
@@ -519,8 +498,7 @@ export function DeskProvider({ today, children }: {
       datasetError,
       refreshDataset,
       applyMarket,
-      fieldErrors,
-      visibleErrors,
+      submitted,
       notes,
       setNote,
       clearNotes,
@@ -552,8 +530,7 @@ export function DeskProvider({ today, children }: {
       datasetError,
       refreshDataset,
       applyMarket,
-      fieldErrors,
-      visibleErrors,
+      submitted,
       notes,
       setNote,
       clearNotes,

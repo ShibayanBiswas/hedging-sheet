@@ -2,13 +2,14 @@ import fc from "fast-check";
 import { describe, it } from "vitest";
 
 import { annualVolFromDaily, dailyVolFromAnnual } from "@/lib/engine/volatility";
-import type { DeskInputs } from "@/lib/inputs/draft";
+import { toDraft, type DeskInputs } from "@/lib/inputs/draft";
 import { splitKeys } from "@/lib/inputs/run-keys";
 import { checkFieldEdit, numberFieldRules } from "@/lib/validation/inputRules";
 
 import { fixtureInputs } from "../helpers/fixture";
 
-const desk = () => fixtureInputs() as DeskInputs;
+/** The fixture product as the Inputs page edits it: payoff rows and positions. */
+const desk = (): DeskInputs => toDraft(fixtureInputs());
 
 describe("properties", () => {
   it("Annual equals Daily times the square root of 365, and back", () => {

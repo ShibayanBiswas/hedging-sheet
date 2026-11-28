@@ -219,7 +219,7 @@ test.describe("Inputs page units and buttons", () => {
     await page.goto("/");
     await expect(page.getByTestId("compute-history")).toBeVisible({ timeout: 30_000 });
     expect(await page.getByTestId("compute-history").locator("svg").count()).toBe(0);
-    for (const id of ["input-stressSigmas", "input-stressDays", "input-stressVolMultiplier", "input-decay", "input-tenorDays", "input-notionalCr"]) {
+    for (const id of ["input-stressSigmas", "input-stressDays", "input-stressVolMultiplier", "input-tenorDays", "input-notionalCr"]) {
       const extra = await page.getByTestId(id).evaluate((input) => (input.parentElement?.innerText ?? "").trim());
       expect(extra, id).toBe("");
     }

@@ -8,11 +8,10 @@ import { seedMarketData } from "@/lib/engine/defaults";
 import { buildHedgingExcel } from "@/lib/excel/build-hedging-excel";
 import { tabSpecs } from "@/lib/exports/tab-specs";
 import { volText } from "@/lib/format";
-import type { DeskInputs } from "@/lib/inputs/draft";
 import { specBlocks } from "@/lib/pdf/blocks";
 import { displayCell, type TableSpec } from "@/lib/tables";
 
-import { fixtureInputs, priced } from "../helpers/fixture";
+import { fixtureDraft, pricedDraft } from "../helpers/draft-run";
 
 function market() {
   const m = seedMarketData();
@@ -63,7 +62,8 @@ describe("Market Data surface on the page", () => {
 });
 
 describe("Market Data tab export", () => {
-  const inputs = fixtureInputs() as DeskInputs;
+  // The downloads read the inputs as the Inputs page holds them: payoff rows and positions.
+  const inputs = fixtureDraft();
   const table = (id: string, m: ReturnType<typeof market>) => tabSpecs("market-data", { result: null, inputs, market: m }).find((s) => s.id === id) as TableSpec;
 
   it("prints volatilities up to 3 decimals, cell by cell, and the values in full", () => {
@@ -85,7 +85,7 @@ describe("Market Data tab export", () => {
   it("writes Excel cells that show up to 3 decimals", () => {
     const m = market();
     const wb = new ExcelJS.Workbook();
-    buildHedgingExcel(wb, priced({}, m), null, { market: m });
+    buildHedgingExcel(wb, pricedDraft({}, m), null, { market: m });
     const formats: string[] = [];
     wb.getWorksheet("Market Data")!.eachRow((row) =>
       row.eachCell((cell) => {

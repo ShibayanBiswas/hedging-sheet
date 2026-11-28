@@ -1,18 +1,25 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 
+import { seedMarketData } from "@/lib/engine/defaults";
+import { computeHedgingSheet } from "@/lib/engine/hedging-sheet";
 import { buildHedgingExcel } from "@/lib/excel/build-hedging-excel";
 import { EXPORT_TABS } from "@/lib/exports/tab-specs";
+import { isPriceable, toDraft } from "@/lib/inputs/draft";
 import { outputTables, specCells } from "@/lib/tables";
 
-import { G0_OPTIONS, g0Inputs, run } from "../golden/cases";
+import { G0_OPTIONS, g0Inputs } from "../golden/cases";
 import saved from "../golden/fixtures/workbook-values.json";
 
 const OUTPUT_TABS = ["summary", "pricer", "product", "vega-hedge", "margin"] as const;
 const WB = saved as Record<string, Record<string, number | string>>;
 
 async function exported() {
-  const r = run(g0Inputs(), undefined, G0_OPTIONS);
+  // The reference case as the Inputs page holds it, priced as Run prices it: every sheet, the Audit sheet too, reads its payoff rows and positions.
+  const draft = toDraft(g0Inputs());
+  if (!isPriceable(draft)) throw new Error("The G0 draft has a blank underlying or position type.");
+  const r = computeHedgingSheet(draft, seedMarketData(), G0_OPTIONS);
+  if (!r.ok) throw new Error(r.errors.map((e) => e.message).join("; "));
   const wb = new ExcelJS.Workbook();
   buildHedgingExcel(wb, r, null);
   const reopened = new ExcelJS.Workbook();

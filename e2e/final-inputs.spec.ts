@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { fillBlank } from "./blank/helpers";
+import { fillBlank, fillValue } from "./blank/helpers";
 import { expect, test } from "./fixtures";
 import { settle } from "./responsive/helpers";
 
@@ -128,7 +128,7 @@ async function expectSound(page: Page) {
 }
 
 async function expectOneChipTopRight(page: Page, text: "Calculated" | "Edited") {
-  const card = page.getByTestId("group-6");
+  const card = page.getByTestId("group-7");
   await expect(card.getByText(/^(Calculated|Edited)$/)).toHaveCount(1);
   const chip = page.getByTestId("daily-vol-status");
   await expect(chip).toHaveText(text);
@@ -159,7 +159,7 @@ for (const width of WIDTHS) {
     test("the Expiries header: Monthly, Quarterly and Bulk Edit stay inside the card, each on one line, wrapping whole to the right", async ({ page, inputs }) => {
       await inputs.goto();
       await settle(page);
-      const m = await page.getByTestId("group-2").evaluate((card) => {
+      const m = await page.getByTestId("group-5").evaluate((card) => {
         const head = card.querySelector("header")!;
         const box = card.getBoundingClientRect();
         const actions = [...head.querySelectorAll<HTMLButtonElement>(".inputs-card-actions button")];
@@ -212,7 +212,7 @@ for (const width of WIDTHS) {
       await inputs.goto("blank");
       await expectSound(page);
       await expect(page.getByTestId("group-2-locked")).toHaveText("Complete Step 1 First");
-      for (const step of [2, 3, 4, 5, 6, 7]) {
+      for (const step of [2, 3, 4, 5, 6, 7, 8]) {
         const card = page.getByTestId(`group-${step}`);
         const box = (await card.boundingBox())!;
         // Phones have no room for the title and the chip side by side on the longest titles.
@@ -222,7 +222,8 @@ for (const width of WIDTHS) {
 
       await inputs.fill("input-underlying", "Sensex");
       await inputs.fill("input-valuationDate", "2026-10-28");
-      await expect(page.getByTestId("expiries-empty")).toHaveText("Select Number Of Expiry Dates");
+      await expect(page.getByTestId("group-2")).not.toHaveAttribute("data-locked");
+      await expect(page.getByTestId("group-3-locked")).toHaveText("Complete Step 2 First");
       await expectSound(page);
 
       await fillBlank(inputs);
@@ -274,15 +275,29 @@ test.describe("Final Inputs at 1440 px", () => {
       return { rows: new Set(tops).size, fields: tops.length };
     });
 
-  test("Rates, Product Terms and Volatility each fit one row, with Underlying And Market", async ({ page, inputs }) => {
+  test("Product Terms: every row of controls reaches the card's right edge", async ({ page, inputs }) => {
     await inputs.goto();
-    for (const step of [1, 4, 5, 6]) expect((await rowsOf(page, step)).rows, `group ${step}`).toBe(1);
+    await settle(page);
+    expect((await measure(page)).vacant.filter((v) => v.startsWith("group-2"))).toEqual([]);
+  });
+
+  test("Option Positions: one status chip for the card, or one in the Quantity heading", async ({ page, inputs }) => {
+    await inputs.goto();
+    await settle(page);
+    expect((await measure(page)).statusChips[3]).toBeLessThanOrEqual(1);
+  });
+
+  test("Rates and Volatility each fit one row, with Underlying And Market; Product Terms takes two", async ({ page, inputs }) => {
+    await inputs.goto();
+    for (const step of [1, 6, 7]) expect((await rowsOf(page, step)).rows, `group ${step}`).toBe(1);
+    // Product Terms holds the Start Level rule on a second row.
+    expect((await rowsOf(page, 2)).rows, "group 2").toBe(2);
     const tiles = (await page.getByTestId("start-level").boundingBox())!;
     const spot = (await inputs.field("spot").boundingBox())!;
     expect(tiles.y, "Start Level on the Spot's row").toBeLessThan(spot.y + spot.height);
     await expect(page.getByTestId("spot-fetched-at")).toHaveText(/^\d{1,2}:\d{2} (am|pm) IST$/);
-    // Six fields across: Margin And Desk Terms is 12 fields on 2 rows.
-    expect(await rowsOf(page, 7)).toEqual({ rows: 2, fields: 12 });
+    // Six fields across: Margin And Desk Terms, its rule choices included, is 15 fields on 3 rows.
+    expect(await rowsOf(page, 8)).toEqual({ rows: 3, fields: 15 });
   });
 
   test("expiries: the count and hedge dropdown on one row, then 6 equal date cards on the next, dates as 26-Sep-2030, snapping kept", async ({ page, inputs }) => {
@@ -306,7 +321,7 @@ test.describe("Final Inputs at 1440 px", () => {
     for (const i of [0, 1, 2, 3, 4, 5]) await expect(page.getByTestId(`expiry-role-${i}`)).toHaveText("Observation");
     await expect(page.getByRole("textbox", { name: "Expiry 3 · Observation And Hedge Option Expiry" })).toBeVisible();
     await expect(inputs.field("hedgeExpiryIndex").locator("option:checked")).toHaveText("Median · Expiry 3");
-    await expect(page.locator("#group-2")).toContainText("The Median Expiry Unless Picked");
+    await expect(page.locator("#group-5")).toContainText("The Median Expiry Unless Picked");
     await expect(inputs.field("expiryDates-2")).toHaveValue("26-Sep-2030");
     await inputs.fill("expiryDates-0", "2030-04-01");
     await expect(inputs.field("expiryDates-0")).toHaveValue("25-Apr-2030");
@@ -361,50 +376,63 @@ test.describe("Final Inputs at 1440 px", () => {
     await expect(open).toBeFocused();
   });
 
-  test("strikes and spreads: full-width tables, one toggle per choice, the Calculated chip once in the Participation Rate heading", async ({ page, inputs }) => {
+  test("payoff rows and positions: full-width tables, one toggle per choice, the Calculated chip once on the Coupon's Spread", async ({ page, inputs }) => {
     await inputs.goto();
-    const group = (await page.getByTestId("group-3").boundingBox())!;
-    const row = (await page.getByTestId("strike-row-0").boundingBox())!;
-    expect(row.width / group.width).toBeGreaterThan(0.97);
-    expect(row.height).toBeGreaterThanOrEqual(36);
-    expect(row.height).toBeLessThanOrEqual(44);
-    await expect(page.getByTestId("strike-row-0").getByRole("radiogroup")).toHaveCount(2);
-    const heading = page.getByRole("columnheader", { name: /Participation Rate/ });
-    await expect(heading.getByTestId("spread-1-participation-status")).toHaveText("Calculated");
+    for (const [step, rowId] of [[3, "payoff-row-0"], [4, "position-row-0"]] as const) {
+      const group = (await page.getByTestId(`group-${step}`).boundingBox())!;
+      const row = (await page.getByTestId(rowId).boundingBox())!;
+      expect(row.width / group.width, rowId).toBeGreaterThan(0.97);
+      expect(row.height, rowId).toBeGreaterThanOrEqual(36);
+      expect(row.height, rowId).toBeLessThanOrEqual(44);
+    }
+    await expect(page.getByTestId("position-row-0").getByRole("radiogroup")).toHaveCount(2);
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
     await expect(page.getByTestId("group-3").getByText(/^(Calculated|Edited)$/)).toHaveCount(1);
-    for (const h of ["Strike", "Level %", "Level In Points", "Option Type", "Buy Or Sell", "Units", "Spread", "Buy Level %", "Sell Level %", "Pays"]) {
+    for (const h of ["Row", "Kind", "Lower % · Level %", "Upper % · Band", "Participation · Slope · Size", "Pays", "Position", "Strike %", "Level In Points", "Put, Call Or Futures", "Buy Or Sell", "Quantity", "Override", "Bid Or Offer"]) {
       await expect(page.getByRole("columnheader", { name: h, exact: true })).toBeVisible();
     }
-    // Units line up on the right, whatever their sign.
-    const align = await page.getByTestId("strike-units-0").evaluate((e) => {
+    // Quantities line up on the right.
+    const align = await page.getByTestId("input-positions-0-quantity").evaluate((e) => {
       const range = document.createRange();
       range.selectNodeContents(e);
       return { gap: e.getBoundingClientRect().right - range.getBoundingClientRect().right, text: e.textContent };
     });
-    expect(align.text).toMatch(/^-\d+\.\d{3}$/);
+    expect(align.text).toMatch(/^\d+\.\d+$/);
     expect(align.gap).toBeLessThanOrEqual(14);
   });
 
-  test("Blank Inputs: Select Number Of Strikes is one slim row, then the same tables with - placeholders", async ({ page, inputs }) => {
+  test("Blank Inputs: No Payoff Rows and no positions are slim rows, then rows with - placeholders", async ({ page, inputs }) => {
     await inputs.goto("blank");
-    await inputs.fill("input-underlying", "Sensex");
-    await inputs.fill("input-valuationDate", "2026-10-28");
-    await inputs.fill("input-expiryCount", "1");
-    await inputs.fill("input-expiryDates-0", "2030-04-25");
-    const slim = page.getByTestId("strikes-empty");
-    await expect(slim).toHaveText("Select Number Of Strikes");
-    expect((await slim.boundingBox())!.height).toBeLessThanOrEqual(44);
-    await inputs.fill("input-spreadCount", "1");
-    await expect(slim).toHaveCount(0);
-    await expect(inputs.field("strikePercents-0")).toHaveAttribute("placeholder", "-");
-    await expect(inputs.field("participations-0")).toHaveAttribute("placeholder", "-");
+    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift"]) await inputs.fill(id, fillValue(id)!);
+    for (const id of ["payoff-empty", "positions-empty"]) {
+      const slim = page.getByTestId(id);
+      await expect(slim).toBeVisible();
+      expect((await slim.boundingBox())!.height, id).toBeLessThanOrEqual(44);
+    }
+    await page.getByTestId("payoff-add-spread").click();
+    await expect(page.getByTestId("payoff-empty")).toHaveCount(0);
+    await expect(inputs.field("payoffRows-0-lower")).toHaveAttribute("placeholder", "-");
+    await page.getByTestId("payoff-remove-0").click();
+    await page.getByTestId("positions-add").click();
+    await expect(page.getByTestId("positions-empty")).toHaveCount(0);
+    await expect(inputs.field("positions-0-percent")).toHaveAttribute("placeholder", "-");
   });
 
-  test("the spot and the strike points group the same way and percent fields keep their unit inside", async ({ page, inputs }) => {
+  test("a Spread's empty Participation waits for a number until From Coupon hands it to the Coupon", async ({ page, inputs }) => {
+    await inputs.goto("blank");
+    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift"]) await inputs.fill(id, fillValue(id)!);
+    await page.getByTestId("payoff-add-spread").click();
+    await expect(inputs.field("payoffRows-0-participation")).toHaveAttribute("placeholder", "-");
+    await page.getByTestId("payoff-0-from-coupon").click();
+    await expect(inputs.field("payoffRows-0-participation")).toHaveAttribute("placeholder", "Coupon");
+    await expect(page.getByTestId("payoff-0-participation-status")).toHaveText("Calculated");
+  });
+
+  test("the spot and the position points group the same way and percent fields keep their unit inside", async ({ page, inputs }) => {
     await inputs.goto();
     await inputs.fill("spot", "74151.04");
     await expect(inputs.field("spot")).toHaveValue("74,151.04");
-    await expect(inputs.field("strikeLevel-0")).toHaveValue(/^\d{3},\d{3}$/);
+    await expect(inputs.field("positions-0-level")).toHaveValue(/^\d{3},\d{3}$/);
     await expect(inputs.field("nbfcRate")).toHaveValue("8.000");
     const field = (await inputs.field("nbfcRate").boundingBox())!;
     const unit = (await inputs.field("nbfcRate").locator("xpath=following-sibling::span").boundingBox())!;
@@ -420,5 +448,15 @@ test.describe("Final Inputs at 1440 px", () => {
     const toast = (await page.getByTestId("desk-toast").boundingBox())!;
     expect(toast.y + toast.height).toBeLessThanOrEqual(bar.y + 1);
     expect(1440 - (toast.x + toast.width)).toBeLessThanOrEqual(24.5);
+  });
+});
+
+test.describe("Final Inputs at 1280 px", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("Payoff Terms: every label is shown whole", async ({ page, inputs }) => {
+    await inputs.goto();
+    await settle(page);
+    expect((await measure(page)).clipped).toEqual([]);
   });
 });

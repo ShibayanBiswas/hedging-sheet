@@ -258,6 +258,20 @@ For performance p, coupon C, protection P, decay D, floor performance f and floo
 
 Payoff levels are every strike, the point just below protection, zero, and every 5% between.
 
+### Any product: payoff rows and positions
+
+The payoff above is G0's. Any product is priced from Payoff Terms, rows of Spread, Slope and Step, and free Option Positions;
+units at each strike are the slope above less the slope below, on the rupee strikes, and the cash part A − 1 is the goal seek's
+target. [Payoff Terms](payoff-terms.md) has the rule and the checks. Three decisions, from the six reference workbooks:
+
+- **Priced as the rows say.** The engine replicates exactly what the payoff rows describe, with no judgement of the product. The
+  Nifty Ranger (workbook 6) is priced with its 1:1 give-back from +45%, so the coupon is gone at about +117% and the client loses
+  principal above that, to −83% from +200%, as the workbook's book does.
+- **The option book is the truth.** Below −80% the Range Bound Magnifier (workbook 4) keeps losing at 0.25 per point. The
+  workbook's Product Description formula rises again there, a spreadsheet artefact; its golden test skips those cells.
+- **Premium grows at the Premium Growth Rate.** PIP's Pricer (workbook 3) grows the premium at the NBFC rate, a workbook typo. The
+  app uses the Premium Growth Rate; the golden fixture feeds the NBFC rate as PIP's premium rate only to reproduce the saved values.
+
 ## Regression and live tie-outs
 
 `tests/regression.test.ts` keeps one frozen fixture with hand-checked numbers. It does not read the saved sheet file. Because the expiry rule now gives different dates, the fixture passes explicit dates: 31-Jan-2030, 25-Apr-2030, 25-Jul-2030, 31-Oct-2030, 30-Jan-2031 and 24-Apr-2031. It also pins Forward Growth at 5.50%. The saved sheet's spot is 76,799; 76,835.78 is the surface's 100% anchor. Both give a start level of 77,300 and a hedge strike of 76,800.

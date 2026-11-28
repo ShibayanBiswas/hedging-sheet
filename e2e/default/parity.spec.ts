@@ -18,7 +18,7 @@ test.describe("Default Values parity", () => {
     await expect(inputs.field("spot")).toHaveValue("76,835.78");
     await expect(inputs.field("valuationDate")).toHaveValue("28-Oct-2026");
     const empty = await page.locator('main input[data-testid^="input-"]:not([type="checkbox"])').evaluateAll((els) =>
-      els.filter((e) => !(e as HTMLInputElement).value && !["input-participations-1", "input-newStrike"].includes((e as HTMLInputElement).dataset.testid ?? "")).map((e) => (e as HTMLInputElement).dataset.testid),
+      els.filter((e) => !(e as HTMLInputElement).value).map((e) => (e as HTMLInputElement).dataset.testid),
     );
     expect(empty).toEqual([]);
   });

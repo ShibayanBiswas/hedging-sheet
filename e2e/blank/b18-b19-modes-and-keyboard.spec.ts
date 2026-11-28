@@ -23,9 +23,10 @@ test.describe("B18 Mode switching", () => {
     await inputs.run();
     await nav.go("inputs");
     await inputs.setMode("blank");
-    const values = await page.locator('main input[data-testid^="input-"]:not([type="checkbox"]):not([data-testid="input-spreadCount-input"])').evaluateAll((els) =>
-      els.map((e) => (e as HTMLInputElement).value).filter(Boolean),
-    );
+    // The Start Level's rounding step and offset keep their neutral rule values, 100 points and none.
+    const values = await page
+      .locator('main input[data-testid^="input-"]:not([type="checkbox"]):not([data-testid="input-startLevelRounding"]):not([data-testid="input-startLevelOffset"])')
+      .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value).filter(Boolean));
     expect(values).toEqual([]);
     await outputs.summary.open();
     await outputs.summary.expectGate();

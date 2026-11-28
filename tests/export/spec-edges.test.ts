@@ -8,7 +8,7 @@ import { excelCellDisplayLength } from "@/lib/excel/export-theme";
 import { tabSpecs } from "@/lib/exports/tab-specs";
 import { blankInputs, type DeskInputs } from "@/lib/inputs/draft";
 
-import { fixtureInputs } from "../helpers/fixture";
+import { fixtureDraft } from "../helpers/draft-run";
 import { numbersIn } from "../golden/independent";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -45,14 +45,15 @@ describe("Inputs tab export", () => {
   });
 
   it("names a typed hedge strike, an edited volatility, Calls and Sells", () => {
-    const inputs = { ...fixtureInputs({ strikeOptionTypes: ["C", "P", "C", "P", "P", "P"] }), hedgeStrikeAuto: false, dailyVolSource: "overridden" } as DeskInputs;
+    const inputs = { ...fixtureDraft({ strikeOptionTypes: ["C", "P", "C", "P", "P", "P"] }), hedgeStrikeAuto: false, dailyVolSource: "overridden" } as DeskInputs;
     const { json } = read(tabSpecs("inputs", { result: null, inputs, market: seedMarketData() }));
     for (const word of ["Typed", "Edited", "Call", "Put", "Buy", "Sell"]) expect(json).toContain(`"${word}"`);
   });
 
-  it("a half typed strike row exports dashes for what is missing", () => {
-    const base = fixtureInputs() as DeskInputs;
-    const inputs = { ...base, spot: Number.NaN, strikeOptionTypes: base.strikeOptionTypes.map(() => ""), strikeSides: base.strikeSides.map(() => ""), expiryDates: ["", ...base.expiryDates.slice(1)] } as DeskInputs;
+  it("a half typed position row exports dashes for what is missing", () => {
+    const base: DeskInputs = fixtureDraft();
+    const positions = base.positions.map((p) => ({ ...p, type: "" as const, side: "" as const }));
+    const inputs = { ...base, spot: Number.NaN, positions, expiryDates: ["", ...base.expiryDates.slice(1)] };
     const { bad } = read(tabSpecs("inputs", { result: null, inputs, market: seedMarketData() }));
     expect(bad).toEqual([]);
   });
@@ -60,7 +61,7 @@ describe("Inputs tab export", () => {
 
 describe("Market Data tab export", () => {
   it("a surface with no anchors, no 55% column and no Pricing Params exports dashes, and names the Offer side", () => {
-    const { json, bad } = read(tabSpecs("market-data", { result: null, inputs: fixtureInputs() as DeskInputs, market: bareMarket() }));
+    const { json, bad } = read(tabSpecs("market-data", { result: null, inputs: fixtureDraft(), market: bareMarket() }));
     expect(bad).toEqual([]);
     expect(json).toContain('"Offer"');
   });

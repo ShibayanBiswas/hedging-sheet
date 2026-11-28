@@ -7,10 +7,11 @@ import { hedgingExportFilename } from "@/lib/excel/excel-runtime";
 import { EXCEL_THEME } from "@/lib/excel/export-theme";
 import { titleCaseViolations } from "@/lib/format/title-case";
 
-import { priced } from "../helpers/fixture";
+import { pricedDraft } from "../helpers/draft-run";
 
+// The downloads read a run's inputs as the Inputs page holds them: payoff rows and positions.
 function result(): HedgingResult {
-  return priced();
+  return pricedDraft();
 }
 
 /** Find the cell to the right of a label, or the value under a header in the next row. */
@@ -47,7 +48,7 @@ function columnValues(sheet: ExcelJS.Worksheet, header: string): ExcelJS.CellVal
 describe("Excel number formats", () => {
   it("show at most 3 decimals on every numeric cell of every sheet", () => {
     const wb = new ExcelJS.Workbook();
-    buildHedgingExcel(wb, priced({ strikeOptionTypes: ["C", "P", "C", "P", "P", "P"] }), null);
+    buildHedgingExcel(wb, pricedDraft({ strikeOptionTypes: ["C", "P", "C", "P", "P", "P"] }), null);
     const wide: string[] = [];
     let numbers = 0;
     wb.eachSheet((ws) =>

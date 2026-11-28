@@ -7,7 +7,7 @@ import { tabSpecs } from "@/lib/exports/tab-specs";
 import type { DeskInputs } from "@/lib/inputs/draft";
 import { tabPdfProps } from "@/lib/pdf/tab-pdf-props";
 
-import { fixtureInputs, priced } from "../helpers/fixture";
+import { fixtureDraft, pricedDraft } from "../helpers/draft-run";
 
 const market = seedMarketData();
 const history = { observations: 245, from: "2025-10-27", to: "2026-10-26" };
@@ -21,7 +21,8 @@ const volatilityDescription = (specs: ReturnType<typeof tabSpecs>) => {
 };
 
 describe("Logic Atlas export names the volatility source as the page does", () => {
-  const calculated = fixtureInputs() as DeskInputs;
+  // The downloads read a run's inputs as the Inputs page holds them: payoff rows and positions.
+  const calculated = fixtureDraft();
 
   it("the specs say calculated from the history for a calculated volatility", () => {
     expect(calculated.dailyVolSource).toBe("calculated");
@@ -40,7 +41,7 @@ describe("Logic Atlas export names the volatility source as the page does", () =
 
   it("the Excel Logic Atlas sheet carries the same words", () => {
     const wb = new ExcelJS.Workbook();
-    buildHedgingExcel(wb, priced(), null, { market, history, runAt: "28-Oct-2026 · 10:00:00 am IST" });
+    buildHedgingExcel(wb, pricedDraft(), null, { market, history, runAt: "28-Oct-2026 · 10:00:00 am IST" });
     const texts: string[] = [];
     wb.getWorksheet("Logic Atlas")!.eachRow((row) => row.eachCell((cell) => texts.push(String(cell.value))));
     expect(texts.join(" ")).toContain(CALCULATED);
