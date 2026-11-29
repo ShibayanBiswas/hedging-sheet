@@ -62,7 +62,7 @@ function measure(page: Page, tab: TabId) {
       const group = groups[0]!;
       const buttons = [...group.querySelectorAll("button")].filter(shown);
       const ids = buttons.map((b) => b.dataset.testid);
-      const want = [...(tab === "inputs" ? ["reset-inputs"] : []), "download-excel", `download-pdf-${tab}`];
+      const want = [...(tab === "inputs" ? ["reset-inputs"] : []), ...(tab === "logic-atlas" ? ["download-guide"] : []), "download-excel", `download-pdf-${tab}`];
       if (ids.join() !== want.join()) out.push(`actions are ${ids.join()}, want ${want.join()}`);
       for (const b of buttons) {
         if (!b.querySelector("svg")) out.push(`${name(b)} has no icon`);

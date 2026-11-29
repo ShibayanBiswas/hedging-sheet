@@ -33,11 +33,11 @@ export default function LogicAtlasPage() {
             <h1 className="intel-hero-title">Logic Atlas</h1>
           </div>
           <TabActions tab="logic-atlas">
-            <GuideButton />
             <span className={cn("hs-chip", staleInputs && "hs-chip-maroon")} data-testid="atlas-status">
               <StatusIcon className="icon-xs" aria-hidden />
               {status}
             </span>
+            <GuideButton />
           </TabActions>
         </div>
         <p className="intel-hero-sub relative z-10">
