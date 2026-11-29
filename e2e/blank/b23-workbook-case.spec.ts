@@ -263,11 +263,13 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     await outputs.summary.expectGate();
   });
 
-  test("B23.2 Default Values with the workbook's date, close, volatility and hedge strike, and Bulk Edit for the expiries and positions, gives the same outputs", async ({ page, inputs }, testInfo) => {
+  test("B23.2 Default Values with the workbook's date, close, volatility, Premium Growth Rate and hedge strike, and Bulk Edit for the expiries and positions, gives the same outputs", async ({ page, inputs }, testInfo) => {
     chromiumOnly(testInfo);
     test.setTimeout(600_000);
     await inputs.goto();
-    for (const id of ["input-valuationDate", "input-spot", "input-hedgeStrike", "input-dailyVol"]) await inputs.fill(id, value(id));
+    // Summary C5 = H69 + 1%: the workbook's own H69 is 5.5%, where the built in grid's August 2026 row is 4.45%, so the
+    // Premium Growth Rate the page links for 04-Aug-2026 is 5.45%. The workbook's 6.5% is typed, as its volatility is.
+    for (const id of ["input-valuationDate", "input-spot", "input-hedgeStrike", "input-dailyVol", "input-premiumRate"]) await inputs.fill(id, value(id));
 
     // Quarterly From First Expiry: Expiry 1 typed as the H4 helper date moves to 31-Jan-2030, then every 3 months is C12 to H12.
     await inputs.fill("input-expiryDates-0", value("input-expiryDates-0"));
