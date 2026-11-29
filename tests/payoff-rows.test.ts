@@ -7,7 +7,7 @@ import { buildStrikes, legacyPayoffRows, startLevel, strikeUnits, validateStruct
 import type { HedgeInputs, HedgingResult, OptionPosition, PayoffRow, PricingInputs } from "@/lib/engine/types";
 
 /**
- * The payoff rows and the units rule (docs/payoff-terms.md): units at a strike = slope above − slope below, on the rupee strikes.
+ * The payoff rows and the units rule (docs/MANUAL.md): units at a strike = slope above − slope below, on the rupee strikes.
  */
 const market = seedMarketData();
 const G0_OPTIONS = { forwardGrowth: 0.055 };

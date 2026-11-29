@@ -154,7 +154,7 @@ test.describe("Default Values mode", () => {
     await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
     await page.getByTestId("payoff-add-spread").click();
     await expect(page.getByTestId("payoff-row-5")).toBeVisible();
-    await expect(page.getByTestId("payoff-kind-5")).toHaveText("Spread");
+    await expect(page.getByTestId("payoff-kind-5")).toHaveValue("spread");
     // The new Spread, 100% to 110%, bends the payoff where no position sits: that shows under the positions, with no popup.
     await expectMissingKink(inputs, "100%");
     await page.getByTestId("payoff-remove-5").click();

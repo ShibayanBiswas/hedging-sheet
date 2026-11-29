@@ -79,7 +79,7 @@ describe("Payoff Terms and Option Positions on the Inputs page", () => {
 
   it("starts with G0's five payoff rows and six positions whose quantities follow the payoff", async () => {
     await renderDesk();
-    expect(rows().map((_, i) => screen.getByTestId(`payoff-kind-${i}`).textContent)).toEqual(["Spread", "Spread", "Step", "Slope", "Slope"]);
+    expect(rows().map((_, i) => (screen.getByTestId(`payoff-kind-${i}`) as HTMLSelectElement).value)).toEqual(["spread", "spread", "step", "slope", "slope"]);
     expect(screen.getByTestId("positions-chip")).toHaveTextContent("6 Positions");
     expect(positions().map((_, i) => position(i))).toEqual(G0);
     // The Override switch is the row's one status: off, the quantity follows the payoff.
@@ -90,7 +90,7 @@ describe("Payoff Terms and Option Positions on the Inputs page", () => {
     await renderDesk();
     fireEvent.click(screen.getByTestId("payoff-add-step"));
     expect(rows()).toHaveLength(6);
-    expect(screen.getByTestId("payoff-kind-5")).toHaveTextContent("Step");
+    expect(screen.getByTestId("payoff-kind-5")).toHaveValue("step");
     fireEvent.click(screen.getByTestId("payoff-remove-5"));
     expect(rows()).toHaveLength(5);
     // A new position in Default Values is a Put at 100%; no kink there, so the payoff gives it no quantity and no side.

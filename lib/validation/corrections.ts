@@ -16,7 +16,7 @@ import { numberFieldRules, validateDeskInputs, type FieldError, type NumberField
  * the nearest valid value, or the Default Values value where nothing is nearer, and the field says so in a note. Only the field
  * being committed changes. Run Simulation corrects whatever is left the same way, on the field each rule names, so a
  * correctable value never blocks a run; an empty field in Blank Inputs and text that is no number or date still do.
- * docs/input-parameters-guide.md lists every rule with what it corrects to.
+ * docs/MANUAL.md, Corrections, lists the rules with what they correct to.
  */
 
 export type Correction<T> = { value: T; note: string };

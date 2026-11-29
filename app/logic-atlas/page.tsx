@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight, Brain, CheckCircle2, Clock, LineChart, Network, TriangleAlert } from "lucide-react";
 
 import { StageCard } from "@/components/atlas/stage-card";
+import { GuideButton } from "@/components/ui/guide-button";
 import { Panel, SectionTitle } from "@/components/ui/panel";
 import { TabActions } from "@/components/ui/tab-actions";
 import { useDesk } from "@/lib/context/desk-provider";
@@ -32,6 +33,7 @@ export default function LogicAtlasPage() {
             <h1 className="intel-hero-title">Logic Atlas</h1>
           </div>
           <TabActions tab="logic-atlas">
+            <GuideButton />
             <span className={cn("hs-chip", staleInputs && "hs-chip-maroon")} data-testid="atlas-status">
               <StatusIcon className="icon-xs" aria-hidden />
               {status}
@@ -48,10 +50,12 @@ export default function LogicAtlasPage() {
           <SectionTitle icon={Network} subtitle="Every stage in the order the simulation runs it, with what it reads, what it feeds, its rule and its last run.">
             Flows
           </SectionTitle>
-          <div className="atlas-flow">
-            {stages.map((stage, index) => (
-              <StageCard key={stage.id} stage={stage} step={index + 1} titles={titles} pending={lastRun && staleInputs ? "Inputs Changed · Run Again" : "Waiting For Run Simulation"} />
-            ))}
+          <div className="atlas-scroll" role="region" aria-label="Flows, Scrolls Sideways" tabIndex={0} data-testid="atlas-scroll-flows">
+            <div className="atlas-flow">
+              {stages.map((stage, index) => (
+                <StageCard key={stage.id} stage={stage} step={index + 1} titles={titles} pending={lastRun && staleInputs ? "Inputs Changed · Run Again" : "Waiting For Run Simulation"} />
+              ))}
+            </div>
           </div>
         </div>
       </Panel>
@@ -62,15 +66,17 @@ export default function LogicAtlasPage() {
             Insights
           </SectionTitle>
           {insights.length ? (
-            <div className="atlas-grid">
-              {insights.map((insight) => (
-                <article key={insight.id} className="atlas-card atlas-card--insight" data-testid={`insight-${insight.id}`}>
-                  <h3 className="font-ui text-h3 font-bold text-ink">{insight.title}</h3>
-                  <p data-desc className="atlas-card__text">
-                    {insight.text}
-                  </p>
-                </article>
-              ))}
+            <div className="atlas-scroll" role="region" aria-label="Insights, Scrolls Sideways" tabIndex={0} data-testid="atlas-scroll-insights">
+              <div className="atlas-grid">
+                {insights.map((insight) => (
+                  <article key={insight.id} className="atlas-card atlas-card--insight" data-testid={`insight-${insight.id}`}>
+                    <h3 className="font-ui text-h3 font-bold text-ink">{insight.title}</h3>
+                    <p data-desc className="atlas-card__text">
+                      {insight.text}
+                    </p>
+                  </article>
+                ))}
+              </div>
             </div>
           ) : (
             <p className="atlas-empty" data-testid="insights-empty">
@@ -85,32 +91,34 @@ export default function LogicAtlasPage() {
           <SectionTitle icon={LineChart} subtitle="The headline numbers of each result tab.">
             Outputs
           </SectionTitle>
-          <div className="atlas-grid">
-            {outputs.map((o) => (
-              <article key={o.tab} className="atlas-card atlas-card--output" data-testid={`output-${o.tab}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-ui text-h3 font-bold text-ink">{o.title}</h3>
-                  <Link href={o.href} className="btn-animated btn-motion btn-ghost btn-compact inline-flex shrink-0 items-center gap-1" aria-label={`Open ${o.title}`} data-testid={`output-${o.tab}-open`}>
-                    <span className="relative z-10 inline-flex items-center gap-1">
-                      Open
-                      <ArrowUpRight className="icon-xs" aria-hidden />
-                    </span>
-                  </Link>
-                </div>
-                {o.values.length ? (
-                  <dl className="atlas-values">
-                    {o.values.map((v) => (
-                      <div key={v.label} className="atlas-value">
-                        <dt>{v.label}</dt>
-                        <dd className="tabular-nums">{v.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : (
-                  <p className="text-muted">{lastRun && staleInputs ? "Inputs Changed · Run Again" : "Waiting For Run Simulation"}</p>
-                )}
-              </article>
-            ))}
+          <div className="atlas-scroll" role="region" aria-label="Outputs, Scrolls Sideways" tabIndex={0} data-testid="atlas-scroll-outputs">
+            <div className="atlas-grid">
+              {outputs.map((o) => (
+                <article key={o.tab} className="atlas-card atlas-card--output" data-testid={`output-${o.tab}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-ui text-h3 font-bold text-ink">{o.title}</h3>
+                    <Link href={o.href} className="btn-animated btn-motion btn-ghost btn-compact inline-flex shrink-0 items-center gap-1" aria-label={`Open ${o.title}`} data-testid={`output-${o.tab}-open`}>
+                      <span className="relative z-10 inline-flex items-center gap-1">
+                        Open
+                        <ArrowUpRight className="icon-xs" aria-hidden />
+                      </span>
+                    </Link>
+                  </div>
+                  {o.values.length ? (
+                    <dl className="atlas-values">
+                      {o.values.map((v) => (
+                        <div key={v.label} className="atlas-value">
+                          <dt>{v.label}</dt>
+                          <dd className="tabular-nums">{v.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="text-muted">{lastRun && staleInputs ? "Inputs Changed · Run Again" : "Waiting For Run Simulation"}</p>
+                  )}
+                </article>
+              ))}
+          </div>
           </div>
         </div>
       </Panel>

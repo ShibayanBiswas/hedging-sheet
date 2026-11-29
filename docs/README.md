@@ -1,14 +1,14 @@
 # Hedging Sheet Docs
 
+**[Manual](MANUAL.md)**: the user manual, also the Guide PDF on the Logic Atlas. Every Inputs field in page order, Payoff Terms to option positions step by step, any option structure, common mistakes, and what can and cannot be replicated, with worked examples.
+
 | Doc | What it covers |
 |---|---|
 | [01 Architecture](01-architecture.md) | Stack, layers, state and the Run Simulation flow, the database design, the caching policy, design system, copy rules |
 | [02 Calculation Logic](02-calculation-logic.md) | Every sheet formula mapped to the engine function, with cell references |
 | [03 Pricer Logic](03-pricer-logic.md) | The Pricer tab: layout, legs, volatility overrides, Bid or Offer |
 | [04 Input Files](04-input-files.md) | The vol surface upload layout and the surface parameters |
-| [05 MongoDB and Seed](05-mongodb-and-seed.md) | What is stored, the shared surface, the seed fallback and the database scripts |
-| [Input Parameters Guide](input-parameters-guide.md) | Every Inputs field: meaning, default, rule, Blank Inputs behaviour and where the engine reads it |
-| [Market Data Parameters Guide](market-data-parameters-guide.md) | The surface shared with the Unwinding Calculator, upload and reload, every Surface Parameter, dividends and the collections |
+| [05 MongoDB and Seed](05-mongodb-and-seed.md) | What is stored, the shared surface and every Market Data parameter, the seed fallback and the database scripts |
 | [06 Routes and UI](06-routes-and-ui.md) | Shell, tabs, Inputs sections, popups, output tabs and API routes |
 | [07 Testing and Debug](07-testing-debug.md) | Test commands, reports, CI, the edge case tests and the pipeline trace |
 | [08 Changelog](08-changelog.md) | Every round's changes, newest first |

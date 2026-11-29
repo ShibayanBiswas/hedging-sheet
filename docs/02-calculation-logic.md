@@ -262,7 +262,7 @@ Payoff levels are every strike, the point just below protection, zero, and every
 
 The payoff above is G0's. Any product is priced from Payoff Terms, rows of Spread, Slope and Step, and free Option Positions;
 units at each strike are the slope above less the slope below, on the rupee strikes, and the cash part A − 1 is the goal seek's
-target. [Payoff Terms](payoff-terms.md) has the rule and the checks. Three decisions, from the six reference workbooks:
+target. [the Manual](MANUAL.md) has the rule and the checks. Three decisions, from the six reference workbooks:
 
 - **Priced as the rows say.** The engine replicates exactly what the payoff rows describe, with no judgement of the product. The
   Nifty Ranger (workbook 6) is priced with its 1:1 give-back from +45%, so the coupon is gone at about +117% and the client loses
@@ -271,6 +271,14 @@ target. [Payoff Terms](payoff-terms.md) has the rule and the checks. Three decis
   workbook's Product Description formula rises again there, a spreadsheet artefact; its golden test skips those cells.
 - **Premium grows at the Premium Growth Rate.** PIP's Pricer (workbook 3) grows the premium at the NBFC rate, a workbook typo. The
   app uses the Premium Growth Rate; the golden fixture feeds the NBFC rate as PIP's premium rate only to reproduce the saved values.
+
+Every position is held in equal parts at every observation expiry, so the book pays the average of the payoff at each expiry:
+exactly an average of returns, and the desk's strip hedge of a payoff on the average level, for any count from 1 to 120 at any
+spacing (`tests/averaging.test.ts`). Static options on one index replicate any payoff of the final level, or of the levels at the
+expiries averaged; path dependent features (autocalls, barriers watched every day, lookbacks, cliquets, baskets, memory coupons,
+range accruals) cannot be, and the Manual names the nearest approximation of each. `tests/catalog.test.ts` builds 32 products
+through the rows and positions against their own formulas from 0% to 300%, and `tests/golden/workbook-payoffs.test.ts` tests the
+payoff of G0, G1 and the six workbooks against their Product Description formulas and their own saved books.
 
 ## Regression and live tie-outs
 

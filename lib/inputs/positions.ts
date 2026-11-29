@@ -30,6 +30,36 @@ export function setRow(rows: DeskRow[], i: number, patch: Partial<DeskRow>): Des
   return rows.map((r, j) => (j === i ? ({ ...r, ...patch } as DeskRow) : r));
 }
 
+/** Moves a row up one place; the order never changes the payoff, only how the rows read. */
+export function moveRowUp(rows: DeskRow[], i: number): DeskRow[] {
+  if (i <= 0 || i >= rows.length) return rows;
+  const out = [...rows];
+  [out[i - 1], out[i]] = [out[i]!, out[i - 1]!];
+  return out;
+}
+
+/**
+ * A row as another kind, keeping what it pays in the book where it can: a Spread and a Slope over the same range swap their
+ * participation and slope; a Step becomes the Spread or Slope of its band at size ÷ band; a Spread or Slope becomes the Step at
+ * its Upper with its range as the band and its pay as the size. A number the new kind cannot take from the old is left blank.
+ */
+export function setRowKind(rows: DeskRow[], i: number, kind: RowKind): DeskRow[] {
+  const r = rows[i];
+  if (!r || r.kind === kind) return rows;
+  const lower = r.kind === "step" ? r.level - r.band : r.lower;
+  const upper = r.kind === "step" ? r.level : r.upper;
+  const rate = r.kind === "spread" ? r.participation : r.kind === "slope" ? r.slope : r.band > 0 ? r.size / (r.band / 100) : NaN;
+  const finite = (x: number | null | undefined) => (x != null && Number.isFinite(x) ? x : NaN);
+  let next: DeskRow;
+  if (kind === "spread") next = { kind, lower: lower > 0 ? lower : NaN, upper: finite(upper), participation: rate == null ? NaN : finite(rate) };
+  else if (kind === "slope") next = { kind, lower, upper: upper == null ? null : upper, slope: finite(rate) };
+  else {
+    const width = upper == null ? NaN : upper - lower;
+    next = { kind, level: finite(upper), band: Number.isFinite(width) && width > 0 ? width : DEFAULT_STEP_BAND, size: rate == null ? NaN : finite((rate * width) / 100) };
+  }
+  return rows.map((x, j) => (j === i ? next : x));
+}
+
 /** A new position: a Put at 100% with its quantity from the payoff in Default Values; empty in Blank Inputs. */
 export function newPosition(mode: InputMode): DeskPosition {
   return mode === "blank" ? { percent: NaN, type: "", side: "", quantity: null } : { percent: 100, type: "P", side: "", quantity: null };

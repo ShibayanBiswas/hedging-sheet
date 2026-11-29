@@ -6,7 +6,7 @@ import type { OptionPosition, PayoffAnchor, PayoffRow, PositionType, StrikeRole,
  * Every row adds a slope over a range of levels, as % of the start level, and the rows add up. A position's units are the
  * change in the payoff's slope across its strike, measured on the rupee strikes as the Pricer's row 47 does:
  * units = slope above − slope below. A Put and a Call change the slope by the same +1 per unit, so the rule holds for both.
- * docs/payoff-terms.md has the rule, the sharing between positions at one strike and the proof against the workbooks.
+ * docs/MANUAL.md has the rule, the sharing between positions at one strike and the proof against the workbooks.
  */
 
 export const MAX_POSITIONS = 100;

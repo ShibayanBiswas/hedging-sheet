@@ -1,6 +1,6 @@
 # 10 · Edge Cases
 
-The engine refuses to price any of these, with the message and a How To Fix line; the code is the `code` field of the validation issue, and `npm run verify:edge-cases` prints every one. On the Inputs tab the rules marked Corrected never reach it: a value that breaks one is corrected as it is committed, or by Run Simulation, with a note under its field and no popup ([Input Parameters Guide](input-parameters-guide.md#corrections-what-a-bad-entry-becomes)). The others block the run with a popup.
+The engine refuses to price any of these, with the message and a How To Fix line; the code is the `code` field of the validation issue, and `npm run verify:edge-cases` prints every one. On the Inputs tab the rules marked Corrected never reach it: a value that breaks one is corrected as it is committed, or by Run Simulation, with a note under its field and no popup ([the Manual](MANUAL.md#corrections-what-a-bad-entry-becomes)). The others block the run with a popup.
 
 | Code | When | Fix shown |
 |---|---|---|

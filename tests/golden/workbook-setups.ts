@@ -195,7 +195,7 @@ export const WB6_RANGER: ProductSetup = {
   productName: "Nifty Ranger",
   rows: [
     ...accelerator(ranger, { lower: 100, mid: 108, top: 110, p1: 1, p2: 32, protection: 80, band: 2, decay: 1.4, floor: pct(ranger, 7), floorUnits: 1.4 }),
-    // As priced: a 1:1 give-back from +45%, stopped at +200% by the 300% call. The payoff rows say exactly that; see docs/payoff-terms.md.
+    // As priced: a 1:1 give-back from +45%, stopped at +200% by the 300% call. The payoff rows say exactly that; see docs/MANUAL.md.
     { kind: "slope", lower: 145, upper: 300, slope: -1 },
   ],
   startDirection: "down",

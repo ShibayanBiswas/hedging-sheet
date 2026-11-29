@@ -5,7 +5,7 @@ import type { BidOffer, PricingInputs, HedgingResult, MarketData, MarginRule, Op
 
 /**
  * The six reference hedging workbooks, read from the compact fixtures in ./fixtures (built from copies of the workbooks: see
- * docs/payoff-terms.md). Each test feeds a workbook's own trade date, spot, start level, expiries, notional, tenor, rates, costs,
+ * docs/MANUAL.md). Each test feeds a workbook's own trade date, spot, start level, expiries, notional, tenor, rates, costs,
  * Bid Or Offer per leg, MarketData and Pricing Params, with the Per Expiry forward growth and O2 = N2 + 0.5%, and checks four
  * levels: structure, pricing per column, pots and goal seek, and Day 1 and MTM where the workbook has them.
  */

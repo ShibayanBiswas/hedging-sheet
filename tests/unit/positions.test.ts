@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_POSITIONS } from "@/lib/engine/payoff";
+import { compilePayoff, MAX_POSITIONS } from "@/lib/engine/payoff";
 import { parsePositionPaste } from "@/lib/inputs/bulk";
-import { blankInputs, toDraft, type DeskInputs, type DeskRow } from "@/lib/inputs/draft";
+import { blankInputs, defaultDraft, toDraft, type DeskInputs, type DeskRow } from "@/lib/inputs/draft";
 import {
   addPosition,
   addRow,
   draftCurve,
   draftUnits,
+  moveRowUp,
   newPosition,
   newRow,
   payoffDigest,
@@ -16,6 +17,7 @@ import {
   removeRow,
   rowFilled,
   setRow,
+  setRowKind,
 } from "@/lib/inputs/positions";
 
 import { g0Inputs } from "../golden/cases";
@@ -148,5 +150,39 @@ describe("Bulk Edit Positions", () => {
       { percent: 100, type: "F", side: "", quantity: null },
       { percent: 90, type: "C", side: "B", quantity: 2.5 },
     ]);
+  });
+});
+
+describe("Changing a row's kind and moving it", () => {
+  const book = (rows: Parameters<typeof setRowKind>[0]) => compilePayoff(rows, { kind: "start", value: 0 }, NaN, 10000, true);
+  const at = (rows: Parameters<typeof setRowKind>[0], s: number) => book(rows).bookValue(s);
+
+  it("keeps what the row pays in the book: Spread and Slope swap participation and slope, a Step is its band's ramp", () => {
+    const spread = [{ kind: "spread" as const, lower: 100, upper: 110, participation: 2 }];
+    const slope = setRowKind(spread, 0, "slope");
+    expect(slope[0]).toEqual({ kind: "slope", lower: 100, upper: 110, slope: 2 });
+    const step = setRowKind(spread, 0, "step");
+    expect(step[0]).toEqual({ kind: "step", level: 110, band: 10, size: 0.2 });
+    for (const s of [0.5, 1, 1.05, 1.1, 1.5]) {
+      expect(at(slope, s)).toBeCloseTo(at(spread, s), 12);
+      expect(at(step, s)).toBeCloseTo(at(spread, s), 12);
+    }
+    expect(setRowKind(step, 0, "spread")[0]).toEqual({ kind: "spread", lower: 100, upper: 110, participation: 2 });
+  });
+
+  it("leaves blank what the new kind cannot take: a Slope from 0% has no Spread Lower, an unbounded Slope no Step", () => {
+    expect(setRowKind([{ kind: "slope", lower: 0, upper: 85, slope: 1.6 }], 0, "spread")[0]).toMatchObject({ kind: "spread", upper: 85, participation: 1.6 });
+    expect((setRowKind([{ kind: "slope", lower: 0, upper: 85, slope: 1.6 }], 0, "spread")[0] as { lower: number }).lower).toBeNaN();
+    expect((setRowKind([{ kind: "slope", lower: 100, upper: null, slope: 1 }], 0, "step")[0] as { level: number }).level).toBeNaN();
+    expect((setRowKind([{ kind: "spread", lower: 127, upper: 137, participation: null }], 0, "slope")[0] as { slope: number }).slope).toBeNaN();
+  });
+
+  it("moves a row up, the first stays first, and the payoff does not change", () => {
+    const rows = defaultDraft({ valuationDate: "2026-10-27" }).payoffRows;
+    const moved = moveRowUp(rows, 3);
+    expect(moved[2]).toEqual(rows[3]);
+    expect(moved[3]).toEqual(rows[2]);
+    expect(moveRowUp(rows, 0)).toBe(rows);
+    expect(book(moved).kinks).toEqual(book(rows).kinks);
   });
 });

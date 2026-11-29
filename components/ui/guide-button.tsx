@@ -1,0 +1,49 @@
+"use client";
+
+import { useState } from "react";
+import { BookOpen, Loader2 } from "lucide-react";
+
+import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
+import { formatDate, istTodayYmd } from "@/lib/engine/dates";
+
+/** The file the Guide downloads as. */
+const GUIDE_FILE = "Hedging-Sheet-Guide.pdf";
+
+/** Downloads the manual as a PDF, built in the browser from lib/manual/content.ts as the other PDF exports are. */
+export function GuideButton() {
+  const { toast } = useDeskDialog();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      data-testid="download-guide"
+      disabled={busy}
+      title="How To Input And Replicate Any Option Position Structure As A Structured Product"
+      className="btn-animated btn-motion btn-ghost btn-compact tab-action"
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const [{ createElement }, { pdf }, { GuidePdfDocument }] = await Promise.all([import("react"), import("@react-pdf/renderer"), import("@/lib/pdf/guide-pdf")]);
+          const blob = await pdf(createElement(GuidePdfDocument, { footer: `Hedging Sheet Guide · ${formatDate(istTodayYmd())}` })).toBlob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = GUIDE_FILE;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 2_000);
+        } catch {
+          toast("The Guide Could Not Be Built", { variant: "error" });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <span className="relative z-10 inline-flex items-center gap-2">
+        {busy ? <Loader2 className="icon-sm animate-spin" aria-hidden /> : <BookOpen className="icon-sm" aria-hidden />}
+        Guide
+      </span>
+    </button>
+  );
+}

@@ -1547,9 +1547,9 @@ main:has(.inputs-page),
   min-height: 2.5rem;
 }
 
-/* Payoff Terms: row and remove, kind, two levels, the rate, what it pays. */
+/* Payoff Terms: row with move up and remove, kind, two levels, the rate, what it pays. */
 .payoff-row {
-  grid-template-columns: minmax(5.5rem, 0.7fr) minmax(4.5rem, 0.5fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(11rem, 1.4fr) minmax(5.5rem, 0.8fr);
+  grid-template-columns: minmax(8rem, 0.8fr) minmax(6.5rem, 0.6fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(11rem, 1.4fr) minmax(5.5rem, 0.8fr);
 }
 
 /* Option Positions: position and remove, strike, points, type, side, quantity, override, bid or offer. */
@@ -2017,11 +2017,28 @@ main:has(.inputs-page),
   border: 1px solid var(--ar-border);
 }
 
-/* Logic Atlas: stage cards in a connected flow, 3 a row from 1440 px, 2 from 1024 px, 1 below. */
+/*
+ * Logic Atlas: stage cards in a connected flow, 3 a row from 1440 px, 2 from 1024 px, 1 below. Each section scrolls sideways
+ * rather than clip: a column keeps at least 20 rem, and the text in a card wraps within it.
+ */
+.atlas-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  /* Room for a card's focus ring inside the scroll box. */
+  padding: 2px;
+  margin: -2px;
+}
+
+.atlas-scroll:focus-visible {
+  outline: 2px solid rgb(var(--gold-rgb) / 0.55);
+  outline-offset: 2px;
+}
+
 .atlas-flow,
 .atlas-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(20rem, 1fr);
   gap: var(--space-8) var(--space-8);
 }
 
@@ -2032,14 +2049,14 @@ main:has(.inputs-page),
 @media (min-width: 1024px) {
   .atlas-flow,
   .atlas-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(20rem, 1fr));
   }
 }
 
 @media (min-width: 1440px) {
   .atlas-flow,
   .atlas-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(20rem, 1fr));
   }
 }
 
@@ -2110,6 +2127,7 @@ main:has(.inputs-page),
 }
 
 .atlas-card__text {
+  overflow-wrap: anywhere;
   font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
   font-size: var(--text-body);
   line-height: 1.5;
@@ -2162,6 +2180,7 @@ main:has(.inputs-page),
 
 .atlas-value {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: baseline;
   justify-content: space-between;

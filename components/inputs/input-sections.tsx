@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { CalendarClock, Check, ClipboardPaste, CloudDownload, Coins, Gauge, Layers, LineChart, Percent, Plus, RefreshCw, RotateCcw, ScrollText, Wand2, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, CalendarClock, Check, ClipboardPaste, CloudDownload, Coins, Gauge, Layers, LineChart, Percent, Plus, RefreshCw, RotateCcw, ScrollText, Wand2, X, type LucideIcon } from "lucide-react";
 
 import { BulkEditDialog } from "@/components/inputs/bulk-edit-dialog";
 import { noteTestId, useCorrect } from "@/components/inputs/field-corrections";
@@ -29,9 +29,11 @@ import {
   payoffDigest,
   positionsFromDraft,
   removePosition,
+  moveRowUp,
   removeRow,
   setPosition,
   setRow,
+  setRowKind,
   type RowKind,
 } from "@/lib/inputs/positions";
 import { HEDGE_RULE_TEXT, LEVEL_FIELD, QUOTE_UNDERLYING, UNDERLYINGS } from "@/lib/underlyings";
@@ -450,6 +452,20 @@ function PayoffTermsGroup({ open }: { open: number }) {
                       <span className="whitespace-nowrap">Row {i + 1}</span>
                       <button
                         type="button"
+                        aria-label={`Move Row ${i + 1} Up`}
+                        title={`Move Row ${i + 1} Up: The Order Does Not Change The Payoff`}
+                        data-testid={`payoff-up-${i}`}
+                        disabled={i === 0}
+                        className="glass-control ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg disabled:opacity-40"
+                        onClick={() => {
+                          clearNotes(isPayoffNote);
+                          setInputs((prev) => ({ payoffRows: moveRowUp(prev.payoffRows, i) }));
+                        }}
+                      >
+                        <ArrowUp className="icon-xs" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Remove Row ${i + 1}`}
                         title={`Remove Row ${i + 1}`}
                         data-testid={`payoff-remove-${i}`}
@@ -459,8 +475,17 @@ function PayoffTermsGroup({ open }: { open: number }) {
                         <X className="icon-xs" aria-hidden />
                       </button>
                     </span>
-                    <span className="hs-chip justify-self-start" role="cell" data-testid={`payoff-kind-${i}`}>
-                      {ROW_KINDS.find((k) => k.kind === row.kind)!.label}
+                    <span role="cell">
+                      <ChoiceSelect<RowKind>
+                        value={row.kind}
+                        options={ROW_KINDS.map((k) => ({ value: k.kind, label: k.label }))}
+                        testId={`payoff-kind-${i}`}
+                        ariaLabel={`Row ${i + 1} Kind`}
+                        onChange={(kind) => {
+                          clearNotes(isPayoffNote);
+                          setInputs((prev) => ({ payoffRows: setRowKind(prev.payoffRows, i, kind) }));
+                        }}
+                      />
                     </span>
                     {row.kind === "spread" ? (
                       <>
