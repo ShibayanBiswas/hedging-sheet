@@ -111,7 +111,7 @@
 | Test Runner | `E2E_PORT` moves `test:all`, `test:local` and Lighthouse off port 3000 when another app holds it. Playwright also writes `results.json`, which keeps skip reasons and measured numbers |
 | Tests | D3 and D4 now run on chromium-writes; before, they ran on no project. A Chrome performance trace of a run checks for long tasks. A hover regression test. Fixes for Firefox's 1 px segment border, phone surface dates, WebKit's mixed content frame and its cancelled fetches |
 | Visual | 98 Linux baselines: every tab at 390, 768, 1440 and 1920 in both modes as whole pages, 13 popups and toasts at 390 and 1440, and the Not Run and Inputs Changed states |
-| Evidence | Every run's summary and totals are in `docs/test-runs`. See [Sign Off · Final](signoff-final.md) |
+| Evidence | Every run's summary and totals were in `docs/test-runs` and Sign Off · Final, removed on 29 Nov 2026; git history keeps them |
 
 ## Final Round: Inputs Layout Rework, Single Calculated Tag, Output Tabs Kept As Before
 
@@ -144,13 +144,13 @@
 | Commands | `test:all`, `test:local` and `test:vercel -- --url`, each writing `reports/<run>-<timestamp>/` with `summary.md`; `verify:yahoo` against live Yahoo |
 | Section Tabs | From 1024 to 1359 px the tabs use caption size, 4 px padding and a 16 px icon, so every tab stays on one line when Segoe UI falls back to a wider face |
 | CI | A push to main runs one job: typecheck, lint, Vitest without coverage, and the build. `full-checks.yml` (`test:all`, live Yahoo), Playwright, visual baselines and Lighthouse are manual. `vercel-preview.yml` tests each preview; `production-smoke.yml` is five checks after that job succeeds, with an issue on failure and no schedule |
-| Debugging | `?trace=1` prints the pipeline to the console in development; [the Round 12 bug log](bug-log-round-12.md) |
+| Debugging | `?trace=1` prints the pipeline to the console in development; the Round 12 bug log (removed 29 Nov 2026, in git history) |
 
 ## Round 11: Workbook Fidelity, Dynamic Inputs, Layout And Exports
 
 | Area | Change |
 |---|---|
-| Workbook Audit | `scripts/audit-workbook.ts` checks every non-empty cell of the nine sheets and writes `docs/workbook-audit.md`: 10,802 cells, 7,221 Match, 6 Mismatch Fixed, 3,575 Not Applicable with a reason, 0 Mismatch. `npm run audit:workbook` fails on a Mismatch or an unmapped cell, and CI fails when the committed audit is out of date |
+| Workbook Audit | `scripts/audit-workbook.ts` checks every non-empty cell of the nine sheets and wrote `docs/workbook-audit.md` (now `reports/workbook-audit.md`, git-ignored): 10,802 cells, 7,221 Match, 6 Mismatch Fixed, 3,575 Not Applicable with a reason, 0 Mismatch. `npm run audit:workbook` fails on a Mismatch or an unmapped cell |
 | Expiries | Typed dates, 1 to 10, each moved to the last Thursday (Sensex) or Tuesday (Nifty) of its month with a note. No holiday adjustment, as the workbook has none. Default Values reproduce the workbook's C12 to H12 for 04-Aug-2026 |
 | Hedge Strike | Auto from spot: Sensex × 1.006, Nifty + 150, rounded up to the next 100; a typed one must be a multiple of 100 |
 | Inputs | Seven numbered groups in a compact 4, 3, 2, 1 column grid with gating, count pickers, Bulk Edit paste with live checks, field checks that revert an invalid value with a popup, and a Run check whose problems link to their fields. Spreads drive the strikes, n + 4, and each strike shows its units |
@@ -270,7 +270,7 @@ Before: production on 28 Oct 2026. After: the mock server on the same data, Chro
 
 ### Database audit and cleanup
 
-- `scripts/db-audit.ts` writes a read-only inventory to [the audit report](db-audit-report.md): counts, sizes, indexes, a masked sample, schema variations, duplicates, orphans, test documents, empty keys, expired months and collections the code no longer uses.
+- `scripts/db-audit.ts` writes a read-only inventory to `reports/db-audit-report.md`: counts, sizes, indexes, a masked sample, schema variations, duplicates, orphans, test documents, empty keys, expired months and collections the code no longer uses.
 - `scripts/db-cleanup.ts` is a dry run by default. With `--apply` it backs every affected collection up to the git-ignored `backups/<date>/` as Extended JSON, checks the backup, then applies.
 - **Applied on `hedging_sheet`:**
   - deleted the legacy parameters document, which had no month and an old dated rate curve;

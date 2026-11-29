@@ -28,8 +28,6 @@ jobs:
       - run: npm run test:all
         env:
           CI: "1"
-      - name: The workbook audit leaves docs/workbook-audit.md unchanged
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && git diff --exit-code docs/workbook-audit.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:

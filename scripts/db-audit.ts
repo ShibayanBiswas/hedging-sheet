@@ -1,5 +1,5 @@
 /**
- * Read-only inventory of the desk database. Writes a section of docs/db-audit-report.md.
+ * Read-only inventory of the desk database. Writes a section of reports/db-audit-report.md.
  * Usage: npx tsx scripts/db-audit.ts [--label before|after]
  */
 import { istTodayYmd } from "../lib/engine/dates";
@@ -18,7 +18,7 @@ async function main() {
       console.log(`${c.name.padEnd(18)} ${String(c.count).padStart(5)} docs  ${c.indexes.length} indexes  junk ${c.junk.length}  ${c.kept ? "kept" : "not in design"}`);
     }
     for (const t of report.testDatabases) console.log(`test database ${t.name}: ${t.collections.map((c) => `${c.name} ${c.count}`).join(", ") || "empty"}`);
-    console.log(`Report section audit-${label} written to docs/db-audit-report.md`);
+    console.log(`Report section audit-${label} written to reports/db-audit-report.md`);
   } finally {
     await client.close();
   }

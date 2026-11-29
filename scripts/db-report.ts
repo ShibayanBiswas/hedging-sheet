@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const REPORT = path.join("docs", "db-audit-report.md");
+const REPORT = path.join("reports", "db-audit-report.md");
 
 const HEADER = `# Database Audit Report
 
@@ -21,6 +21,7 @@ export function writeReportSection(name: string, markdown: string): void {
   } else {
     text = `${text.trimEnd()}\n\n${block}\n`;
   }
+  fs.mkdirSync(path.dirname(REPORT), { recursive: true });
   fs.writeFileSync(REPORT, text.endsWith("\n") ? text : `${text}\n`);
 }
 

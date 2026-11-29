@@ -74,7 +74,7 @@ Names only; values live in `.env.local`, which is git-ignored, and in the Vercel
 | `npm run verify:edge-cases` | Every popup and its fix |
 | `npm run verify:mongo` | Collection counts and sizes, never the connection string |
 | `npm run seed:mongo` | Write the built in seed to the database |
-| `npm run db:audit` | Read-only database inventory into `docs/db-audit-report.md` |
+| `npm run db:audit` | Read-only database inventory into `reports/db-audit-report.md` |
 | `npm run db:cleanup` and `db:cleanup -- --apply` | Dry run of the cleanup, and applying it after a backup to `backups/<date>/` |
 | `npm run db:apply-validators` and `db:ensure-indexes` | The `$jsonSchema` validators and the unique indexes; both also run on every Vercel build |
 | `npm run cache:clear -- --local`, `--app <url>` or `--vercel` | Clear the local build caches, the app's tagged reads or the Vercel CDN and data cache |
@@ -141,7 +141,7 @@ MongoDB holds reference data only: one volatility surface and one set of surface
 - `GET /api/health` shows the connection, the counts and the latest close date.
 - Surface reads are cached under the tag `surface` and expired on every save; daily history is cached for three hours; the live spot is never cached.
 
-See [01 Architecture](docs/01-architecture.md#database), [05 MongoDB and Seed](docs/05-mongodb-and-seed.md) and the [audit report](docs/db-audit-report.md).
+See [01 Architecture](docs/01-architecture.md#database), [05 MongoDB and Seed](docs/05-mongodb-and-seed.md) and the inventory `npm run db:audit` writes to `reports/db-audit-report.md`.
 
 ## Deploy
 

@@ -27,7 +27,7 @@
 | Late fills | `e2e/late-fill.spec.ts` | A close or history held back by the test server: a Valuation Date, Spot, Hedge Strike or volatility typed before it lands is kept, and one nobody typed still fills |
 | Large surface | `e2e/large-surface.spec.ts` | 150 rows: a window of rows in the page, the last row reachable under a sticky header, every row mounted while editing, all 150 in the Excel download; 100 rows or fewer are not virtualised |
 | Market Data | `e2e/market-data.spec.ts` | At 1440, 1024 and 390 px: no sideways scroll, the sticky grid header with no pinned column, units, the Deep strike, copy, inline edit validation, uploads refused before any request, writes refused without the Desk Key and both downloads |
-| Visual | `e2e/visual` | `toHaveScreenshot` for every tab as a whole page at 390, 768, 1440 and 1920 px in both modes after a run, Blank Inputs as it opens, 13 popups and toasts and the Not Run and Inputs Changed states at 390 and 1440 px: 98 Linux baselines, with clocks and spots masked; animation smoke for the mode pill, the run steps and the reveal |
+| Visual | `e2e/visual` | `toHaveScreenshot` for every tab as a whole page at 390, 768, 1440 and 1920 px in both modes after a run, Blank Inputs as it opens, 13 popups and toasts and the Not Run and Inputs Changed states at 390 and 1440 px: 96 Linux baselines, with clocks and spots masked; animation smoke for the mode pill, the run steps and the reveal |
 | Performance | `e2e/perf.spec.ts`, `lighthouserc.json`, `lighthouserc.mobile.json` | LCP under 2 s, CLS under 0.05 and long-task time under 300 ms on Inputs and Pricer; a run of the default book under 1.5 s with no task over 200 ms, by a PerformanceObserver and by a Chrome performance trace; Lighthouse Performance at least 90 on desktop and mobile |
 | Production | `e2e/prod-smoke.spec.ts` | Five read-only checks against `BASE_URL`: health, the app loads, Run, one Excel download and a refused write; nothing is uploaded or saved |
 
@@ -102,7 +102,7 @@ Run one test by name with `npx playwright test -g "B13.2"`, or one project with 
 
 ## Updating snapshots
 
-Baselines live under `e2e/visual/__screenshots__/chromium/linux`: 98 files, listed in `docs/test-runs/13-visual-linux.md`. Other systems skip the screenshot comparison, so fonts rendered on Windows or macOS never fail it. A page may differ by at most 0.1% of its pixels. To check the committed baselines from any machine, run `npm run test:visual:linux -- compare`; any difference lands in `test-results/visual-compare` with its diff image. After an intended visual change, and only then, run `npm run test:visual:linux`: it rebuilds the app and rewrites all the baselines with Docker in `mcr.microsoft.com/playwright:v1.63.0-noble`, the image the CI visual job runs in, then commit them. The manual `visual.yml` job only compares; it cannot write baselines.
+Baselines live under `e2e/visual/__screenshots__/chromium/linux`: 96 files. Other systems skip the screenshot comparison, so fonts rendered on Windows or macOS never fail it. A page may differ by at most 0.1% of its pixels. To check the committed baselines from any machine, run `npm run test:visual:linux -- compare`; any difference lands in `test-results/visual-compare` with its diff image. After an intended visual change, and only then, run `npm run test:visual:linux`: it rebuilds the app and rewrites all the baselines with Docker in `mcr.microsoft.com/playwright:v1.63.0-noble`, the image the CI visual job runs in, then commit them. The manual `visual.yml` job only compares; it cannot write baselines.
 
 ## Reading traces
 
@@ -140,7 +140,7 @@ The bypass secret is in the repository secrets, so a workflow that holds it runs
 
 ## Edge cases
 
-Every case in the Round 12 edge case table has a named test: `tests/edge/` for the engine, market data, uploads and the database, and `e2e/edge-cases.spec.ts` for Run, Goal Seek, the hedge strike, volatility edits, expiry counts and downloads. Each is named "Edge · Area · Case". The bugs they found are in [the Round 12 bug log](bug-log-round-12.md).
+Every case in the Round 12 edge case table has a named test: `tests/edge/` for the engine, market data, uploads and the database, and `e2e/edge-cases.spec.ts` for Run, Goal Seek, the hedge strike, volatility edits, expiry counts and downloads. Each is named "Edge · Area · Case". The bugs they found are in [13 Bug Log](13-bug-log.md).
 
 ## Pipeline trace
 

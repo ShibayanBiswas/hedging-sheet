@@ -1,5 +1,5 @@
 /**
- * Audits every non-empty cell of the reference workbook against the engine and writes docs/workbook-audit.md.
+ * Audits every non-empty cell of the reference workbook against the engine and writes reports/workbook-audit.md.
  * Each cell gets its label, formula or constant, the workbook's saved value, the app's value, the code that
  * reproduces it, the test that proves it, and a status: Match, Mismatch Fixed, Not Applicable With A Reason,
  * or Mismatch. Exits 1 when any cell is a Mismatch or has no mapping and no reason.
@@ -16,7 +16,7 @@ import { G0_OPTIONS, g0Inputs, run } from "../tests/golden/cases";
 import { engineCell, payoffCell, splitAddress, type CellRead } from "../tests/golden/workbook-cells";
 import { REFERENCE_WORKBOOK, isFormula, savedValue } from "./workbook-reference";
 
-const OUT = "docs/workbook-audit.md";
+const OUT = "reports/workbook-audit.md";
 const SHEETS = ["Summary Sheet", "Pricer", "MTM & Margin req", "Day1 Vega Hedge", "MarketData", "Pricing Params", "Product Description", "Pivot of Positions", "Data"] as const;
 const GOLDEN_SHEETS = new Set(["Pricer", "Day1 Vega Hedge", "MTM & Margin req"]);
 
@@ -255,6 +255,7 @@ async function main() {
     if (name === "Pricer") for (const r of rows) pricerRows.set(r.cell, r);
   }
 
+  fs.mkdirSync("reports", { recursive: true });
   fs.writeFileSync(OUT, render(tables));
   const counts = [...tables.values()].flat();
   console.log(`${counts.length} cells: ${counts.filter((r) => r.status === "Match").length} Match, ${counts.filter((r) => r.status === "Mismatch Fixed").length} Mismatch Fixed, ${counts.filter((r) => r.status === "Not Applicable").length} Not Applicable, ${counts.filter((r) => r.status === "Mismatch").length} Mismatch. Wrote ${OUT}.`);

@@ -29,7 +29,7 @@ Set either `MONGODB_URI`, or `MONGODB_HOST` with `MONGODB_USER` and `MONGODB_PAS
 
 | Script | What it does |
 |---|---|
-| `npm run db:audit -- --label before` | Read-only inventory: counts, sizes, indexes, a masked sample, schema variations, duplicates, orphans, test documents, empty keys, expired months and collections the code no longer uses. Writes a section of `docs/db-audit-report.md`. |
+| `npm run db:audit -- --label before` | Read-only inventory: counts, sizes, indexes, a masked sample, schema variations, duplicates, orphans, test documents, empty keys, expired months and collections the code no longer uses. Writes a section of `reports/db-audit-report.md`, which is git-ignored. |
 | `npm run db:cleanup` | Dry run: prints exactly what would be deleted, dropped or tidied. |
 | `npm run db:cleanup -- --apply` | Backs every affected collection up to `backups/<date>/` as Extended JSON, checks the backup, then applies. `backups/` is git-ignored. |
 | `npm run db:apply-validators` | Applies the `$jsonSchema` validators, strict. |
