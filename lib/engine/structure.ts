@@ -53,14 +53,18 @@ function roundDownTo(x: number, step: number): number {
 
 /**
  * Pricer!B5 = ROUNDUP('Summary Sheet'!D3 × (1 + uplift), -2) by default. The workbooks round down and add points instead:
- * QUOTIENT($B$2, 100) × 100 + 100 is round down with an offset of 100.
+ * QUOTIENT($B$2, 100) × 100 + 100 is round down with an offset of 100. Workbook 4 adds its points before rounding:
+ * ROUNDUP($B$2 + 150, -2) is round up with an offset of 150 before the rounding.
  */
 export function startLevel(
-  inputs: Pick<PricingInputs, "spot" | "startLevelUplift" | "startLevelRounding"> & Partial<Pick<PricingInputs, "startLevelDirection" | "startLevelOffset">>,
+  inputs: Pick<PricingInputs, "spot" | "startLevelUplift" | "startLevelRounding"> &
+    Partial<Pick<PricingInputs, "startLevelDirection" | "startLevelOffset" | "startLevelOffsetBefore">>,
 ): number {
-  const raw = inputs.spot * (1 + inputs.startLevelUplift);
+  const offset = Number.isFinite(inputs.startLevelOffset) ? inputs.startLevelOffset! : 0;
+  const before = inputs.startLevelOffsetBefore === true;
+  const raw = inputs.spot * (1 + inputs.startLevelUplift) + (before ? offset : 0);
   const rounded = inputs.startLevelDirection === "down" ? roundDownTo(raw, inputs.startLevelRounding) : roundUpTo(raw, inputs.startLevelRounding);
-  return rounded + (Number.isFinite(inputs.startLevelOffset) ? inputs.startLevelOffset! : 0);
+  return rounded + (before ? 0 : offset);
 }
 
 

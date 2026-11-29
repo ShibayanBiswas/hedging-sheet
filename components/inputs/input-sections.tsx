@@ -11,10 +11,11 @@ import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { useFieldErrors } from "@/lib/context/field-errors";
 import { useDesk, type DailyVolStatus } from "@/lib/context/desk-provider";
 import { focusField } from "@/lib/validation/field-focus";
-import { autoHedgeStrike } from "@/lib/engine/defaults";
+import { autoHedgeStrike, linkedPremiumRate } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { MAX_PAYOFF_ROWS, MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
 import { annualVolFromDaily, dailyVolFromAnnual } from "@/lib/engine/volatility";
+import { forwardSellRateForMonth } from "@/lib/engine/vol-surface";
 import { continuationMonths, EXPIRY_WEEKDAY, expiriesEvery, MAX_EXPIRIES, medianExpiryIndex, MIN_EXPIRIES, quarterlyExpiries, resizeList, WEEKDAY_NAMES } from "@/lib/engine/schedule";
 import { percentFromLevel, rupeeStrike, startLevel } from "@/lib/engine/structure";
 import type { BidOffer, ForwardGrowthRule, MarginRule, PayoffAnchor, PositionType, RateCapRule, RoundingDirection, StrikeSide, Underlying } from "@/lib/engine/types";
@@ -179,7 +180,10 @@ function UnderlyingGroup({ open }: { open: number }) {
   const fix = useCorrect();
   const u = underlyingName(inputs);
   const start = Number.isFinite(inputs.spot) && Number.isFinite(inputs.startLevelUplift) ? startLevel(inputs) : NaN;
-  const offset = Number.isFinite(inputs.startLevelOffset) && inputs.startLevelOffset !== 0 ? `, Plus ${fmtNumber(inputs.startLevelOffset, 0)} Points` : "";
+  const offset =
+    Number.isFinite(inputs.startLevelOffset) && inputs.startLevelOffset !== 0
+      ? `, Plus ${fmtNumber(inputs.startLevelOffset, 0)} Points ${inputs.startLevelOffsetBefore ? "Before" : "After"} Rounding`
+      : "";
   const startTip = `Calculated: The Spot Plus The Start Level Uplift, Rounded ${inputs.startLevelDirection === "down" ? "Down" : "Up"} To The Next ${fmtNumber(inputs.startLevelRounding, 0)}${offset}`;
   const fetched = spotFetchedAt ? fmtIstTime(spotFetchedAt) : "-";
   return (
@@ -279,6 +283,10 @@ const RUPEE_STRIKES: Array<{ value: "round" | "exact"; label: string }> = [
   { value: "round", label: "Whole Points" },
   { value: "exact", label: "Unrounded" },
 ];
+const OFFSET_WHEN: Array<{ value: "after" | "before"; label: string }> = [
+  { value: "after", label: "After Rounding" },
+  { value: "before", label: "Before Rounding" },
+];
 const DIRECTIONS: Array<{ value: RoundingDirection; label: string }> = [
   { value: "up", label: "Up" },
   { value: "down", label: "Down" },
@@ -309,6 +317,15 @@ function ProductTermsGroup({ open }: { open: number }) {
           <Segmented<RoundingDirection> label="Start Level Rounds" value={inputs.startLevelDirection} options={DIRECTIONS} testId="input-startLevelDirection" onChange={(v) => setInputs({ startLevelDirection: v })} />
         </FieldRow>
         <Num k="startLevelOffset" label="Start Level Offset In Points" kind="integer" eg="0" />
+        <FieldRow label="Start Level Offset Applies" tip="After Rounding, As QUOTIENT(Spot, 100) × 100 + 100; Or Before It, As ROUNDUP(Spot + 150, −2)">
+          <Segmented<"after" | "before">
+            label="Start Level Offset Applies"
+            value={inputs.startLevelOffsetBefore ? "before" : "after"}
+            options={OFFSET_WHEN}
+            testId="input-startLevelOffsetBefore"
+            onChange={(v) => setInputs({ startLevelOffsetBefore: v === "before" })}
+          />
+        </FieldRow>
         <FieldRow label="Rupee Strikes" tip="Each Strike Rounded To A Whole Point, Pricer Row 19, Or Kept As Start Times Strike %">
           <Segmented<"round" | "exact">
             label="Rupee Strikes"
@@ -1103,11 +1120,42 @@ function ExpiriesGroup({ open }: { open: number }) {
 // ------------------------------------------------------------------ 6 Rates
 
 function RatesGroup({ open }: { open: number }) {
+  const { inputs, setInputs, market, notes } = useDesk();
+  const errorFor = useFieldError();
+  const fix = useCorrect();
+  const linked = linkedPremiumRate(market, inputs.valuationDate);
+  const fsr = forwardSellRateForMonth(market.surface.pricingParams, inputs.valuationDate);
+  const tip = Number.isFinite(linked)
+    ? `Auto: This Month's Forward Sell Rate ${fmtPercent(fsr)} Plus The Premium Rate Spread ${fmtPercent(market.params.premiumRateSpread)}`
+    : "Auto From The Forward Sell Rate Once The Valuation Date Is In";
+  const typed = (v: number) => setInputs({ premiumRate: v, premiumRateAuto: false });
   return (
-    <Group step={6} icon={Percent} open={open}>
+    <Group step={6} icon={Percent} open={open} status={Number.isFinite(inputs.premiumRate) ? <StatusTag edited={!inputs.premiumRateAuto} testId="premium-rate-status" /> : null}>
       <div className="inputs-grid">
         <Num k="nbfcRate" label="NBFC Rate" kind="percent" suffix="%" eg="8" />
-        <Num k="premiumRate" label="Premium Growth Rate" kind="percent" suffix="%" eg="6.5" />
+        <FieldRow label="Premium Growth Rate" error={errorFor("premiumRate")} note={notes.premiumRate} noteTestId={noteTestId("premiumRate")} tip={tip}>
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <NumberInput
+                kind="percent"
+                suffix="%"
+                value={inputs.premiumRate}
+                onChange={typed}
+                onBlankChange={() => setInputs({ premiumRate: NaN, premiumRateAuto: false })}
+                testId="input-premiumRate"
+                invalid={Boolean(errorFor("premiumRate"))}
+                placeholder="Eg 7.6"
+                {...fix("premiumRate", (v) => setInputs({ premiumRate: v ?? NaN, premiumRateAuto: false }))}
+              />
+            </div>
+            <Toggle
+              label="Auto"
+              checked={inputs.premiumRateAuto}
+              testId="input-premiumRateAuto"
+              onChange={(v) => setInputs({ premiumRateAuto: v, premiumRate: v && Number.isFinite(linked) ? linked : inputs.premiumRate })}
+            />
+          </div>
+        </FieldRow>
         <Num k="marginGrowthRate" label="Margin Growth Rate" kind="percent" suffix="%" eg="6.58" />
       </div>
     </Group>

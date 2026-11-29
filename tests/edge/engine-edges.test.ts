@@ -208,22 +208,30 @@ describe("Edge · Rates And Terms", () => {
     expectPriced(run(fixtureInputs({ nbfcRate: 0, premiumRate: 0, marginGrowthRate: 0 })));
   });
 
-  it("A 100% NBFC Rate Prices; A 100% Premium Or Margin Growth Rate Is Could Not Solve, Never A Huge Number", () => {
+  it("A 100% NBFC Rate Prices; A 100% Margin Growth Rate Is Could Not Solve; A 100% Premium Growth Rate Leaves The Hedge No Vega; Never A Huge Number", () => {
     expect(checkFieldEdit(desk(), "nbfcRate", 1)).toBeNull();
     const nbfc = expectPriced(run(fixtureInputs({ nbfcRate: 1 })));
     expect(Math.abs(nbfc.summary.actualInbuilt)).toBeLessThanOrEqual(1);
-    for (const patch of [{ premiumRate: 1 }, { marginGrowthRate: 1 }, { nbfcRate: 1, premiumRate: 1, marginGrowthRate: 1 }]) {
+    const margin = run(fixtureInputs({ marginGrowthRate: 1 }));
+    expect(margin.ok).toBe(false);
+    if (!margin.ok) expect(margin.errors[0]).toMatchObject({ code: "goal-seek", message: expect.stringMatching(/^Could Not Solve: /) });
+    // The rate curve follows the Premium Growth Rate, and a 100% curve grows the hedge put's forward so far that it has no vega:
+    // the hedge is named, and its fix names the Premium Growth Rate.
+    for (const patch of [{ premiumRate: 1 }, { nbfcRate: 1, premiumRate: 1, marginGrowthRate: 1 }]) {
       const r = run(fixtureInputs(patch));
       expect(r.ok, JSON.stringify(patch)).toBe(false);
-      if (!r.ok) expect(r.errors[0]).toMatchObject({ code: "goal-seek", message: expect.stringMatching(/^Could Not Solve: /) });
+      if (!r.ok) {
+        expect(r.errors[0]).toMatchObject({ code: "hedge-vega", message: expect.stringMatching(/Has Almost No Vega/) });
+        expect(r.errors[0]!.fix).toContain("Premium Growth Rate");
+      }
     }
   });
 
-  it("Any Rate From 0% To 100% Either Prices An Inbuilt Within The Notional Or Is Could Not Solve", () => {
+  it("Any Rate From 0% To 100% Either Prices An Inbuilt Within The Notional, Or Is Could Not Solve, Or Names A Hedge With No Vega", () => {
     fc.assert(
       fc.property(fc.double({ min: 0, max: 1, noNaN: true }), fc.constantFrom("nbfcRate", "premiumRate", "marginGrowthRate"), (rate, key) => {
         const r = run(fixtureInputs({ [key]: rate }));
-        if (!r.ok) return r.errors[0]!.code === "goal-seek";
+        if (!r.ok) return r.errors[0]!.code === "goal-seek" || r.errors[0]!.code === "hedge-vega";
         return Math.abs(r.summary.actualInbuilt) <= 1 && badNumbers(r).length === 0;
       }),
       { numRuns: 40 },

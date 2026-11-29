@@ -105,6 +105,8 @@ export type PricingInputs = {
   startLevelDirection?: RoundingDirection;
   /** Points added after the rounding, such as +100 for QUOTIENT(spot, 100) × 100 + 100. Absent is 0. */
   startLevelOffset?: number;
+  /** The offset added before the rounding instead, as workbook 4's ROUNDUP(spot + 150, −2). Absent is after. */
+  startLevelOffsetBefore?: boolean;
   /** Absent is mtmZeroRow, today's MTM 0% row. */
   marginRule?: MarginRule;
   /** Delta × Spot × Rate: the rate; Fixed % Of Notional: the share. */

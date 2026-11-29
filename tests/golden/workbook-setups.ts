@@ -109,9 +109,10 @@ export const WB4_RANGE_BOUND: ProductSetup = {
     // The give-back: 30% of the coupon lost between +35% and +40%, Summary L26:O27.
     { kind: "spread", lower: 135, upper: 140, participation: -6 },
   ],
-  // =ROUNDUP(B2 + 150, −2) is 16,000 at the workbook's 15,818.56, as round down plus 200 is.
-  startDirection: "down",
-  startOffset: 200,
+  // =ROUNDUP(B2 + 150, −2): 150 points before rounding up, 16,000 at the workbook's 15,818.56 and right at any spot.
+  startDirection: "up",
+  startOffset: 150,
+  startOffsetBefore: true,
   marginRule: "fixedShare",
   marginRate: WB4_MARGIN_SHARE,
   extra: { forwardGrowthRule: "expiryRate" },

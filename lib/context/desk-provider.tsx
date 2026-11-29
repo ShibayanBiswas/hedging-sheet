@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
-import { autoHedgeStrike, defaultExpiryDates, seedMarketData } from "@/lib/engine/defaults";
+import { autoHedgeStrike, defaultExpiryDates, linkedPremiumRate, seedMarketData } from "@/lib/engine/defaults";
 import { istTodayYmd, isValidYmd } from "@/lib/engine/dates";
 import { priceBook } from "@/lib/engine/run-engine";
 import { deriveInputs } from "@/lib/inputs/derive";
@@ -94,6 +94,7 @@ const STEP_MS = 120;
  */
 const WARNING_TITLES: Record<string, string> = {
   "loss-cap": "Loss Reaches 100% Before A 90% Fall",
+  "dividend-scale": "Dividends Not Scaled To Nifty",
 };
 
 function startInputs(mode: InputMode, levels: MarketLevels | null): DeskInputs {
@@ -262,6 +263,16 @@ export function DeskProvider({ today, children }: {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on a change of underlying or date; the value is set only after the request settles
     void loadDailyVol(volUnderlying, volDate);
   }, [loadDailyVol, volUnderlying, volDate, volEpoch]);
+
+  // The Premium Growth Rate follows the valuation month's Forward Sell Rate plus the spread, as the workbook's Summary C5 does,
+  // until it is typed; a new month, valuation date or saved spread moves it.
+  const linkedPremium = linkedPremiumRate(market, inputs.valuationDate);
+  const premiumLinked = inputs.premiumRateAuto;
+  useEffect(() => {
+    if (!premiumLinked || !Number.isFinite(linkedPremium)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the market and the date; a typed rate turns it off
+    setInputsState((prev) => (prev.premiumRateAuto && !same(prev.premiumRate, linkedPremium) ? { ...prev, premiumRate: linkedPremium } : prev));
+  }, [linkedPremium, premiumLinked]);
 
   const loadDataset = useCallback(async (): Promise<MarketData | null> => {
     try {

@@ -65,14 +65,24 @@ test.describe("Edge · Run", () => {
 });
 
 test.describe("Edge · Goal Seek", () => {
-  test("A 100% Premium Growth Rate Shows Could Not Solve With A Reason, And No Result", async ({ page, inputs }) => {
+  test("A 100% Margin Growth Rate Shows Could Not Solve With A Reason, And No Result", async ({ page, inputs }) => {
     await inputs.goto();
-    await inputs.fill("premiumRate", "100");
+    await inputs.fill("marginGrowthRate", "100");
     await inputs.runButton.click();
     await inputs.dialog.expectTitle("Could Not Solve");
     await expect(inputs.dialog.root).toContainText(/Could Not Solve: (no Inbuilt makes|the Inbuilt that pays)/);
     await expect(inputs.dialog.root).toContainText("How To Fix");
     await expect(page).toHaveURL(/\/$/);
+    expect((await hook(page)).result).toBeNull();
+  });
+
+  test("A Hedge Strike Of 1,000 Names The Hedge Option, With No Vega, Not The Goal Seek", async ({ page, inputs }) => {
+    await inputs.goto();
+    await page.getByTestId("input-hedgeStrikeAuto").uncheck();
+    await inputs.fill("hedgeStrike", "1000");
+    await inputs.runButton.click();
+    await expect(inputs.dialog.root).toContainText("Has Almost No Vega");
+    await expect(inputs.dialog.root).not.toContainText("Could Not Solve");
     expect((await hook(page)).result).toBeNull();
   });
 });

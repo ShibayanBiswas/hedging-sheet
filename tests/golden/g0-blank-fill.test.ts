@@ -44,7 +44,8 @@ describe("G0 through Blank Inputs: the workbook's own values typed field by fiel
     // The rates of the margin rules G0 does not use stay empty in Blank: the workbook has no cell to type them from.
     const unused = ["marginRate", "marginFundingRate", "marginOutstandingRatio"];
     expect(draft.marginRule).toBe("mtmZeroRow");
-    const keys = (Object.keys(draft) as Array<keyof DeskInputs>).filter((k) => !["dailyVolSource", "hedgeStrikeAuto", ...unused].includes(k));
+    // The provenance flags differ: a typed volatility, hedge strike and Premium Growth Rate.
+    const keys = (Object.keys(draft) as Array<keyof DeskInputs>).filter((k) => !["dailyVolSource", "hedgeStrikeAuto", "premiumRateAuto", ...unused].includes(k));
     expect(keys.filter((k) => !same(typed[k], draft[k])).map((k) => `${k}: typed ${JSON.stringify(typed[k])}, G0 ${JSON.stringify(draft[k])}`)).toEqual([]);
     expect(typed.expiryDates).toEqual(["2030-01-31", "2030-04-25", "2030-07-25", "2030-10-31", "2031-01-30", "2031-04-24"]);
     expect(typed.hedgeStrikeAuto).toBe(false);

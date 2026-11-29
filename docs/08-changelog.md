@@ -1,5 +1,17 @@
 # 08 · Changelog
 
+## Backend Audit Fixes: No NaN Run Reported Solved, The Linked Premium Growth Rate, Offset Before Rounding
+
+| Area | Change |
+|---|---|
+| Goal seek | Brent's method no longer converges on a function that is not finite at either end of its bracket or at the root, and a run is solved only with a finite margin pot and the pots on their target to 1e-9. A Hedge Fair Volatility or a leg volatility of 0 or below, or above 200%, is refused with its own message (`hedge-vol`, `leg-vol`); the Day 1 Vega Hedge field corrects 0 or below back to the surface with a note. A stress move, Shock Sigmas × Daily Volatility × √Shock Days, of 100% or more is named on the Shock Sigmas field and by the engine (`stress-move`), since the stressed spot would be at or below zero |
+| Hedge | A hedge option with almost no vega, such as a strike of 1,000 or a 0.3% volatility, gives `hedge-vega` on the Hedge Strike in place of a Could Not Solve that blamed the rates |
+| Dividends | A Nifty book on a surface missing a Reference Price warns after the run (`dividend-scale`): without the Sensex price the Sensex dividends price unscaled, without the Nifty price the spot stands in |
+| Premium Growth Rate | Linked, as the workbook's Summary C5 = 'Pricing Params'!H69 + 1%: the valuation month's Forward Sell Rate plus the Premium Rate Spread, with an Auto toggle and the Calculated or Edited chip. 6.5% in October 2026, 7.6% from November's 6.6%. The engine's fixture default stays G0's 6.5%, so G0, G1, the workbooks and the regression fixtures are unchanged |
+| Start Level | Start Level Offset Applies: After Rounding (as before) or Before Rounding, as workbook 4's ROUNDUP(spot + 150, −2), which its golden now uses, right at any spot: 16,100 at 15,860 |
+| Manual | Averaging is the average of the payoffs at the expiries: exact for an average of returns, a strip hedge for a payoff on the average level. The Premium Growth Rate's linked default |
+| Tests | `tests/edge/audit-fixes.test.ts` for each case; the WB4 start at 15,860 |
+
 ## Branded Downloads: The Anand Rathi Wealth Wordmark In Every PDF And On Every Sheet
 
 | Area | Change |

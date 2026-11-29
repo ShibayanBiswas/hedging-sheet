@@ -38,6 +38,7 @@ import type {
 import {
   forwardSellRateForMonth,
   interpolateVolPercent,
+  isReferencePrice,
   lookupFwdSellRate,
   lookupVolBump,
   pricingParamOnOrBefore,
@@ -47,6 +48,10 @@ import {
 } from "@/lib/engine/vol-surface";
 
 const CRORE = 1e7;
+/** A hedge option's vega per volatility point below this share of the spot, 0.085 at 85,000, is too small to size a hedge from. */
+const MIN_HEDGE_VEGA = 1e-6;
+/** The highest volatility a typed override may be, 200%, as the surface allows. */
+const MAX_VOL = 2;
 const LAKH = 1e5;
 /** The Pricer keeps two identical halves of the leg grid, B:AW and AX:CS. */
 const HALVES = 2;
@@ -204,6 +209,34 @@ function validateInputs(
   if (inputs.startLevelOffset != null && !Number.isFinite(inputs.startLevelOffset)) {
     errors.push({ field: "startLevelOffset", code: "start-level", message: "Start Level Offset must be a number of points.", fix: "Enter 0 for no offset." });
   }
+  // A typed volatility must be one: above 0 and at most 200%, as the Pricer cells and the surface take.
+  if (inputs.hedgeVolOverride != null && !(Number.isFinite(inputs.hedgeVolOverride) && inputs.hedgeVolOverride > 0 && inputs.hedgeVolOverride <= MAX_VOL)) {
+    errors.push({
+      field: "hedgeVolOverride",
+      code: "hedge-vol",
+      message: `The Hedge Fair Volatility Of ${(inputs.hedgeVolOverride * 100).toFixed(2)}% Must Be Above 0% And At Most 200%`,
+      fix: "Type a volatility above 0%, or reset it to the surface on the Day 1 Vega Hedge tab.",
+    });
+  }
+  const badLeg = Object.entries(inputs.legVolOverrides).find(([, v]) => !(Number.isFinite(v) && v > 0 && v <= MAX_VOL));
+  if (badLeg) {
+    errors.push({
+      field: "legVolOverrides",
+      code: "leg-vol",
+      message: `A Leg Volatility Of ${(badLeg[1] * 100).toFixed(2)}% Must Be Above 0% And At Most 200%`,
+      fix: "Type a volatility above 0% in that Pricer cell, or reset the leg volatilities to the surface.",
+    });
+  }
+  // Day1 D62: the stressed spot is spot × (1 − sigmas × daily volatility × √days), which must stay above zero.
+  const stressMove = inputs.stressSigmas * inputs.dailyVol * Math.sqrt(inputs.stressDays);
+  if (Number.isFinite(stressMove) && stressMove >= 1) {
+    errors.push({
+      field: "stressSigmas",
+      code: "stress-move",
+      message: `The Stress Move Of ${inputs.stressSigmas} Sigmas × ${(inputs.dailyVol * 100).toFixed(3)}% × √${inputs.stressDays} Days Is ${(stressMove * 100).toFixed(1)}%, So The Stressed Spot Would Be At Or Below Zero`,
+      fix: "Lower the Shock Sigmas or the Shock Days, or check the Daily Volatility, so the move stays below 100%.",
+    });
+  }
   const schedule = validateSchedule(inputs);
   errors.push(...schedule.errors);
   errors.push(...validateStructure(inputs));
@@ -292,6 +325,20 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
       : medianExpiryIndex(nLive);
   const hedgeExpiry = dates[hedgeIdx]!;
   const divScale = dividendScale(inputs, market);
+  // The dividends are Sensex points, scaled to Nifty by the two Reference Prices: without the Sensex one they price unscaled, and
+  // without the Nifty one the spot stands in for it.
+  if (underlying === "Nifty" && !(isReferencePrice(surface.referenceUnderlyingPrice) && isReferencePrice(surface.referenceSensexPrice))) {
+    const missing = isReferencePrice(surface.referenceUnderlyingPrice) ? "Sensex" : "Nifty";
+    warnings.push({
+      field: "surface",
+      code: "dividend-scale",
+      message:
+        missing === "Sensex"
+          ? "The Surface Has No Reference Sensex Price, So The Sensex Dividends Price This Nifty Book Unscaled"
+          : "The Surface Has No Reference Nifty Price, So The Sensex Dividends Are Scaled To Nifty By The Spot Instead",
+      fix: `Type the Reference ${missing} Price on Market Data, or reload the surface, then run again.`,
+    });
+  }
   const premiumRate = inputs.premiumRate;
   const longest = dates[dates.length - 1]!;
   const curvePoints = anchoredCurve(params.rateCurve, inputs.valuationDate, premiumRate, longest);
@@ -507,6 +554,22 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
   };
 
   const fairAtZero = hedgeRow(0, "fair");
+  // A hedge option with almost no vega, far from the spot or at a tiny volatility, cannot hedge any book: its quantity would be
+  // astronomical, so say why instead of letting the goal seek fail on the margin it gives.
+  if (bookVega !== 0 && !(Math.abs(fairAtZero.vega) >= MIN_HEDGE_VEGA * inputs.spot)) {
+    return {
+      ok: false,
+      errors: [
+        {
+          field: "hedgeStrike",
+          code: "hedge-vega",
+          message: `The Hedge Option At ${inputs.hedgeStrike.toLocaleString("en-IN")} Has Almost No Vega, ${fairAtZero.vega.toPrecision(3)} A Point, So No Quantity Of It Can Hedge The Book`,
+          fix: `Move the Hedge Strike nearer the spot of ${inputs.spot.toLocaleString("en-IN", { maximumFractionDigits: 2 })}, check the Hedge Fair Volatility, or check the Premium Growth Rate the rate curve follows, which grows the hedge option's forward, then run again.`,
+        },
+      ],
+      warnings,
+    };
+  }
   // Day1 K26 = Summary H15 × 1e7 ÷ J36: book vega over the vega of one hedge option at 0 percent.
   const hedgeQuantity = fairAtZero.vega !== 0 ? -bookVega / fairAtZero.vega : NaN;
   const toHedgeRow = (move: number, p: OptionPricing): HedgeRow => ({
@@ -714,6 +777,9 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
     marginFraction = next;
     if (loopResidual < 1e-9) break;
   }
+  // A run is solved only when the margin pot is a number and the pots pay the target at the Inbuilt found.
+  const solvedResidual = payoutFor(inbuilt, notional * marginFraction) / notional - 1 - cash;
+  converged = converged && Number.isFinite(marginFraction) && Math.abs(solvedResidual) < 1e-9;
   // With no payoff rows the pots return the notional; the positions pay the book's payoff on top.
   const legacy = resolved.legacy;
   const custom = bookOnly;

@@ -17,6 +17,7 @@ const coreSchema = z.object({
   startLevelRounding: finite("Start Level Rounding").positive(),
   startLevelDirection: z.enum(["up", "down"]).optional(),
   startLevelOffset: loose.optional(),
+  startLevelOffsetBefore: z.boolean().optional(),
   nbfcRate: rate("NBFC Rate"),
   premiumRate: rate("Premium Growth Rate"),
   marginGrowthRate: rate("Margin Growth Rate"),

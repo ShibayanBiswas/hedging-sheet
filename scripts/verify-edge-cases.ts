@@ -15,6 +15,10 @@ const cases: Array<[string, Partial<HedgeInputs>]> = [
   ["expiry-order", { expiryDates: base.expiryDates.map((d, i) => (i === 2 ? base.expiryDates[1]! : d)) }],
   ["expiry-maturity", { expiryDates: base.expiryDates.map((d, i) => (i === 5 ? "2033-07-28" : d)) }],
   ["tenor", { tenorDays: 0 }],
+  ["hedge-vol", { hedgeVolOverride: 0 }],
+  ["leg-vol", { legVolOverrides: { "0-0": -0.1 } }],
+  ["stress-move", { stressSigmas: 6, stressDays: 30, dailyVol: 0.031 }],
+  ["hedge-vega", { hedgeStrike: 1000, hedgeStrikeAuto: false }],
 ];
 
 let failed = 0;

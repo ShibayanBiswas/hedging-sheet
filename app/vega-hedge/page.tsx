@@ -9,8 +9,11 @@ import { ResultGate } from "@/components/ui/result-gate";
 import { useDesk } from "@/lib/context/desk-provider";
 import { vegaHeadline, vegaHedgeInputs, vegaHedgeMarginTable, vegaHedgePriceTable } from "@/lib/tables";
 
+/** The highest Hedge Fair Volatility, 200%, as the surface allows. */
+const MAX_HEDGE_VOL = 2;
+
 export default function VegaHedgePage() {
-  const { inputs, setInputs } = useDesk();
+  const { inputs, setInputs, notes, setNote } = useDesk();
   return (
     <div className="flex w-full flex-col gap-4">
       <PageIntro
@@ -34,6 +37,8 @@ export default function VegaHedgePage() {
                 </SectionTitle>
                 <FieldRow
                   label="Hedge Fair Volatility"
+                  note={notes.hedgeVolOverride}
+                  noteTestId="note-hedgeVolOverride"
                   hint={overridden ? "Overridden. Clear the field or reset to return to the surface." : "Using the surface volatility at the hedge strike and expiry."}
                 >
                   <div className="flex items-center gap-2">
@@ -45,6 +50,13 @@ export default function VegaHedgePage() {
                         value={inputs.hedgeVolOverride ?? zero.volatility}
                         onChange={(v) => setInputs({ hedgeVolOverride: v })}
                         onBlankChange={() => setInputs({ hedgeVolOverride: null })}
+                        // A volatility above 0% and at most 200%: 0 or below goes back to the surface, above 200% to 200%.
+                        correct={(v) => (v > 0 && v <= MAX_HEDGE_VOL ? null : v > MAX_HEDGE_VOL ? { value: MAX_HEDGE_VOL, note: "Lowered To The Maximum, 200.00%" } : { value: null, note: "Must Be Above 0%: Back To The Surface" })}
+                        onCorrect={(c) => {
+                          setInputs({ hedgeVolOverride: c.value });
+                          setNote("hedgeVolOverride", c.note);
+                        }}
+                        onEdit={() => setNote("hedgeVolOverride", null)}
                         testId="hedge-vol-override"
                       />
                     </div>

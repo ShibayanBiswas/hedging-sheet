@@ -117,7 +117,7 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       description: `The ${u} close of ${num(i.spot)} on ${date(i.valuationDate)} sets the start level of ${num(start, 0)}.`,
       uses: ["inputs"],
       rule: `Start Level: Spot Times ${num(1 + i.startLevelUplift, 3)}, Rounded ${i.startLevelDirection === "down" ? "Down" : "Up"} To The Next ${num(i.startLevelRounding, 0)}${
-        Number.isFinite(i.startLevelOffset) && i.startLevelOffset !== 0 ? `, Plus ${num(i.startLevelOffset, 0)} Points` : ""
+        Number.isFinite(i.startLevelOffset) && i.startLevelOffset !== 0 ? `, Plus ${num(i.startLevelOffset, 0)} Points ${i.startLevelOffsetBefore ? "Before" : "After"} Rounding` : ""
       }`,
       lastRun: last((res) => [
         { label: `${res.underlyingLabel} Spot`, value: num(res.inputs.spot) },
@@ -190,7 +190,7 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       id: "forwards",
       title: "Forwards",
       kind: "Calculation",
-      description: `Each leg's forward grows the ${u} spot at the curve rate for its tenor, less the dividends paid before its expiry; the premium grows at ${pct(i.premiumRate)}.`,
+      description: `Each leg's forward grows the ${u} spot at the curve rate for its tenor, less the dividends paid before its expiry; the premium grows at ${pct(i.premiumRate)}${i.premiumRateAuto ? ", this month's forward sell rate plus the spread" : ""}.`,
       uses: ["live-close", "expiries"],
       rule: "Forward: Spot Grown To Expiry At The Curve Rate, Less Dividends",
       lastRun: last((res) => [{ label: "Forward", value: span(res.pricer.legs.map((l) => l.forward), (v) => num(v, 0)) }]),

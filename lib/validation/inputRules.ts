@@ -320,6 +320,20 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
     if (r) push({ field: String(rule.key), label, section: rule.section, ...r });
   }
 
+  // Day1 D62: the stressed spot, spot × (1 − sigmas × daily volatility × √days), must stay above zero.
+  const stressMove = inputs.stressSigmas * inputs.dailyVol * Math.sqrt(inputs.stressDays);
+  if (Number.isFinite(stressMove) && stressMove >= 1) {
+    push({
+      field: "stressSigmas",
+      label: "Shock Sigmas",
+      section: "Margin And Desk Terms",
+      kind: "invalid",
+      code: "stress-move",
+      message: `The stress move of ${(stressMove * 100).toFixed(1)}% would take the stressed spot to zero or below.`,
+      fix: "Lower the Shock Sigmas or the Shock Days, or check the Daily Volatility.",
+    });
+  }
+
   // Payoff Terms: each row's numbers; then the anchor, once there is a row to anchor.
   inputs.payoffRows.forEach((row, i) => {
     for (const [field, label, rule] of rowFields(row, i)) {
@@ -428,7 +442,7 @@ export function fieldSection(field: string): InputSection {
   if (rule) return rule.section;
   if (/^(positions|positionCount)$/.test(key)) return "Option Positions";
   if (/^(payoffRows|payoffAnchor)$/.test(key)) return "Payoff Terms";
-  if (/^(productName|startLevelDirection|roundRupeeStrikes)$/.test(key)) return "Product Terms";
+  if (/^(productName|startLevelDirection|startLevelOffsetBefore|roundRupeeStrikes)$/.test(key)) return "Product Terms";
   if (/^(marginRule|forwardGrowthRule|rateCapRule)$/.test(key)) return "Margin And Desk Terms";
   if (key.startsWith("expiry") || key === "hedgeExpiryIndex") return "Observation Expiries";
   if (key === "underlying" || key === "valuationDate") return "Underlying And Market";

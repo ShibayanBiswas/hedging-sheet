@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { startLevel } from "@/lib/engine/structure";
+
 import { checkDayOne, goldenProduct } from "./workbook-checks";
 import { productOf, W4, WB4_RANGE_BOUND } from "./workbook-setups";
 import { price, workbookInputs, workbookMarket } from "./workbooks";
@@ -29,6 +31,14 @@ describe("Workbook 4: 3 Yr Range Bound Magnifier, 13-Jul-2021", () => {
     expect(r.structure.strikes.filter((s) => s.optionType === "C").map((s) => `${s.percent} ${s.units.toFixed(9)} ${s.parityFutures}`)).toEqual(["140 6.000000000 false", "135 -6.000000000 false"]);
     expect(r.pricer.header.futuresAdjustment).toBe(0);
     expect(r.warnings.map((w) => w.message)).toContain("Position At 20% Has No Quantity");
+  });
+
+  it("starts as =ROUNDUP(B2 + 150, −2) at any spot: 16,000 at the workbook's 15,818.56 and 16,100 at 15,860", () => {
+    const inputs = workbookInputs(W4, rbm, WB4_RANGE_BOUND);
+    expect(startLevel(inputs)).toBe(16000);
+    expect(startLevel({ ...inputs, spot: 15860 })).toBe(16100);
+    // Rounding down and adding 200 agreed only while the spot's last two digits were under 50.
+    expect(startLevel({ ...inputs, spot: 15860, startLevelDirection: "down", startLevelOffset: 200, startLevelOffsetBefore: false })).toBe(16000);
   });
 
   it("level 4: the Day 1 hedge row at 0% and K26, the Summary's total vega J18 fed, and the engine's own quantity", () => {

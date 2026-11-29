@@ -91,6 +91,7 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
       { label: "Start Level Rounding", value: num(i.startLevelRounding), kind: "integer" },
       { label: "Start Level Rounds", value: i.startLevelDirection === "down" ? "Down" : "Up", kind: "text" },
       { label: "Start Level Offset", value: num(i.startLevelOffset), kind: "integer" },
+      { label: "Start Level Offset Applies", value: i.startLevelOffsetBefore ? "Before Rounding" : "After Rounding", kind: "text" },
       { label: "Rupee Strikes", value: i.roundRupeeStrikes ? "Rounded To Whole Points" : "Not Rounded", kind: "text" },
     ]),
     {
@@ -174,6 +175,7 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
     kv("inputs-rates", "6 Rates", [
       { label: "NBFC Rate", value: num(i.nbfcRate), kind: "percent" },
       { label: "Premium Growth Rate", value: num(i.premiumRate), kind: "percent" },
+      { label: "Premium Growth Rate Source", value: i.premiumRateAuto ? "Auto: Forward Sell Rate Plus Spread" : "Typed", kind: "text" },
       { label: "Margin Growth Rate", value: num(i.marginGrowthRate), kind: "percent", digits: 3 },
     ]),
     kv("inputs-volatility", "7 Volatility", [

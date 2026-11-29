@@ -139,6 +139,8 @@ export type ProductSetup = {
   /** Start Level Rule: QUOTIENT(spot, 100) × 100 + offset is round down with that offset. */
   startDirection: "up" | "down";
   startOffset: number;
+  /** The offset added before the rounding, as ROUNDUP(spot + 150, −2). */
+  startOffsetBefore?: boolean;
   marginRule: MarginRule;
   marginRate?: number;
   marginFundingRate?: number;
@@ -177,6 +179,7 @@ export function workbookInputs(w: Workbook, p: Product, s: ProductSetup): Pricin
     startLevelRounding: 100,
     startLevelDirection: s.startDirection,
     startLevelOffset: s.startOffset,
+    startLevelOffsetBefore: s.startOffsetBefore,
     nbfcRate: num("L"),
     premiumRate: s.premiumRate ?? num("M"),
     marginGrowthRate: s.marginGrowthRate,

@@ -4,7 +4,7 @@ import { defaultRateCurve } from "@/lib/engine/rates";
 import { expiryForMonth } from "@/lib/engine/schedule";
 import { derivedSides } from "@/lib/engine/legacy";
 import type { DividendPoint, HedgeInputs, MarketData, PricingParams, RatePoint, Underlying } from "@/lib/engine/types";
-import { normalizeVolSurface, SEED_SURFACE } from "@/lib/engine/vol-surface";
+import { forwardSellRateForMonth, normalizeVolSurface, SEED_SURFACE } from "@/lib/engine/vol-surface";
 
 /** Used only when the Yahoo history cannot be read. */
 const FALLBACK_DAILY_VOL = 0.009;
@@ -14,6 +14,10 @@ export const DEFAULT_TERMS = {
   startLevelUplift: 0.006,
   startLevelRounding: 100,
   nbfcRate: 0.08,
+  /**
+   * G0's Summary C5, the workbook's H69 of 5.5% plus 1%: the engine's fixture default. The Inputs page links the rate to the
+   * live month instead (linkedPremiumRate), as C5 = 'Pricing Params'!H69 + 1% does.
+   */
   premiumRate: 0.065,
   marginGrowthRate: 0.06579,
   coupon: 1.025,
@@ -130,4 +134,15 @@ function ceilTo100(x: number): number {
  */
 export function autoHedgeStrike(spot: number, underlying: Underlying): number {
   return ceilTo100(underlying === "Nifty" ? spot + 150 : spot * 1.006);
+}
+
+/**
+ * The Premium Growth Rate the workbook links, Summary C5 = 'Pricing Params'!H69 + 1%: the valuation month's Forward Sell Rate
+ * plus the surface parameters' Premium Rate Spread. NaN until there is a valuation date.
+ */
+export function linkedPremiumRate(market: MarketData, valuationDate: string): number {
+  if (!isValidYmd(valuationDate)) return NaN;
+  const rate = forwardSellRateForMonth(market.surface.pricingParams, valuationDate) + market.params.premiumRateSpread;
+  // 5.5% + 1% is 6.5%, not 6.500000000000001%.
+  return Number.isFinite(rate) ? +rate.toFixed(12) : NaN;
 }

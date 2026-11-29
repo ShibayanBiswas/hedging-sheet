@@ -274,8 +274,8 @@ target. [the Manual](MANUAL.md) has the rule and the checks. Three decisions, fr
 
 Every position is held in equal parts at every observation expiry, so the book pays the average of the payoff at each expiry:
 exactly an average of returns, and the desk's strip hedge of a payoff on the average level, for any count from 1 to 120 at any
-spacing (`tests/averaging.test.ts`). Static options on one index replicate any payoff of the final level, or of the levels at the
-expiries averaged; path dependent features (autocalls, barriers watched every day, lookbacks, cliquets, baskets, memory coupons,
+spacing (`tests/averaging.test.ts`). Static options on one index replicate any payoff of the final level, and over several expiries
+the average of such payoffs; path dependent features (autocalls, barriers watched every day, lookbacks, cliquets, baskets, memory coupons,
 range accruals) cannot be, and the Manual names the nearest approximation of each. `tests/catalog.test.ts` builds 32 products
 through the rows and positions against their own formulas from 0% to 300%, and `tests/golden/workbook-payoffs.test.ts` tests the
 payoff of G0, G1 and the six workbooks against their Product Description formulas and their own saved books.

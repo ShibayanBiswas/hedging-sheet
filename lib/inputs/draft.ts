@@ -34,6 +34,7 @@ type ModelKeys =
   | "roundRupeeStrikes"
   | "startLevelDirection"
   | "startLevelOffset"
+  | "startLevelOffsetBefore"
   | "marginRule"
   | "marginRate"
   | "marginFundingRate"
@@ -56,6 +57,10 @@ export type DeskInputs = Omit<PricingInputs, OlderKeys | ModelKeys> & {
   startLevelDirection: RoundingDirection;
   /** Points added to the rounded start level. */
   startLevelOffset: number;
+  /** The points added before the rounding instead. */
+  startLevelOffsetBefore: boolean;
+  /** The Premium Growth Rate follows this month's Forward Sell Rate plus the spread until it is typed. */
+  premiumRateAuto: boolean;
   marginRule: MarginRule;
   marginRate: number;
   marginFundingRate: number;
@@ -74,6 +79,7 @@ export const DEFAULT_RULES = {
   roundRupeeStrikes: true,
   startLevelDirection: "up",
   startLevelOffset: 0,
+  startLevelOffsetBefore: false,
   marginRule: "mtmZeroRow",
   marginRate: 0.3,
   marginFundingRate: 0.03,
@@ -97,6 +103,7 @@ export function toDraft(inputs: HedgeInputs, productName = DEFAULT_PRODUCT_NAME)
     ...rest,
     ...DEFAULT_RULES,
     productName,
+    premiumRateAuto: true,
     payoffRows: rows,
     payoffAnchor: anchor,
     // Every quantity and side follows the payoff, as the older strikes' saved sides did.
@@ -121,6 +128,7 @@ export function blankInputs(): DeskInputs {
     hedgeStrikeAuto: true,
     nbfcRate: NaN,
     premiumRate: NaN,
+    premiumRateAuto: false,
     marginGrowthRate: NaN,
     coupon: NaN,
     tenorDays: NaN,
@@ -177,7 +185,7 @@ export function draftOf(run: PricingInputs | DeskInputs): DeskInputs {
     const { decay: _d, strikePercents: _k, participations: _p, floorUnits: _f, strikeOptionTypes: _t, strikeSides: _s, bookMode: _b, customLegs, ...rest } = inputs;
     void [_d, _k, _p, _f, _t, _s, _b];
     const positions = (customLegs ?? []).map((l): DeskPosition => ({ percent: l.percent, type: l.optionType, side: l.side, quantity: l.quantity }));
-    return { ...DEFAULT_RULES, ...rest, productName: inputs.productName ?? "", payoffRows: [], payoffAnchor: { kind: "start", value: 0 }, positions } as DeskInputs;
+    return { ...DEFAULT_RULES, ...rest, premiumRateAuto: false, productName: inputs.productName ?? "", payoffRows: [], payoffAnchor: { kind: "start", value: 0 }, positions } as DeskInputs;
   }
   return toDraft(inputs as HedgeInputs, inputs.productName ?? DEFAULT_PRODUCT_NAME);
 }

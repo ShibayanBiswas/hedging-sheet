@@ -14,7 +14,11 @@ The engine refuses to price any of these, with the message and a How To Fix line
 | `floor-units` | Decay Reduction Below Floor exceeds the Decay. Corrected | Keep it at or below the Decay |
 | `spread-count` | Older strike fields with fewer than 1 spread; any number above is taken | Add a spread |
 | `row-count` | More than 100 payoff rows | Merge or remove rows |
-| `goal-seek` | No Inbuilt pays the Coupon, or the one that does lies outside -100% to 100% of the notional. The popup is titled Could Not Solve | Lower the Coupon or check the growth rates |
+| `goal-seek` | No Inbuilt pays the Coupon, the one that does lies outside -100% to 100% of the notional, or the pots are not a number at it or their margin pot is not one. The popup is titled Could Not Solve | Lower the Coupon or check the growth rates |
+| `hedge-vega` | The hedge option's vega is under 1e-6 of the spot a point, such as a Hedge Strike of 1,000, a 0.3% Hedge Fair Volatility, or a 100% rate curve that grows its forward far from the strike | Move the Hedge Strike nearer the spot, check the Hedge Fair Volatility or the Premium Growth Rate |
+| `hedge-vol`, `leg-vol` | A Hedge Fair Volatility or a leg volatility of 0 or below, or above 200%. The Day 1 Vega Hedge field corrects 0 or below back to the surface with a note | Type a volatility above 0%, or reset to the surface |
+| `stress-move` | Shock Sigmas × Daily Volatility × √Shock Days is 100% or more, so the stressed spot would be at or below zero. Shown on the Shock Sigmas field too | Lower the Shock Sigmas or Shock Days, or check the Daily Volatility |
+| `dividend-scale` (warning) | A Nifty book on a surface missing a Reference Price: the Sensex dividends price unscaled, or scaled by the spot. A popup after the run | Type the Reference Price on Market Data, or reload the surface |
 | `expiry-count` | Fewer than 1 or more than 120 expiries | Type or step the Number Of Expiry Dates from 1 to 120 |
 | `expiry-blank` | An expiry date is blank | Type a date; it moves to the last expiry weekday of its month |
 | `expiry-order` | An expiry does not fall after the one before. Corrected | Pick a later month |

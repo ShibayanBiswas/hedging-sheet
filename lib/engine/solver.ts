@@ -2,7 +2,8 @@ export type SolveResult = { root: number; iterations: number; converged: boolean
 
 /**
  * Brent's method with a bisection fallback. Expands the bracket outward when the
- * starting bounds do not straddle a root.
+ * starting bounds do not straddle a root. A function that is not finite at either end of the
+ * bracket, or at the root found, has not been solved: converged is false.
  */
 export function brentSolve(
   f: (x: number) => number,
@@ -17,7 +18,7 @@ export function brentSolve(
   let fb = f(b);
   let iterations = 0;
   let width = Math.max(Math.abs(b - a), 1);
-  while (fa * fb > 0 && iterations < 60) {
+  while (Number.isFinite(fa) && Number.isFinite(fb) && fa * fb > 0 && iterations < 60) {
     width *= 2;
     a = lo - width;
     b = hi + width;
@@ -25,7 +26,7 @@ export function brentSolve(
     fb = f(b);
     iterations += 1;
   }
-  if (fa * fb > 0) return { root: NaN, iterations, converged: false };
+  if (!Number.isFinite(fa) || !Number.isFinite(fb) || fa * fb > 0) return { root: NaN, iterations, converged: false };
   if (fa === 0) return { root: a, iterations, converged: true };
   if (fb === 0) return { root: b, iterations, converged: true };
 
@@ -51,6 +52,7 @@ export function brentSolve(
     }
     const tol1 = 2 * Number.EPSILON * Math.abs(b) + 0.5 * tol;
     const xm = 0.5 * (c - b);
+    if (!Number.isFinite(fb)) return { root: NaN, iterations, converged: false };
     if (Math.abs(xm) <= tol1 || fb === 0) return { root: b, iterations, converged: true };
     if (Math.abs(e) >= tol1 && Math.abs(fa) > Math.abs(fb)) {
       const s = fb / fa;

@@ -106,7 +106,7 @@ const POPUPS: Array<{ name: string; open: (c: Context) => Promise<void> }> = [
     name: "could-not-solve",
     open: async ({ inputs }) => {
       await inputs.goto();
-      await inputs.fill("premiumRate", "100");
+      await inputs.fill("marginGrowthRate", "100");
       await inputs.runButton.click();
       await inputs.dialog.expectTitle("Could Not Solve");
     },

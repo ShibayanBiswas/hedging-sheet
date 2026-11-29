@@ -90,7 +90,7 @@ Any number of rows, up to 100, in any order and independent of the positions. Ea
 | Field | Meaning | Units And Range | Default | How It Moves The Outputs |
 |---|---|---|---|---|
 | NBFC Rate | The NBFC's funding rate | 0% to 100% | 8% | The NBFC pot |
-| Premium Growth Rate | The rate the premium grows at; linked curve points follow it | 0% to 100% | 6.5% | The premium pot and the rate curve |
+| Premium Growth Rate | The rate the premium grows at; linked curve points follow it | 0% to 100% | Linked: this month's Forward Sell Rate plus the Premium Rate Spread, as the workbook's Summary C5, such as 6.6% + 1% = 7.6% for November 2026. Typed over, it stays; Auto links it again | The premium pot and the rate curve |
 | Margin Growth Rate | Growth of the margin cash | 0% to 100% | 6.579% | The margin pot |
 
 ## 7 Volatility
@@ -196,7 +196,7 @@ Positions: Futures At 100%: Buy 1 · Put At 95%: Buy 1 · Put At 85%: Sell 1 · 
 6. Press Positions From Payoff, or type the positions you want: any Puts, Calls or Futures at the kinks. Residual Futures must read 0.
 7. Run Simulation.
 
-Static options on one index at its expiries replicate any payoff of the final level, or of the average over the observation expiries: every European, at maturity or averaged structure on a single underlying.
+Static options on one index replicate any payoff of its level at maturity: every European, at maturity structure on a single underlying. Spread over several observation expiries, the book pays the average of the payoffs at those dates: exact for a product that pays an average of returns, and only a strip hedge for a payoff on the average level.
 
 ## Common Mistakes
 
@@ -211,7 +211,7 @@ Static options on one index at its expiries replicate any payoff of the final le
 
 ## What Can And Cannot Be Replicated
 
-Can: any payoff of the index's level at maturity, or of its levels at the observation expiries averaged, on one underlying (Nifty or Sensex): calls, puts, spreads, ranges, digitals, ladders, barriers observed only at maturity, twin wins, bonus certificates, reverse convertibles, airbags, leveraged or partial protection, capped or uncapped, with any number of kinks and jumps of either sign.
+Can: any payoff of the index's level at maturity, or the average of such payoffs over the observation expiries, on one underlying (Nifty or Sensex): calls, puts, spreads, ranges, digitals, ladders, barriers observed only at maturity, twin wins, bonus certificates, reverse convertibles, airbags, leveraged or partial protection, capped or uncapped, with any number of kinks and jumps of either sign.
 
 | Cannot Be Replicated | Why | Nearest Replicable Approximation |
 |---|---|---|
