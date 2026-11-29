@@ -1,19 +1,14 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import { pdfText, type PdfBlock } from "@/lib/pdf/blocks";
+import { BrandHeader, GOLD, HEADER_HEIGHT, INK, logoSrc, MAROON, MUTED, RULE } from "@/lib/pdf/brand";
 
-const MAROON = "#7a1e2c";
-const GOLD = "#d4b24c";
-const INK = "#1c1917";
-const MUTED = "#78716c";
-const RULE = "#e7e5e4";
+/** The page's side margin, which the header shares. */
+const SIDES = 28;
 
 const s = StyleSheet.create({
-  page: { paddingTop: 70, paddingBottom: 40, paddingHorizontal: 28, fontFamily: "Helvetica", fontSize: 7.5, color: INK, backgroundColor: "#ffffff" },
-  band: { position: "absolute", top: 0, left: 0, right: 0, height: 52, backgroundColor: MAROON, paddingHorizontal: 28, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  brand: { color: GOLD, fontSize: 7.5 },
-  title: { color: "#ffffff", fontSize: 15, fontFamily: "Helvetica-Bold", marginTop: 2 },
-  subtitle: { color: "#ffffff", fontSize: 8, textAlign: "right" },
+  // Content starts 70 pt down, as it always has, so every table breaks across pages where it did.
+  page: { paddingTop: HEADER_HEIGHT + 8, paddingBottom: 40, paddingHorizontal: SIDES, fontFamily: "Helvetica", fontSize: 7.5, color: INK, backgroundColor: "#ffffff" },
   footer: { position: "absolute", bottom: 16, left: 28, right: 28, flexDirection: "row", justifyContent: "space-between", fontSize: 7, color: MUTED, borderTopWidth: 0.5, borderTopColor: RULE, paddingTop: 4 },
   block: { marginBottom: 10 },
   blockTitle: { fontSize: 10, fontFamily: "Helvetica-Bold", color: MAROON, marginBottom: 2 },
@@ -33,6 +28,8 @@ export type TabPdfProps = {
   /** Footer text before the page number: the Valuation Date and the run time in IST. */
   footer: string;
   blocks: PdfBlock[];
+  /** The Anand Rathi Wealth wordmark as base64, for the header on every page. */
+  logo?: string | null;
 };
 
 function Table({ block }: { block: PdfBlock }) {
@@ -76,21 +73,16 @@ function Table({ block }: { block: PdfBlock }) {
 const FLOW_BLOCKS = 24;
 const PAGE_GROUP = 3;
 
-/** A whole tab as a landscape A4 document: header band, every table with its header repeated on each page, numbered footer. */
-export function TabPdfDocument({ title, subtitle, footer, blocks }: TabPdfProps) {
+/** A whole tab as a landscape A4 document: the branded header, every table with its header repeated on each page, numbered footer. */
+export function TabPdfDocument({ title, subtitle, footer, blocks, logo }: TabPdfProps) {
+  const src = logoSrc(logo);
   const groups =
     blocks.length > FLOW_BLOCKS ? Array.from({ length: Math.ceil(blocks.length / PAGE_GROUP) }, (_, g) => blocks.slice(g * PAGE_GROUP, (g + 1) * PAGE_GROUP)) : [blocks];
   return (
     <Document title={`Hedging Sheet · ${title}`} author="Anand Rathi Wealth" creator="Hedging Sheet">
       {groups.map((group, g) => (
         <Page key={g} size="A4" orientation="landscape" style={s.page}>
-          <View style={s.band} fixed>
-            <View>
-              <Text style={s.brand}>Anand Rathi Wealth · Hedging Sheet</Text>
-              <Text style={s.title}>{pdfText(title)}</Text>
-            </View>
-            <Text style={s.subtitle}>{pdfText(subtitle)}</Text>
-          </View>
+          <BrandHeader logo={src} title={title} subtitle={subtitle} sides={SIDES} />
           {group.length ? group.map((b, i) => <Table key={i} block={b} />) : <Text style={s.empty}>-</Text>}
           <View style={s.footer} fixed>
             <Text>{pdfText(footer)}</Text>

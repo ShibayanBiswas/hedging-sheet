@@ -23,8 +23,10 @@ export function GuideButton() {
       onClick={async () => {
         setBusy(true);
         try {
-          const [{ createElement }, { pdf }, { GuidePdfDocument }] = await Promise.all([import("react"), import("@react-pdf/renderer"), import("@/lib/pdf/guide-pdf")]);
-          const blob = await pdf(createElement(GuidePdfDocument, { footer: `Hedging Sheet Guide · ${formatDate(istTodayYmd())}` })).toBlob();
+          const [{ pdf }, { GuidePdfDocument }, { fetchBrandLogoBase64 }] = await Promise.all([import("@react-pdf/renderer"), import("@/lib/pdf/guide-pdf"), import("@/lib/excel/export-branding")]);
+          const logo = await fetchBrandLogoBase64();
+          // The Document element itself, as pdf() takes it.
+          const blob = await pdf(GuidePdfDocument({ footer: `Hedging Sheet Guide · ${formatDate(istTodayYmd())}`, logo })).toBlob();
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;

@@ -1,5 +1,14 @@
 # 08 · Changelog
 
+## Branded Downloads: The Anand Rathi Wealth Wordmark In Every PDF And On Every Sheet
+
+| Area | Change |
+|---|---|
+| PDF | Every tab PDF and the Guide open every page with the real wordmark, `public/brand/arwl-logo.png`, 165 pt wide at its 1280 by 290 proportions, beside the title and subtitle, over a maroon and gold rule, in place of the maroon text band (`lib/pdf/brand.tsx`). The Guide gains a cover page with the wordmark, the title and the contents. The page body and every table are unchanged |
+| Excel | Every sheet of the hedging workbook (each tab and Audit) and of the surface file already carried the wordmark; it now sits at its own proportions, 212 by 48 px in place of 210 by 48, with the same three masthead rows, so no cell moves. The sample surface file in `public/samples` carries it on every sheet |
+| Source | The browser fetches the PNG once for every download (`fetchBrandLogoBase64`); a PDF without it names the firm in text |
+| Tests | `tests/export/branding.test.tsx`: every tab PDF and the Guide hold the 1280 by 290 image on every page, the Guide's cover reads as it should, the text fallback, and every sheet of the workbook, the surface file and the sample has its image. `e2e/branding.spec.ts` checks the same on the built app's downloads |
+
 ## Any Payoff In The World: Input Order, A Neutral Name, The Reference Price, The Guide And The Manual
 
 | Area | Change |

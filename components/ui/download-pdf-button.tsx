@@ -26,15 +26,17 @@ export function DownloadPdfButton({ tab }: { tab: ExportTab }) {
       onClick={async () => {
         setBusy(true);
         try {
-          const [{ createElement }, { pdf }, { TabPdfDocument }, { pdfFileName, tabPdfProps }] = await Promise.all([
+          const [{ createElement }, { pdf }, { TabPdfDocument }, { pdfFileName, tabPdfProps }, { fetchBrandLogoBase64 }] = await Promise.all([
             import("react"),
             import("@react-pdf/renderer"),
             import("@/lib/pdf/tab-pdf"),
             import("@/lib/pdf/tab-pdf-props"),
+            import("@/lib/excel/export-branding"),
           ]);
           // The page on screen: a current run matches these inputs, and Market Data shows the market as it is now.
           const props = tabPdfProps(tab, { result: run?.result ?? null, inputs, market, history: dailyVolStatus, staleRun: Boolean(lastRun && staleInputs), runMarket: run?.market, runAt: run?.at ?? null, now: new Date() });
-          const blob = await pdf(createElement(TabPdfDocument, props)).toBlob();
+          // The Anand Rathi Wealth wordmark, fetched once from public/brand as the Excel download fetches it.
+          const blob = await pdf(createElement(TabPdfDocument, { ...props, logo: await fetchBrandLogoBase64() })).toBlob();
           const name = pdfFileName(tab, inputs.valuationDate, istTodayYmd());
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a");

@@ -1,24 +1,28 @@
-import { Document, Line, Page, Polyline, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import type { ReactElement } from "react";
+import { Document, Line, Page, Polyline, StyleSheet, Svg, Text, View, type DocumentProps } from "@react-pdf/renderer";
 
 import { exampleFacts, MANUAL, MANUAL_SUBTITLE, MANUAL_TITLE, type ManualBlock, type ManualExample } from "@/lib/manual/content";
 import { pdfText } from "@/lib/pdf/blocks";
+import { BrandHeader, BrandLogo, GOLD, HEADER_HEIGHT, INK, logoSrc, MAROON, MUTED, RULE } from "@/lib/pdf/brand";
 
-/** The Guide on the Logic Atlas: docs/MANUAL.md as a portrait A4 PDF, from the same content, with a payoff sketch per example. */
+/**
+ * The Guide on the Logic Atlas: docs/MANUAL.md as a portrait A4 PDF, from the same content, with a payoff sketch per example.
+ * A cover page with the Anand Rathi Wealth wordmark, then the manual under the branded header on every page.
+ */
 
-const MAROON = "#7a1e2c";
-const GOLD = "#d4b24c";
-const INK = "#1c1917";
-const MUTED = "#78716c";
-const RULE = "#e7e5e4";
+const SIDES = 32;
 
 const s = StyleSheet.create({
-  page: { paddingTop: 66, paddingBottom: 40, paddingHorizontal: 32, fontFamily: "Helvetica", fontSize: 8.5, color: INK },
-  band: { position: "absolute", top: 0, left: 0, right: 0, height: 48, backgroundColor: MAROON, paddingHorizontal: 32, justifyContent: "center" },
-  brand: { color: GOLD, fontSize: 7.5 },
-  title: { color: "#ffffff", fontSize: 13, fontFamily: "Helvetica-Bold", marginTop: 2 },
-  footer: { position: "absolute", bottom: 16, left: 32, right: 32, flexDirection: "row", justifyContent: "space-between", fontSize: 7, color: MUTED, borderTopWidth: 0.5, borderTopColor: RULE, paddingTop: 4 },
-  cover: { fontSize: 20, fontFamily: "Helvetica-Bold", color: MAROON, marginBottom: 4 },
-  coverSub: { fontSize: 11, color: INK, marginBottom: 14 },
+  page: { paddingTop: HEADER_HEIGHT + 10, paddingBottom: 40, paddingHorizontal: SIDES, fontFamily: "Helvetica", fontSize: 8.5, color: INK },
+  coverPage: { paddingTop: 96, paddingBottom: 40, paddingHorizontal: 56, fontFamily: "Helvetica", fontSize: 9, color: INK },
+  coverRule: { marginTop: 28, height: 3, backgroundColor: MAROON },
+  coverGold: { marginTop: 2, marginBottom: 28, height: 1.5, backgroundColor: GOLD },
+  coverKicker: { fontSize: 8, color: "#8a6d1f", letterSpacing: 2, marginBottom: 8 },
+  cover: { fontSize: 26, fontFamily: "Helvetica-Bold", color: MAROON, marginBottom: 8 },
+  coverSub: { fontSize: 13, color: INK, marginBottom: 28 },
+  coverContents: { fontSize: 9, color: INK, marginBottom: 3 },
+  coverLabel: { fontSize: 8, fontFamily: "Helvetica-Bold", color: MAROON, marginBottom: 6, letterSpacing: 1 },
+  footer: { position: "absolute", bottom: 16, left: SIDES, right: SIDES, flexDirection: "row", justifyContent: "space-between", fontSize: 7, color: MUTED, borderTopWidth: 0.5, borderTopColor: RULE, paddingTop: 4 },
   h2: { fontSize: 12, fontFamily: "Helvetica-Bold", color: MAROON, marginTop: 10, marginBottom: 4 },
   h3: { fontSize: 10, fontFamily: "Helvetica-Bold", color: MAROON, marginTop: 8, marginBottom: 3 },
   p: { marginBottom: 4 },
@@ -120,17 +124,37 @@ function Block({ block }: { block: ManualBlock }) {
   return <Example example={block.example} />;
 }
 
-/** `title` is the document's, as @react-pdf's pdf() expects of the element it is given. */
-export function GuidePdfDocument({ footer, title = `Hedging Sheet · ${MANUAL_TITLE}` }: { footer: string; title?: string }) {
+function Footer({ text }: { text: string }) {
   return (
-    <Document title={title} author="Anand Rathi Wealth" creator="Hedging Sheet">
-      <Page size="A4" style={s.page}>
-        <View style={s.band} fixed>
-          <Text style={s.brand}>Anand Rathi Wealth · Hedging Sheet</Text>
-          <Text style={s.title}>Guide</Text>
-        </View>
+    <View style={s.footer} fixed>
+      <Text>{pdfText(text)}</Text>
+      <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} Of ${totalPages}`} />
+    </View>
+  );
+}
+
+/** The whole Guide as a <Document> element, ready for pdf() or renderToBuffer. `logo` is the wordmark as base64. */
+export function GuidePdfDocument({ footer, logo }: { footer: string; logo?: string | null }): ReactElement<DocumentProps> {
+  const src = logoSrc(logo);
+  return (
+    <Document title={`Hedging Sheet · ${MANUAL_TITLE}`} author="Anand Rathi Wealth" creator="Hedging Sheet">
+      <Page size="A4" style={s.coverPage}>
+        <BrandLogo src={src} width={260} />
+        <View style={s.coverRule} />
+        <View style={s.coverGold} />
+        <Text style={s.coverKicker}>ANAND RATHI WEALTH · HEDGING SHEET · GUIDE</Text>
         <Text style={s.cover}>{pdfText(MANUAL_TITLE)}</Text>
         <Text style={s.coverSub}>{pdfText(MANUAL_SUBTITLE)}</Text>
+        <Text style={s.coverLabel}>CONTENTS</Text>
+        {MANUAL.filter((section) => section.level === 2).map((section) => (
+          <Text key={section.title} style={s.coverContents}>
+            {pdfText(section.title)}
+          </Text>
+        ))}
+        <Footer text={footer} />
+      </Page>
+      <Page size="A4" style={s.page}>
+        <BrandHeader logo={src} title="Guide" subtitle={MANUAL_SUBTITLE} sides={SIDES} />
         {MANUAL.map((section) => (
           <View key={section.title}>
             <Text style={section.level === 2 ? s.h2 : s.h3} minPresenceAhead={40}>
@@ -141,10 +165,7 @@ export function GuidePdfDocument({ footer, title = `Hedging Sheet · ${MANUAL_TI
             ))}
           </View>
         ))}
-        <View style={s.footer} fixed>
-          <Text>{pdfText(footer)}</Text>
-          <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} Of ${totalPages}`} />
-        </View>
+        <Footer text={footer} />
       </Page>
     </Document>
   );

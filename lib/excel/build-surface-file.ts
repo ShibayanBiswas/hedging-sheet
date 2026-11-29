@@ -3,6 +3,7 @@ import type ExcelJS from "exceljs";
 import type { PricingParams, VolSurface } from "@/lib/engine/types";
 import { rateCapSellingForward } from "@/lib/engine/rates";
 import { pricingRowForMonth } from "@/lib/engine/vol-surface";
+import { BRAND_LOGO_EXT } from "@/lib/excel/export-branding";
 import { EXCEL_FONT, EXCEL_THEME, addExcelMasthead, excelFill, excelThin } from "@/lib/excel/export-theme";
 
 const PARAMS_SHEET = "Surface Parameters";
@@ -48,7 +49,7 @@ function brand(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, logoImageId: number 
   const toCol = Math.max(cols, 8);
   let rowOffset = 0;
   if (logoImageId != null) {
-    ws.addImage(logoImageId, { tl: { col: 0, row: 0 }, ext: { width: 210, height: 48 } });
+    ws.addImage(logoImageId, { tl: { col: 0, row: 0 }, ext: BRAND_LOGO_EXT });
     for (let c = 1; c <= toCol; c += 1) for (const r of [1, 2, 3]) ws.getCell(r, c).fill = excelFill(EXCEL_THEME.goldPale);
     ws.getRow(1).height = 30;
     ws.getRow(2).height = 18;

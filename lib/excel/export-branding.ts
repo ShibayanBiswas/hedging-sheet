@@ -32,6 +32,11 @@ export async function fetchBrandLogoBase64(): Promise<string | null> {
   }
 }
 
+/** The wordmark in pixels at its own 1280 by 290 proportions, 48 px tall. */
+export const BRAND_LOGO_EXT = { width: 212, height: 48 };
+
+const logoIds = new WeakMap<ExcelJS.Workbook, number>();
+
 /** Place Anand Rathi logo above the sheet masthead. Returns row offset for content below. */
 export function embedBrandLogo(
   wb: ExcelJS.Workbook,
@@ -39,10 +44,12 @@ export function embedBrandLogo(
   base64: string,
   washCols = 12,
 ): number {
-  const imageId = wb.addImage({ base64, extension: "png" });
+  // One copy of the PNG per workbook, drawn on every sheet.
+  const imageId = logoIds.get(wb) ?? wb.addImage({ base64, extension: "png" });
+  logoIds.set(wb, imageId);
   sheet.addImage(imageId, {
     tl: { col: 0, row: 0 } as ExcelJS.Anchor,
-    ext: { width: 210, height: 48 },
+    ext: BRAND_LOGO_EXT,
   });
   sheet.getRow(1).height = 30;
   sheet.getRow(2).height = 18;
