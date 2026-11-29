@@ -39,7 +39,8 @@ describe("G0 through Blank Inputs: the workbook's own values typed field by fiel
   it("parse to the G0 inputs: the helper dates move to C12 to H12, 0.895071% is I25 and 76,800 stays typed", () => {
     // Only the provenance flags differ: a typed volatility and a typed hedge strike. The page holds G0 as payoff rows and
     // positions, so the typed draft is compared with G0's draft, its typed 24% step against G0's 0.24000000000000005.
-    const draft = toDraft(g0);
+    // The workbook names its product Accelerator, which the fill types; Default Values names it Structured Product.
+    const draft = toDraft(g0, "Accelerator");
     // The rates of the margin rules G0 does not use stay empty in Blank: the workbook has no cell to type them from.
     const unused = ["marginRate", "marginFundingRate", "marginOutstandingRatio"];
     expect(draft.marginRule).toBe("mtmZeroRow");

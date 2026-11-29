@@ -82,14 +82,22 @@ describe("Inputs modes", () => {
     expect(screen.queryByTestId("input-expiryDates-0")).toBeNull();
     expect(screen.getByTestId("payoff-empty")).toBeInTheDocument();
     expect(screen.getByTestId("positions-empty")).toBeInTheDocument();
-    // Payoff Terms and Option Positions open once the underlying, the valuation date and the Product Terms are in.
+    // Observation Expiries opens once the underlying, the valuation date and the Product Terms are in; Option Positions and
+    // Payoff Terms once every expiry is.
     expect(screen.getByTestId("group-3-locked")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("input-underlying"), { target: { value: "Sensex" } });
     for (const [id, text] of [["input-valuationDate", "2026-10-28"], ["input-notionalCr", "100"], ["input-tenorDays", "1940"], ["input-startLevelUplift", "0.6"]] as const) commit(id, text);
+    await waitFor(() => expect(screen.queryByTestId("group-3-locked")).toBeNull());
+    expect(screen.getByTestId("group-4-locked")).toHaveTextContent("Complete Step 3 First");
+    fireEvent.change(screen.getByTestId("input-expiryCount"), { target: { value: "1" } });
+    fireEvent.blur(screen.getByTestId("input-expiryCount"));
+    commit("input-expiryDates-0", "2030-04-25");
     await waitFor(() => expect(screen.queryByTestId("group-4-locked")).toBeNull());
+    // No position yet does not hold Payoff Terms: Positions From Payoff can fill them from its rows.
+    expect(screen.queryByTestId("group-5-locked")).toBeNull();
     expect(screen.getByTestId("positions-chip")).toHaveTextContent("0 Positions");
-    // A position and a row added in Blank Inputs come in empty, the type and side unpicked. The positions go first: an empty
-    // row is a missing Payoff Terms field, which locks Option Positions again.
+    // A position and a row added in Blank Inputs come in empty, the type and side unpicked. An empty position is a missing
+    // Option Positions field, which locks Payoff Terms again.
     fireEvent.click(screen.getByTestId("positions-add"));
     fireEvent.click(screen.getByTestId("positions-add"));
     expect(screen.getByTestId("positions-chip")).toHaveTextContent("2 Positions");
@@ -99,9 +107,7 @@ describe("Inputs modes", () => {
       expect(screen.getByTestId(`input-positions-${j}-side`)).toHaveAttribute("data-value", "");
     }
     expect(screen.queryByTestId("input-positions-2-percent")).toBeNull();
-    fireEvent.click(screen.getByTestId("payoff-add-spread"));
-    for (const k of ["lower", "upper"]) expect((screen.getByTestId(`input-payoffRows-0-${k}`) as HTMLInputElement).value, k).toBe("");
-    expect(screen.getByTestId("group-4-locked")).toBeInTheDocument();
+    expect(screen.getByTestId("group-5-locked")).toHaveTextContent("Complete Step 4 First");
     expect(screen.getByTestId("fetch-live-spot")).toBeInTheDocument();
     // The volatility fills itself once the underlying and date are set, typed above, while its step is still locked; there is no
     // button for it.

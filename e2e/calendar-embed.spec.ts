@@ -31,15 +31,11 @@ async function blankWithExpiries(frame: FrameLocator, count: number) {
   await pickValuationDate(frame);
   await frame.getByTestId("input-spot").fill("76835.78");
   await frame.getByTestId("input-spot").blur();
-  // Observation Expiries is step 5: Product Terms, then one position with its strike and type, open it.
+  // Observation Expiries is step 3: Product Terms opens it.
   for (const [id, value] of [["input-notionalCr", "100"], ["input-tenorDays", "1940"], ["input-startLevelUplift", "0.6"]]) {
     await frame.getByTestId(id!).fill(value!);
     await frame.getByTestId(id!).blur();
   }
-  await frame.getByTestId("positions-add").click();
-  await frame.getByTestId("input-positions-0-percent").fill("100");
-  await frame.getByTestId("input-positions-0-percent").blur();
-  await frame.getByTestId("input-positions-0-type-P").click();
   await frame.getByTestId("input-expiryCount").fill(String(count));
   await frame.getByTestId("input-expiryCount").blur();
 }
@@ -134,7 +130,7 @@ test.describe("Calendar inside SP Workstation's cross-origin frame", () => {
     await expect(frame.getByRole("dialog")).toHaveCount(1);
     const calendar2 = frame.getByRole("dialog", { name: "Choose Expiry 2" });
     await expect(calendar2).toBeVisible();
-    await frame.getByTestId("group-5").getByRole("heading").click();
+    await frame.getByTestId("group-3").getByRole("heading").click();
     await expect(frame.getByRole("dialog")).toHaveCount(0);
 
     // Expiry 2 by the keyboard: a March pick falls before Expiry 1, 25-Apr-2030, so it moves to the first expiry after it.

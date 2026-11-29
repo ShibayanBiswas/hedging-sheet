@@ -91,7 +91,7 @@ export type PricingInputs = {
   coupon: number;
   tenorDays: number;
 
-  /** The Product Description title, such as Accelerator. Absent reads Accelerator, or Custom Option Book for a payoff with no rows. */
+  /** A free label for the product, used in the Product Description title and the exports. Absent reads Structured Product, or Custom Option Book for a payoff with no rows. */
   productName?: string;
   /** The payoff as rows. Absent prices the older strike fields below, converted by legacyPayoffRows. */
   payoffRows?: PayoffRow[];
@@ -164,6 +164,12 @@ export type PricingInputs = {
   stressDays: number;
   stressVolMultiplier: number;
 
+  /**
+   * The desk's own Reference Nifty or Sensex Price, typed on the Market Data tab over the Yahoo close on or before the 1st of
+   * the month. It moves the surface's strike axis and the Nifty dividend scale for this desk only; the shared surface is never
+   * written. Absent is the Yahoo close.
+   */
+  referencePriceOverrides?: Partial<Record<Underlying, number>>;
   /** Per-leg volatility overrides keyed "block-expiry", as a decimal. */
   legVolOverrides: Record<string, number>;
   /** Day 1 hedge fair volatility override, as a decimal. */

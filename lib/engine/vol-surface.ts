@@ -45,6 +45,24 @@ export function referencePriceForUnderlying(surface: VolSurface, underlying: Und
   return underlying === "Sensex" ? referenceSensexPrice(surface, liveSpot) : referenceUnderlyingPrice(surface, liveSpot);
 }
 
+/** A typed Reference Price must be a positive price. */
+export const isReferencePrice = (v: unknown): v is number => isPositive(v);
+
+/**
+ * The surface with the desk's own Reference Prices on it, where typed: the Market Data override. It stays in the desk's
+ * inputs and is applied to a copy, so the shared surface document is never changed.
+ */
+export function withReferencePrices(surface: VolSurface, overrides: Partial<Record<Underlying, number>> | undefined): VolSurface {
+  const nifty = overrides?.Nifty;
+  const sensex = overrides?.Sensex;
+  if (!isPositive(nifty) && !isPositive(sensex)) return surface;
+  return {
+    ...surface,
+    ...(isPositive(nifty) ? { referenceUnderlyingPrice: nifty } : {}),
+    ...(isPositive(sensex) ? { referenceSensexPrice: sensex } : {}),
+  };
+}
+
 /**
  * The desk shows the current month. When that month has no upload, the previous grid
  * continues under the current month name with that month's anchors.

@@ -42,7 +42,7 @@ export async function fillBlank(inputs: InputsPage, except: string[] = []) {
 
 /**
  * Blank Inputs with the valid fill typed up to, not including, the given test id: every step before it is complete. The
- * Observation Expiries open only once Product Terms, Payoff Terms and Option Positions are in.
+ * Observation Expiries open once Product Terms is in, Option Positions once every expiry is.
  */
 export async function fillBlankUntil(inputs: InputsPage, until: string) {
   await inputs.goto("blank");

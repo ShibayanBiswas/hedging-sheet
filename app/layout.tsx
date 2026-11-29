@@ -15,7 +15,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Hedging Sheet | Anand Rathi Wealth",
-  description: "Accelerator hedging sheet: option book replication, inbuilt solve, day 1 vega hedge and margin stress.",
+  description: "Structured product hedging sheet: option book replication, inbuilt solve, day 1 vega hedge and margin stress.",
   icons: { icon: "/brand/arwl-logo.svg" },
 };
 

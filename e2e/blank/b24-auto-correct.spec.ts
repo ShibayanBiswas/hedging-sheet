@@ -59,28 +59,7 @@ test.describe("B24 Auto-correct in Blank Inputs", () => {
     expect((await badThenGood(page, inputs, "input-tenorDays", "1940.6")).note).toBe("Rounded To A Whole Number, 1,941");
     expect((await badThenGood(page, inputs, "input-startLevelUplift", "-0.6")).note).toBe("Raised To The Minimum, 0.000%");
 
-    // 3 Payoff Terms: an Upper below its Lower, a Step's band past its level, a Slope's Lower above its Upper, an anchor under
-    // a 100% loss and a Coupon below what the other rows pay.
-    await fillSpan(inputs, "payoff-add-spread", "input-payoffRows-0-lower");
-    expect((await badThenGood(page, inputs, "input-payoffRows-0-upper", "120")).note).toBe("Raised Above Lower, 126.000%");
-    await fillSpan(inputs, "input-payoffRows-0-participation", "input-payoffRows-2-level");
-    expect((await badThenGood(page, inputs, "input-payoffRows-2-band", "90")).note).toBe("Lowered Below The Level, 84.00");
-    await fillSpan(inputs, "input-payoffRows-2-size", "input-payoffRows-4-upper");
-    expect((await badThenGood(page, inputs, "input-payoffRows-4-lower", "80")).note).toBe("Lowered Below Upper, 69.000%");
-    await fillIds(inputs, (id) => id === "input-payoffRows-4-slope");
-    await badThenGood(page, inputs, "input-payoffAnchor-value", "-150");
-    expect((await badThenGood(page, inputs, "input-coupon", "1")).note).toBe("Raised Above What The Other Rows Pay, 2.001%");
-
-    // 4 Option Positions: a negative strike, and a Sell typed where the payoff needs a Buy.
-    await page.getByTestId("positions-from-payoff").click();
-    expect((await badThenGood(page, inputs, "input-positions-0-percent", "-137", "137")).note).toBe("Made Positive, 137.000%");
-    await inputs.fill("input-positions-1-side", "S");
-    await expect(page.getByTestId("input-positions-1-side")).toHaveAttribute("data-value", "B");
-    await expect(page.getByTestId("note-positions-1-side")).toHaveText("Set To Buy, The Payoff Needs It");
-    await page.getByTestId("positions-1-side-reset").click();
-    expect((await hook(page)).inputs.positions[1]!.side).toBe("");
-
-    // 5 Observation Expiries: Expiry 3 before Expiry 2, and Expiry 6 before Expiry 5, each move after the one before; then a
+    // 3 Observation Expiries: Expiry 3 before Expiry 2, and Expiry 6 before Expiry 5, each move after the one before; then a
     // Tenor short of the last expiry reaches it.
     await inputs.fill("input-expiryCount", "6");
     await fillIds(inputs, (id) => /^input-expiryDates-[01]$/.test(id));
@@ -93,6 +72,27 @@ test.describe("B24 Auto-correct in Blank Inputs", () => {
     await expect(page.getByTestId("expiry-note-5")).toHaveText("Moved After Expiry 5, 29-May-2031");
     await inputs.fill("input-expiryDates-5", fillValue("input-expiryDates-5")!);
     expect((await badThenGood(page, inputs, "input-tenorDays", "100")).note).toMatch(/^Raised To Reach Expiry 6, [\d,]+$/);
+
+    // 5 Payoff Terms: an Upper below its Lower, a Step's band past its level, a Slope's Lower above its Upper, an anchor under
+    // a 100% loss and a Coupon below what the other rows pay.
+    await fillSpan(inputs, "payoff-add-spread", "input-payoffRows-0-lower");
+    expect((await badThenGood(page, inputs, "input-payoffRows-0-upper", "120")).note).toBe("Raised Above Lower, 126.000%");
+    await fillSpan(inputs, "input-payoffRows-0-participation", "input-payoffRows-2-level");
+    expect((await badThenGood(page, inputs, "input-payoffRows-2-band", "90")).note).toBe("Lowered Below The Level, 84.00");
+    await fillSpan(inputs, "input-payoffRows-2-size", "input-payoffRows-4-upper");
+    expect((await badThenGood(page, inputs, "input-payoffRows-4-lower", "80")).note).toBe("Lowered Below Upper, 69.000%");
+    await fillIds(inputs, (id) => id === "input-payoffRows-4-slope");
+    await badThenGood(page, inputs, "input-payoffAnchor-value", "-150");
+    expect((await badThenGood(page, inputs, "input-coupon", "1")).note).toBe("Raised Above What The Other Rows Pay, 2.001%");
+
+    // 4 Option Positions, from the payoff: a negative strike, and a Sell typed where the payoff needs a Buy.
+    await page.getByTestId("positions-from-payoff").click();
+    expect((await badThenGood(page, inputs, "input-positions-0-percent", "-137", "137")).note).toBe("Made Positive, 137.000%");
+    await inputs.fill("input-positions-1-side", "S");
+    await expect(page.getByTestId("input-positions-1-side")).toHaveAttribute("data-value", "B");
+    await expect(page.getByTestId("note-positions-1-side")).toHaveText("Set To Buy, The Payoff Needs It");
+    await page.getByTestId("positions-1-side-reset").click();
+    expect((await hook(page)).inputs.positions[1]!.side).toBe("");
 
     // 6 Rates.
     expect((await badThenGood(page, inputs, "input-nbfcRate", "-8")).note).toBe("Raised To The Minimum, 0.000%");
@@ -143,8 +143,8 @@ test.describe("B24 Auto-correct in Blank Inputs", () => {
   test("B24.3 a book of typed positions and no payoff rows in Blank Inputs: a position's Strike % and Quantity are corrected, and the book runs", async ({ page, inputs }) => {
     test.setTimeout(240_000);
     await inputs.goto("blank");
-    await fillIds(inputs, (id) => /^input-(underlying|valuationDate|spot|notionalCr|tenorDays|startLevelUplift)$/.test(id));
-    // No payoff rows: Step 4 is open, and each position's quantity is typed with the Override.
+    await fillIds(inputs, (id) => /^input-(underlying|valuationDate|spot|notionalCr|tenorDays|startLevelUplift|expiryCount|expiryDates-\d+)$/.test(id));
+    // Every expiry in: Step 4 is open, and with no payoff rows each position's quantity is typed with the Override.
     await page.getByTestId("positions-add").click();
     await expectCorrected(page, "input-positions-0-percent", "-105", { value: 105, note: "Made Positive, 105.000%" });
     await inputs.fill("input-positions-0-type", "C");
@@ -159,7 +159,7 @@ test.describe("B24 Auto-correct in Blank Inputs", () => {
     await inputs.fill("input-positions-1-override", "true");
     await inputs.fill("input-positions-1-side", "S");
     await expectCorrected(page, "input-positions-1-quantity", "-2", { value: 2, note: "Made Positive, 2.00" });
-    await inputs.fillAll(FILL.filter(([id]) => /^input-(expiryCount|expiryDates-\d+|nbfcRate|premiumRate|marginGrowthRate|dailyVol|transactionCost|issuanceCost|marginCost|exchange|stressed|stressSigmas|stressDays|stressVolMultiplier|exposureMargin|futuresMargin)/.test(id)));
+    await inputs.fillAll(FILL.filter(([id]) => /^input-(nbfcRate|premiumRate|marginGrowthRate|dailyVol|transactionCost|issuanceCost|marginCost|exchange|stressed|stressSigmas|stressDays|stressVolMultiplier|exposureMargin|futuresMargin)/.test(id)));
     await expect(inputs.dialog.root).toHaveCount(0);
     await inputs.run();
     const r = (await hook(page)).result!;

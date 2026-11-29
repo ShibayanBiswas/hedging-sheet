@@ -146,22 +146,25 @@ describe("Field edits: an invalid value reverts, a valid one sticks", () => {
 });
 
 describe("Fill order", () => {
-  it("opens Product Terms after the Underlying and Valuation Date, Payoff Terms after it, then Positions, Expiries and the rest", () => {
+  it("opens Product Terms after the Underlying and Valuation Date, then Expiries, Positions, Payoff Terms and the rest", () => {
     let d = blankInputs();
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(1);
     d = { ...d, underlying: "Sensex", valuationDate: TODAY };
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(2);
     d = { ...d, notionalCr: 100, tenorDays: 1940, startLevelUplift: 0.006 };
-    // No payoff rows hold Payoff Terms, so Option Positions opens with it.
-    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(4);
-    d = { ...d, payoffRows: addRow([], "slope", "blank") };
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(3);
-    const full = defaultDraft({ valuationDate: TODAY });
-    d = { ...d, payoffRows: full.payoffRows, payoffAnchor: full.payoffAnchor };
-    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(4);
-    d = { ...d, positions: full.positions };
-    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(5);
     d = { ...d, expiryCount: 2, expiryDates: ["2030-04-25", "2030-07-25"] };
+    // No positions yet does not hold Payoff Terms: its rows can fill them with Positions From Payoff.
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(5);
+    const full = defaultDraft({ valuationDate: TODAY });
+    d = { ...d, positions: [{ percent: NaN, type: "", side: "", quantity: null }] };
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(4);
+    d = { ...d, positions: [], payoffRows: addRow([], "slope", "blank") };
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(5);
+    d = { ...d, payoffRows: full.payoffRows, payoffAnchor: full.payoffAnchor };
+    // Every row in, but still no position: the last three wait for one.
+    expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(5);
+    d = { ...d, positions: full.positions };
     expect(unlockedSteps(validateDeskInputs(d, { today: TODAY }))).toBe(8);
   });
 

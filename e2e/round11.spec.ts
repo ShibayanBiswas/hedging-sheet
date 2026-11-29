@@ -28,18 +28,7 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(0);
     for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-startLevelUplift"]) await inputs.fill(id, fillValue(id)!);
 
-    // No payoff rows: Option Positions opens with Product Terms, empty until a position is added.
-    await expect(page.getByTestId("positions-empty")).toBeVisible();
-    for (let n = 1; n <= 100; n++) await page.getByTestId("positions-add").click();
-    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(100);
-    await expect(page.getByTestId("positions-add")).toBeDisabled();
-    for (let n = 100; n > 1; n--) await page.getByTestId("positions-remove-0").click();
-    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(1);
-    await expect(page.getByTestId("positions-add")).toBeEnabled();
-
-    // Observation Expiries opens once the position has its strike and type.
-    await inputs.fill("input-positions-0-percent", "100");
-    await inputs.fill("input-positions-0-type", "P");
+    // Observation Expiries opens with Product Terms, nothing below until a count is picked.
     await expect(page.getByTestId("input-expiryCount")).toBeVisible();
     await expect(page.getByTestId("input-expiryDates-0")).toHaveCount(0);
     for (const n of [1, 10, 4]) {
@@ -55,6 +44,18 @@ test.describe("Round 11 · Inputs", () => {
     await expect(page.getByTestId("input-expiryCount")).toHaveValue("120");
     await expect(page.locator('[data-testid^="input-expiryDates-"]')).toHaveCount(120);
     await expect(page.getByTestId("input-expiryCount-plus")).toBeDisabled();
+    await inputs.fill("input-expiryDates-0", "2027-01-28");
+    await page.getByTestId("expiries-monthly").click();
+
+    // Every expiry in: Option Positions opens, empty until a position is added.
+    await expect(page.getByTestId("positions-empty")).toBeVisible();
+    for (let n = 1; n <= 100; n++) await page.getByTestId("positions-add").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(100);
+    await expect(page.getByTestId("positions-add")).toBeDisabled();
+    for (let n = 100; n > 1; n--) await page.getByTestId("positions-remove-0").click();
+    await expect(page.locator('[data-testid^="position-row-"]')).toHaveCount(1);
+    await expect(page.getByTestId("positions-add")).toBeEnabled();
+
   });
 
   test("steps open in order: Complete Step 1 First until the Underlying and Valuation Date are in", async ({ page, inputs }) => {

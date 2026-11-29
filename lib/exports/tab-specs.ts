@@ -5,7 +5,7 @@ import { EXPIRY_WEEKDAY, medianExpiryIndex, WEEKDAY_NAMES } from "@/lib/engine/s
 import { spreadAmount } from "@/lib/engine/payoff";
 import { rupeeStrike } from "@/lib/engine/structure";
 import type { HedgingResult, MarketData } from "@/lib/engine/types";
-import { DEEP_MONEYNESS, pricingRowForMonth, referencePriceForUnderlying } from "@/lib/engine/vol-surface";
+import { DEEP_MONEYNESS, isReferencePrice, pricingRowForMonth, referencePriceForUnderlying, withReferencePrices } from "@/lib/engine/vol-surface";
 import { fullDigits } from "@/lib/format";
 import { inputHash } from "@/lib/input-hash";
 import { draftOf, underlyingName, type DeskInputs, type DeskPosition } from "@/lib/inputs/draft";
@@ -71,6 +71,16 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
       { label: "Start Level", value: num(start), kind: "integer" },
       { label: "Hedge Strike", value: num(i.hedgeStrike), kind: "integer" },
       { label: "Hedge Strike Source", value: i.hedgeStrikeAuto ? "Auto From Spot" : "Typed", kind: "text" },
+      // A Reference Price typed on Market Data, over the Yahoo close: recorded as edited.
+      ...UNDERLYINGS.flatMap((name) => {
+        const v = i.referencePriceOverrides?.[name];
+        return isReferencePrice(v)
+          ? [
+              { label: `Reference ${name} Price`, value: v, kind: "number" as const },
+              { label: `Reference ${name} Price Source`, value: "Edited", kind: "text" as const },
+            ]
+          : [];
+      }),
     ]),
     kv("inputs-terms", "2 Product Terms", [
       { label: "Product Name", value: text(i.productName), kind: "text" },
@@ -84,8 +94,50 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
       { label: "Rupee Strikes", value: i.roundRupeeStrikes ? "Rounded To Whole Points" : "Not Rounded", kind: "text" },
     ]),
     {
+      id: "inputs-expiries",
+      title: "3 Observation Expiries",
+      note: i.underlying ? `Every expiry is the last ${WEEKDAY_NAMES[EXPIRY_WEEKDAY[i.underlying]]} of its month.` : undefined,
+      columns: [
+        { key: "expiry", label: "Expiry", kind: "text" },
+        { key: "date", label: "Date", kind: "date" },
+      ],
+      rows: Array.from({ length: n }, (_, j) => ({
+        expiry: j === hedge ? `Expiry ${j + 1} · Observation And Hedge Option Expiry` : `Expiry ${j + 1} · Observation`,
+        date: isValidYmd(i.expiryDates[j]) ? i.expiryDates[j]! : null,
+      })),
+    },
+    {
+      id: "inputs-positions",
+      title: "4 Option Positions",
+      note: "Each quantity follows the payoff unless typed: the change in its slope across the strike, measured on the rupee strikes. Buy Or Sell gives a typed quantity's sign.",
+      columns: [
+        { key: "position", label: "Position", kind: "text" },
+        { key: "level", label: "Strike %", kind: "number", digits: fullDigits(positions.map((p) => p.percent)) },
+        { key: "points", label: "Level In Points", kind: i.roundRupeeStrikes ? "integer" : "number" },
+        { key: "type", label: "Put, Call Or Futures", kind: "text" },
+        { key: "side", label: "Buy Or Sell", kind: "text" },
+        { key: "quantity", label: "Quantity", kind: "number", digits: 4 },
+        { key: "source", label: "Quantity Source", kind: "text" },
+        { key: "bidOffer", label: "Bid Or Offer", kind: "text" },
+      ],
+      rows: positions.map((p, j) => {
+        const unit = units?.units[j];
+        const side = p.side || (unit == null || !(Math.abs(unit) > 1e-9) ? "" : unit < 0 ? "S" : "B");
+        return {
+          position: `Position ${j + 1}`,
+          level: num(p.percent),
+          points: Number.isFinite(start) && Number.isFinite(p.percent) ? rupeeStrike(start, p.percent, i.roundRupeeStrikes) : null,
+          type: typeName(p.type),
+          side: side === "B" ? "Buy" : side === "S" ? "Sell" : null,
+          quantity: p.quantity !== null ? num(p.quantity) : unit != null ? num(Math.abs(unit)) : null,
+          source: p.quantity !== null ? "Typed" : "From The Payoff",
+          bidOffer: p.bidOffer === "O" ? "Offer" : p.bidOffer === "B" ? "Bid" : "Surface",
+        };
+      }),
+    },
+    {
       id: "inputs-payoff",
-      title: "3 Payoff Terms",
+      title: "5 Payoff Terms",
       note: rows.length
         ? "Each row adds a slope over its range, as % of the start level, and the rows add up. A Spread and a Step spread their amount over the rupee width; a Slope's slope is exact."
         : "No payoff rows: the option positions are the product, each with its quantity typed.",
@@ -119,48 +171,6 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
       { label: "Level Of A 100% Loss", value: digest.lossLevel, kind: "number" },
       { label: "Residual Futures", value: digest.residual, kind: "number" },
     ]),
-    {
-      id: "inputs-positions",
-      title: "4 Option Positions",
-      note: "Each quantity follows the payoff unless typed: the change in its slope across the strike, measured on the rupee strikes. Buy Or Sell gives a typed quantity's sign.",
-      columns: [
-        { key: "position", label: "Position", kind: "text" },
-        { key: "level", label: "Strike %", kind: "number", digits: fullDigits(positions.map((p) => p.percent)) },
-        { key: "points", label: "Level In Points", kind: i.roundRupeeStrikes ? "integer" : "number" },
-        { key: "type", label: "Put, Call Or Futures", kind: "text" },
-        { key: "side", label: "Buy Or Sell", kind: "text" },
-        { key: "quantity", label: "Quantity", kind: "number", digits: 4 },
-        { key: "source", label: "Quantity Source", kind: "text" },
-        { key: "bidOffer", label: "Bid Or Offer", kind: "text" },
-      ],
-      rows: positions.map((p, j) => {
-        const unit = units?.units[j];
-        const side = p.side || (unit == null || !(Math.abs(unit) > 1e-9) ? "" : unit < 0 ? "S" : "B");
-        return {
-          position: `Position ${j + 1}`,
-          level: num(p.percent),
-          points: Number.isFinite(start) && Number.isFinite(p.percent) ? rupeeStrike(start, p.percent, i.roundRupeeStrikes) : null,
-          type: typeName(p.type),
-          side: side === "B" ? "Buy" : side === "S" ? "Sell" : null,
-          quantity: p.quantity !== null ? num(p.quantity) : unit != null ? num(Math.abs(unit)) : null,
-          source: p.quantity !== null ? "Typed" : "From The Payoff",
-          bidOffer: p.bidOffer === "O" ? "Offer" : p.bidOffer === "B" ? "Bid" : "Surface",
-        };
-      }),
-    },
-    {
-      id: "inputs-expiries",
-      title: "5 Observation Expiries",
-      note: i.underlying ? `Every expiry is the last ${WEEKDAY_NAMES[EXPIRY_WEEKDAY[i.underlying]]} of its month.` : undefined,
-      columns: [
-        { key: "expiry", label: "Expiry", kind: "text" },
-        { key: "date", label: "Date", kind: "date" },
-      ],
-      rows: Array.from({ length: n }, (_, j) => ({
-        expiry: j === hedge ? `Expiry ${j + 1} · Observation And Hedge Option Expiry` : `Expiry ${j + 1} · Observation`,
-        date: isValidYmd(i.expiryDates[j]) ? i.expiryDates[j]! : null,
-      })),
-    },
     kv("inputs-rates", "6 Rates", [
       { label: "NBFC Rate", value: num(i.nbfcRate), kind: "percent" },
       { label: "Premium Growth Rate", value: num(i.premiumRate), kind: "percent" },
@@ -326,7 +336,7 @@ function logicAtlasSpecs(ctx: ExportContext): AnySpec[] {
 /** The tables of one tab, as the page shows them. Output tabs without a current run have none. */
 export function tabSpecs(tab: ExportTab, ctx: ExportContext): AnySpec[] {
   if (tab === "inputs") return inputsSpecs(ctx.inputs, ctx.history);
-  if (tab === "market-data") return marketDataSpecs(ctx.market, ctx.inputs);
+  if (tab === "market-data") return marketDataSpecs({ ...ctx.market, surface: withReferencePrices(ctx.market.surface, ctx.inputs.referencePriceOverrides) }, ctx.inputs);
   if (tab === "logic-atlas") return logicAtlasSpecs(ctx);
   return ctx.result ? outputTables(ctx.result)[tab] : [];
 }

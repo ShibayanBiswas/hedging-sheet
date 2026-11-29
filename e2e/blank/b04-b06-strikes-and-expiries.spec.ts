@@ -107,7 +107,7 @@ test.describe("B4 Payoff rows and positions", () => {
 
 test.describe("B5 Expiries", () => {
   test("B5.1 the count runs from 1 to 120, a typed count beyond is brought back, and that many date rows render", async ({ page, inputs }) => {
-    // Observation Expiries is step 5: it opens once Product Terms, Payoff Terms and Option Positions are in.
+    // Observation Expiries is step 3: it opens once Product Terms is in.
     await fillBlankUntil(inputs, "input-expiryCount");
     await expect(inputs.field("expiryCount")).toHaveAttribute("title", "1 To 120");
     for (const n of [1, 6, 120, 3]) {

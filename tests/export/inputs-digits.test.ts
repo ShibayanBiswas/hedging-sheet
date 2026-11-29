@@ -25,7 +25,7 @@ const DEFAULT_BOOK: Record<string, string> = {
   "Start Level::Value": "82,500",
   "Hedge Strike::Value": "82,500",
   "Hedge Strike Source::Value": "Auto From Spot",
-  "Product Name::Value": "Accelerator",
+  "Product Name::Value": "Structured Product",
   "Notional In Crore::Value": "100.00",
   "Tenor In Days::Value": "1,940",
   "Coupon::Value": "102.50%",

@@ -14,9 +14,9 @@ import { blankInputs, underlyingName, type DeskInputs, type DeskRow } from "@/li
 export const INPUT_SECTIONS = [
   "Underlying And Market",
   "Product Terms",
-  "Payoff Terms",
-  "Option Positions",
   "Observation Expiries",
+  "Option Positions",
+  "Payoff Terms",
   "Rates",
   "Volatility",
   "Margin And Desk Terms",
@@ -400,19 +400,19 @@ export function validateDeskInputs(inputs: DeskInputs, opts: { today: string }):
 }
 
 /**
- * The fill order: Product Terms opens once the Underlying and Valuation Date are filled, Payoff Terms once Product Terms is,
- * Option Positions once every payoff row is, Observation Expiries once there is a position and each is filled, and the last
- * three together once every expiry is. Only empty fields hold a step: a rule across fields broken later never locks the step
- * being typed in.
+ * The fill order: Product Terms opens once the Underlying and Valuation Date are filled, Observation Expiries once Product Terms
+ * is, Option Positions once every expiry is, Payoff Terms once each position listed is filled (none yet is fine: Positions From
+ * Payoff fills them from the rows), and the last three once there is a position and every payoff row is filled. Only empty
+ * fields hold a step: a rule across fields broken later never locks the step being typed in.
  */
 export function unlockedSteps(errors: FieldError[]): number {
   const missing = errors.filter((e) => e.kind === "required");
   const clean = (section: InputSection) => !missing.some((e) => e.section === section);
   if (missing.some((e) => e.field === "underlying" || e.field === "valuationDate")) return 1;
   if (!clean("Product Terms")) return 2;
-  if (!clean("Payoff Terms")) return 3;
-  if (!clean("Option Positions")) return 4;
-  if (!clean("Observation Expiries")) return 5;
+  if (!clean("Observation Expiries")) return 3;
+  if (missing.some((e) => e.section === "Option Positions" && e.field !== "positionCount")) return 4;
+  if (!clean("Payoff Terms") || !clean("Option Positions")) return 5;
   return INPUT_SECTIONS.length;
 }
 

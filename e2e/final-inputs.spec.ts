@@ -156,7 +156,7 @@ for (const width of WIDTHS) {
     test("the Expiries header: Monthly, Quarterly and Bulk Edit stay inside the card, each on one line, wrapping whole to the right", async ({ page, inputs }) => {
       await inputs.goto();
       await settle(page);
-      const m = await page.getByTestId("group-5").evaluate((card) => {
+      const m = await page.getByTestId("group-3").evaluate((card) => {
         const head = card.querySelector("header")!;
         const box = card.getBoundingClientRect();
         const actions = [...head.querySelectorAll<HTMLButtonElement>(".inputs-card-actions button")];
@@ -317,7 +317,7 @@ test.describe("Final Inputs at 1440 px", () => {
     for (const i of [0, 1, 2, 3, 4, 5]) await expect(page.getByTestId(`expiry-role-${i}`)).toHaveText("Observation");
     await expect(page.getByRole("textbox", { name: "Expiry 3 · Observation And Hedge Option Expiry" })).toBeVisible();
     await expect(inputs.field("hedgeExpiryIndex").locator("option:checked")).toHaveText("Median · Expiry 3");
-    await expect(page.locator("#group-5")).toContainText("The Median Expiry Unless Picked");
+    await expect(page.locator("#group-3")).toContainText("The Median Expiry Unless Picked");
     await expect(inputs.field("expiryDates-2")).toHaveValue("26-Sep-2030");
     await inputs.fill("expiryDates-0", "2030-04-01");
     await expect(inputs.field("expiryDates-0")).toHaveValue("25-Apr-2030");
@@ -383,7 +383,7 @@ test.describe("Final Inputs at 1440 px", () => {
     }
     await expect(page.getByTestId("position-row-0").getByRole("radiogroup")).toHaveCount(2);
     await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
-    await expect(page.getByTestId("group-3").getByText(/^(Calculated|Edited)$/)).toHaveCount(1);
+    await expect(page.getByTestId("group-5").getByText(/^(Calculated|Edited)$/)).toHaveCount(1);
     for (const h of ["Row", "Kind", "Lower % · Level %", "Upper % · Band", "Participation · Slope · Size", "Pays", "Position", "Strike %", "Level In Points", "Put, Call Or Futures", "Buy Or Sell", "Quantity", "Override", "Bid Or Offer"]) {
       await expect(page.getByRole("columnheader", { name: h, exact: true })).toBeVisible();
     }
@@ -399,7 +399,7 @@ test.describe("Final Inputs at 1440 px", () => {
 
   test("Blank Inputs: No Payoff Rows and no positions are slim rows, then rows with - placeholders", async ({ page, inputs }) => {
     await inputs.goto("blank");
-    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift"]) await inputs.fill(id, fillValue(id)!);
+    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift", "input-expiryCount", ...[0, 1, 2, 3, 4, 5].map((j) => `input-expiryDates-${j}`)]) await inputs.fill(id, fillValue(id)!);
     for (const id of ["payoff-empty", "positions-empty"]) {
       const slim = page.getByTestId(id);
       await expect(slim).toBeVisible();
@@ -416,7 +416,7 @@ test.describe("Final Inputs at 1440 px", () => {
 
   test("a Spread's empty Participation waits for a number until From Coupon hands it to the Coupon", async ({ page, inputs }) => {
     await inputs.goto("blank");
-    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift"]) await inputs.fill(id, fillValue(id)!);
+    for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift", "input-expiryCount", ...[0, 1, 2, 3, 4, 5].map((j) => `input-expiryDates-${j}`)]) await inputs.fill(id, fillValue(id)!);
     await page.getByTestId("payoff-add-spread").click();
     await expect(inputs.field("payoffRows-0-participation")).toHaveAttribute("placeholder", "-");
     await page.getByTestId("payoff-0-from-coupon").click();

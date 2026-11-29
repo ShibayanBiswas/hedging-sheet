@@ -105,51 +105,17 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     await inputs.fill("input-productName", value("input-productName"));
     await expectCorrected(page, "input-tenorDays", "1.5", { value: 2, note: "Rounded To A Whole Number, 2" });
     await fillGroup(inputs, "input-notionalCr", "input-startLevelUplift");
-    // A payoff with no rows is complete, a book of typed positions needing none, so Step 4 opens with Step 3.
-    await expectOpen(4);
-
-    // 3 Payoff Terms: Pricer B17 to AP17 with Summary K10 and N10 as G0's rows. A row added blank holds Step 4 again.
-    await expect(page.getByTestId("payoff-empty")).toBeVisible();
-    await page.getByTestId("payoff-add-spread").click();
     await expectOpen(3);
-    await inputs.fill("input-payoffRows-0-lower", "125");
-    await expectCorrected(page, "input-payoffRows-0-upper", "600", { value: 500, note: "Lowered To The Maximum, 500.000%" });
-    await fillGroup(inputs, "input-payoffRows-0-upper", "input-payoffRows-4-slope");
-    await expectOpen(3);
-    await inputs.fill("input-payoffAnchor-value", value("input-payoffAnchor-value"));
-    await expectOpen(4);
-    // Summary L10 = (D10 − (H10 − G10) × K10) ÷ (J10 − I10), the Spread that takes the Coupon's rest; Pricer C13 and C14 their pay.
-    const pricer = WB["Pricer"]!;
-    expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo(WB["Summary Sheet"]!.L10 as number, 4);
-    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
-    expect(num(await page.getByTestId("payoff-pays-0").textContent()) / 100).toBeCloseTo(pricer.C13 as number, 9);
-    expect(num(await page.getByTestId("payoff-pays-1").textContent()) / 100).toBeCloseTo(pricer.C14 as number, 9);
-    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
-    // The kinks: where the payoff bends, the units each needs, Pricer row 47.
-    await expect(page.getByTestId("payoff-kinks")).toContainText(/137(\.0+)?% Sell 10\.050*/);
 
-    // 4 Option Positions: one automatic Put at each kink.
-    await expect(page.getByTestId("positions-empty")).toBeVisible();
-    await page.getByTestId("positions-from-payoff").click();
-    await expectOpen(5);
-    for (const [i, col] of ["B", "J", "R", "Z", "AH", "AP"].entries()) {
-      // Pricer B19 = ROUND(B5 × B17%, 0), row 47 the units and row 48 the side.
-      expect(num(await inputs.field(`positions-${i}-level`).inputValue()), `Pricer ${col}19`).toBe(pricer[`${col}19`]);
-      const units = pricer[`${col}47`] as number;
-      expect(near(num(await page.getByTestId(`input-positions-${i}-quantity`).textContent()), Math.abs(units), 3), `Pricer ${col}47`).toBe(true);
-      await expect(page.getByTestId(`input-positions-${i}-side`), `Pricer ${col}48`).toHaveAttribute("data-value", units < 0 ? "S" : "B");
-    }
-    await expect(page.getByTestId("payoff-cash")).toHaveText(/^102\.50*%$/);
-
-    // 5 Observation Expiries: the G4 to M4 helper dates move to C12 to H12, each its month's last Thursday.
-    await expect(group(5)).toContainText("Select Number Of Expiry Dates");
+    // 3 Observation Expiries: the G4 to M4 helper dates move to C12 to H12, each its month's last Thursday.
+    await expect(group(3)).toContainText("Select Number Of Expiry Dates");
     // The median for every count, the lower middle one when even: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5.
     for (let n = 1; n <= 10; n++) {
       await inputs.fill("input-expiryCount", String(n));
       await expect(inputs.field("hedgeExpiryIndex").locator("option:checked"), `${n} expiries`).toHaveText(`Median · Expiry ${Math.floor((n - 1) / 2) + 1}`);
     }
     await inputs.fill("input-expiryCount", "6");
-    await expect(group(5)).not.toContainText("Select Number Of Expiry Dates");
+    await expect(group(3)).not.toContainText("Select Number Of Expiry Dates");
     // Summary D15 = E12: the median of six is Expiry 3.
     await expect(inputs.field("hedgeExpiryIndex")).toHaveValue("median");
     await expect(inputs.field("hedgeExpiryIndex").locator("option:checked")).toHaveText("Median · Expiry 3");
@@ -169,11 +135,45 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
       await inputs.fill(`input-expiryDates-${i}`, typed);
       await expect(inputs.field(`expiryDates-${i}`)).toHaveValue(formatDate(snapped));
       await expect(page.getByTestId(`expiry-note-${i}`)).toHaveText(`Moved To The Last Thursday, ${formatDate(snapped)}`);
-      if (i < 5) await expectOpen(5);
+      if (i < 5) await expectOpen(3);
     }
-    await expectOpen(8);
+    // With every expiry in, Option Positions and Payoff Terms open: no position yet is fine, Positions From Payoff fills them.
+    await expectOpen(5);
     const roles = await page.locator('[data-testid^="expiry-role-"]').evaluateAll((els) => els.map((e) => `${e.textContent ?? ""} ${(e as HTMLElement).title}`));
     expect.soft(roles.map((r) => /Hedge Option Expiry/.test(r))).toEqual([false, false, true, false, false, false]);
+
+    // 5 Payoff Terms: Pricer B17 to AP17 with Summary K10 and N10 as G0's rows.
+    await expect(page.getByTestId("payoff-empty")).toBeVisible();
+    await page.getByTestId("payoff-add-spread").click();
+    await expectOpen(5);
+    await inputs.fill("input-payoffRows-0-lower", "125");
+    await expectCorrected(page, "input-payoffRows-0-upper", "600", { value: 500, note: "Lowered To The Maximum, 500.000%" });
+    await fillGroup(inputs, "input-payoffRows-0-upper", "input-payoffRows-4-slope");
+    await inputs.fill("input-payoffAnchor-value", value("input-payoffAnchor-value"));
+    // Every row in, still no position: the last three wait for one.
+    await expectOpen(5);
+    // Summary L10 = (D10 − (H10 − G10) × K10) ÷ (J10 − I10), the Spread that takes the Coupon's rest; Pricer C13 and C14 their pay.
+    const pricer = WB["Pricer"]!;
+    expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo(WB["Summary Sheet"]!.L10 as number, 4);
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
+    expect(num(await page.getByTestId("payoff-pays-0").textContent()) / 100).toBeCloseTo(pricer.C13 as number, 9);
+    expect(num(await page.getByTestId("payoff-pays-1").textContent()) / 100).toBeCloseTo(pricer.C14 as number, 9);
+    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
+    // The kinks: where the payoff bends, the units each needs, Pricer row 47.
+    await expect(page.getByTestId("payoff-kinks")).toContainText(/137(\.0+)?% Sell 10\.050*/);
+
+    // 4 Option Positions: one automatic Put at each kink, from the button under the rows.
+    await expect(page.getByTestId("positions-empty")).toBeVisible();
+    await page.getByTestId("payoff-positions-from-payoff").click();
+    await expectOpen(8);
+    for (const [i, col] of ["B", "J", "R", "Z", "AH", "AP"].entries()) {
+      // Pricer B19 = ROUND(B5 × B17%, 0), row 47 the units and row 48 the side.
+      expect(num(await inputs.field(`positions-${i}-level`).inputValue()), `Pricer ${col}19`).toBe(pricer[`${col}19`]);
+      const units = pricer[`${col}47`] as number;
+      expect(near(num(await page.getByTestId(`input-positions-${i}-quantity`).textContent()), Math.abs(units), 3), `Pricer ${col}47`).toBe(true);
+      await expect(page.getByTestId(`input-positions-${i}-side`), `Pricer ${col}48`).toHaveAttribute("data-value", units < 0 ? "S" : "B");
+    }
+    await expect(page.getByTestId("payoff-cash")).toHaveText(/^102\.50*%$/);
 
     // 6 Rates: Summary C4 to C6.
     await expectCorrected(page, "input-nbfcRate", "101", { value: 1, note: "Lowered To The Maximum, 100.000%" });

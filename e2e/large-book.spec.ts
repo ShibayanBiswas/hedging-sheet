@@ -17,7 +17,7 @@ test("Blank Inputs: 30 positions by 36 monthly expiries build, run, and the leg 
   chromiumOnly(testInfo);
   test.setTimeout(300_000);
   await inputs.goto("blank");
-  // Steps 1 and 2 from the valid fill, with no Coupon: a book of typed positions needs none.
+  // Steps 1 to 3 from the valid fill, with no Coupon: a book of typed positions needs none.
   const head = FILL.slice(0, FILL.findIndex(([id]) => id === "payoff-add-spread")).filter(([id]) => id !== "input-coupon");
   for (const [id, value] of head) await inputs.fill(id, value);
 

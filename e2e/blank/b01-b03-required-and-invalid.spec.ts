@@ -124,7 +124,7 @@ test.describe("B2 One required field missing", () => {
   });
 
   /** The step each choice completes: until it is made, the next group says "Complete Step N First". */
-  const STEP: Record<string, number> = { underlying: 1, expiryCount: 5 };
+  const STEP: Record<string, number> = { underlying: 1, expiryCount: 3 };
 
   for (const select of SELECTS) {
     test(`B2.1 ${select} left unselected keeps the later steps locked and is listed first`, async ({ inputs, page }, testInfo) => {

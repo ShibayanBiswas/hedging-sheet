@@ -82,8 +82,8 @@ export const DEFAULT_RULES = {
   rateCapRule: "lastCurvePoint",
 } as const satisfies Partial<DeskInputs>;
 
-/** The product's name when Default Values fills the page: G0's Accelerator. */
-const DEFAULT_PRODUCT_NAME = "Accelerator";
+/** The product's name when Default Values fills the page: a neutral label the desk types over. */
+const DEFAULT_PRODUCT_NAME = "Structured Product";
 
 /**
  * The older strike fields as the Inputs page edits the same product: Payoff Terms and Option Positions (legacyPayoffRows). Every

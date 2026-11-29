@@ -38,6 +38,34 @@
       "0.6"
     ],
     [
+      "input-expiryCount",
+      "6"
+    ],
+    [
+      "input-expiryDates-0",
+      "2030-01-05"
+    ],
+    [
+      "input-expiryDates-1",
+      "2030-04-07"
+    ],
+    [
+      "input-expiryDates-2",
+      "2030-07-07"
+    ],
+    [
+      "input-expiryDates-3",
+      "2030-10-07"
+    ],
+    [
+      "input-expiryDates-4",
+      "2031-01-06"
+    ],
+    [
+      "input-expiryDates-5",
+      "2031-04-08"
+    ],
+    [
       "payoff-add-spread",
       "click"
     ],
@@ -124,34 +152,6 @@
     [
       "positions-from-payoff",
       "click"
-    ],
-    [
-      "input-expiryCount",
-      "6"
-    ],
-    [
-      "input-expiryDates-0",
-      "2030-01-05"
-    ],
-    [
-      "input-expiryDates-1",
-      "2030-04-07"
-    ],
-    [
-      "input-expiryDates-2",
-      "2030-07-07"
-    ],
-    [
-      "input-expiryDates-3",
-      "2030-10-07"
-    ],
-    [
-      "input-expiryDates-4",
-      "2031-01-06"
-    ],
-    [
-      "input-expiryDates-5",
-      "2031-04-08"
     ],
     [
       "input-nbfcRate",

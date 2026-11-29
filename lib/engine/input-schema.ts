@@ -51,6 +51,7 @@ const coreSchema = z.object({
   stressSigmas: finite("Shock Sigmas").min(0),
   stressDays: finite("Shock Days").min(0),
   stressVolMultiplier: finite("Volatility Multiplier").positive(),
+  referencePriceOverrides: z.object({ Nifty: finite("Reference Nifty Price").positive().optional(), Sensex: finite("Reference Sensex Price").positive().optional() }).optional(),
   legVolOverrides: z.record(z.string(), z.number()),
   hedgeVolOverride: z.number().nullable(),
   bookMode: z.enum(["product", "custom"]).optional(),

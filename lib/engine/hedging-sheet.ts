@@ -43,6 +43,7 @@ import {
   pricingParamOnOrBefore,
   referenceSensexPrice,
   referenceUnderlyingPrice,
+  withReferencePrices,
 } from "@/lib/engine/vol-surface";
 
 const CRORE = 1e7;
@@ -249,7 +250,9 @@ function validateInputs(
  */
 export type ComputeOptions = { forwardGrowth?: number };
 
-export function computeHedgingSheet<I extends PricingInputs>(inputs: I, market: MarketData, options?: ComputeOptions): HedgingResult<I> | HedgingFailure {
+export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: MarketData, options?: ComputeOptions): HedgingResult<I> | HedgingFailure {
+  // A Reference Price the desk typed prices on a copy of the surface; the shared one is not touched.
+  const market = inputs.referencePriceOverrides ? { ...shared, surface: withReferencePrices(shared.surface, inputs.referencePriceOverrides) } : shared;
   const validated = validateInputs(inputs, market);
   const { errors, warnings } = validated;
   if (errors.length) return { ok: false, errors, warnings };
@@ -803,7 +806,7 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, market: 
   // Product Description H35 = H33 × Summary M24; H36 = H32 − H35
   const optionsDelta = hedgeQty * hedgeDelta;
   const years = Math.round(tenor / 365);
-  const name = inputs.productName?.trim() || (custom ? "Custom Option Book" : "Accelerator");
+  const name = inputs.productName?.trim() || (custom ? "Custom Option Book" : "Structured Product");
   const title = custom
     ? `${years} Year ${underlying} ${name} For ₹${inputs.notionalCr} Crore`
     : `${years} Year ${underlying} ${name} Senior Debt For ₹${inputs.notionalCr} Crore${terms.leverage != null ? ` With ${terms.leverage} Times Leverage` : ""}`;

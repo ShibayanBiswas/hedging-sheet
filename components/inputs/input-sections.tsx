@@ -287,14 +287,14 @@ function ProductTermsGroup({ open }: { open: number }) {
   return (
     <Group step={2} icon={ScrollText} open={open}>
       <div className="inputs-grid">
-        <FieldRow label="Product Name" tip="The Product Description Title, Such As Accelerator Or Protected Call">
+        <FieldRow label="Product Name" tip="A Free Label For This Product: It Titles The Product Description And The Exports">
           <input
             className="hs-input h-9 w-full rounded-xl px-3 font-ui text-body"
             data-testid="input-productName"
             aria-label="Product Name"
             value={inputs.productName}
             maxLength={120}
-            placeholder="Eg Accelerator"
+            placeholder="Eg Structured Product"
             onChange={(e) => setInputs({ productName: e.target.value })}
           />
         </FieldRow>
@@ -321,7 +321,7 @@ function ProductTermsGroup({ open }: { open: number }) {
   );
 }
 
-// ------------------------------------------------------------------ 3 Payoff Terms
+// ------------------------------------------------------------------ 5 Payoff Terms
 
 const ROW_KINDS: Array<{ kind: RowKind; label: string }> = [
   { kind: "spread", label: "Spread" },
@@ -397,7 +397,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
   };
   return (
     <Group
-      step={3}
+      step={5}
       icon={LineChart}
       open={open}
       rule={
@@ -423,6 +423,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
               </span>
             </button>
           ))}
+          <FromPayoffButton testId="payoff-positions-from-payoff" />
         </>
       }
     >
@@ -630,18 +631,11 @@ const positionText = (positions: DeskPosition[]) =>
     )
     .join("\n");
 
-function OptionPositionsGroup({ open }: { open: number }) {
-  const { mode, inputs, setInputs, notes, setNote, clearNotes, correctionContext } = useDesk();
+/** Positions From Payoff: one automatic Put at each kink of the rows, and a Futures position when the payoff keeps rising. */
+function useFromPayoff() {
+  const { inputs, setInputs, clearNotes } = useDesk();
   const { alert } = useDeskDialog();
-  const errorFor = useFieldError();
-  const fix = useCorrect();
-  const reduce = useReducedMotion();
-  const [bulk, setBulk] = useState(false);
-  const positions = inputs.positions;
-  const start = draftStart(inputs);
-  const units = draftUnits(inputs);
-  const set = (i: number, patch: Partial<DeskPosition>) => setInputs((prev) => ({ positions: setPosition(prev.positions, i, patch) }));
-  const fromPayoff = () => {
+  return () => {
     const filled = positionsFromDraft(inputs);
     if (!filled) {
       alert("Fill every payoff row first, so the kinks are known.", { variant: "warning", title: "Payoff Rows Not Complete" });
@@ -650,6 +644,32 @@ function OptionPositionsGroup({ open }: { open: number }) {
     clearNotes(isPositionNote);
     setInputs({ positions: filled, legVolOverrides: {} });
   };
+}
+
+/** The Positions From Payoff button, in Option Positions and again under the rows in Payoff Terms. */
+function FromPayoffButton({ testId }: { testId: string }) {
+  const { inputs } = useDesk();
+  const fromPayoff = useFromPayoff();
+  return (
+    <button type="button" className="btn-animated btn-motion btn-ghost btn-compact" data-testid={testId} disabled={!inputs.payoffRows.length} title="One Put At Each Kink, Its Quantity From The Payoff" onClick={fromPayoff}>
+      <span className="relative z-10 inline-flex items-center gap-1">
+        <Wand2 className="icon-xs" aria-hidden />
+        Positions From Payoff
+      </span>
+    </button>
+  );
+}
+
+function OptionPositionsGroup({ open }: { open: number }) {
+  const { mode, inputs, setInputs, notes, setNote, clearNotes, correctionContext } = useDesk();
+  const errorFor = useFieldError();
+  const fix = useCorrect();
+  const reduce = useReducedMotion();
+  const [bulk, setBulk] = useState(false);
+  const positions = inputs.positions;
+  const start = draftStart(inputs);
+  const units = draftUnits(inputs);
+  const set = (i: number, patch: Partial<DeskPosition>) => setInputs((prev) => ({ positions: setPosition(prev.positions, i, patch) }));
   return (
     <Group
       step={4}
@@ -675,12 +695,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
               Add Position
             </span>
           </button>
-          <button type="button" className="btn-animated btn-motion btn-ghost btn-compact" data-testid="positions-from-payoff" disabled={!inputs.payoffRows.length} title="One Put At Each Kink, Its Quantity From The Payoff" onClick={fromPayoff}>
-            <span className="relative z-10 inline-flex items-center gap-1">
-              <Wand2 className="icon-xs" aria-hidden />
-              Positions From Payoff
-            </span>
-          </button>
+          <FromPayoffButton testId="positions-from-payoff" />
           <button type="button" className="btn-animated btn-motion btn-ghost btn-compact" data-testid="positions-bulk" onClick={() => setBulk(true)}>
             <span className="relative z-10 inline-flex items-center gap-1">
               <ClipboardPaste className="icon-xs" aria-hidden />
@@ -852,7 +867,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
         </div>
       ) : (
         <p className="inputs-slim-row mt-2" data-testid="positions-empty">
-          Add A Position, Or Press Positions From Payoff
+          Add A Position, Or Fill The Payoff Terms Below And Press Positions From Payoff
         </p>
       )}
       {errorFor("positionCount") ? (
@@ -883,7 +898,7 @@ function OptionPositionsGroup({ open }: { open: number }) {
   );
 }
 
-// ------------------------------------------------------------------ 5 Observation Expiries
+// ------------------------------------------------------------------ 3 Observation Expiries
 
 /**
  * One expiry date. It commits on leaving the field: the date moves to its month's last expiry weekday, then into its place
@@ -940,7 +955,7 @@ function ExpiriesGroup({ open }: { open: number }) {
 
   return (
     <Group
-      step={5}
+      step={3}
       icon={CalendarClock}
       open={open}
       rule={
@@ -1202,9 +1217,9 @@ export function InputGroups() {
     <div className="inputs-layout">
       <UnderlyingGroup open={open} />
       <ProductTermsGroup open={open} />
-      <PayoffTermsGroup open={open} />
-      <OptionPositionsGroup open={open} />
       <ExpiriesGroup open={open} />
+      <OptionPositionsGroup open={open} />
+      <PayoffTermsGroup open={open} />
       <RatesGroup open={open} />
       <VolatilityGroup open={open} />
       <DeskTermsGroup open={open} />

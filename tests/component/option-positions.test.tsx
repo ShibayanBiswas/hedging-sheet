@@ -69,9 +69,9 @@ describe("Payoff Terms and Option Positions on the Inputs page", () => {
     vi.unstubAllGlobals();
   });
 
-  it("numbers the eight sections 1 to 8 in the order of INPUT_SECTIONS, Product Terms second and the payoff and positions next", async () => {
+  it("numbers the eight sections 1 to 8 in the order of INPUT_SECTIONS, Product Terms second, then the expiries and positions before the payoff", async () => {
     await renderDesk();
-    expect(INPUT_SECTIONS).toEqual(["Underlying And Market", "Product Terms", "Payoff Terms", "Option Positions", "Observation Expiries", "Rates", "Volatility", "Margin And Desk Terms"]);
+    expect(INPUT_SECTIONS).toEqual(["Underlying And Market", "Product Terms", "Observation Expiries", "Option Positions", "Payoff Terms", "Rates", "Volatility", "Margin And Desk Terms"]);
     const groups = INPUT_SECTIONS.map((_, i) => screen.getByTestId(`group-${i + 1}`));
     groups.forEach((g, i) => expect(g.querySelector("h2")).toHaveTextContent(`${i + 1}${INPUT_SECTIONS[i]}`));
     for (let i = 1; i < groups.length; i++) expect(groups[i - 1]!.compareDocumentPosition(groups[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

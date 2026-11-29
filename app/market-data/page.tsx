@@ -5,7 +5,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, Download, FileSpreadsheet, Gauge, Pencil, Plus, RefreshCw, RotateCcw, Save, SlidersHorizontal, Trash2, Upload, X } from "lucide-react";
 
 import { PairsTable } from "@/components/ui/desk-table";
-import { NumberInput, Segmented } from "@/components/ui/fields";
+import { FieldRow, NumberInput, Segmented } from "@/components/ui/fields";
 import { PageIntro, Panel, SectionTitle } from "@/components/ui/panel";
 import { cn } from "@/lib/cn";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
@@ -14,10 +14,10 @@ import { useDesk } from "@/lib/context/desk-provider";
 import { useSurfaceUpload, type MarketStatus } from "@/lib/context/surface-upload-provider";
 import { formatDate } from "@/lib/engine/dates";
 import { rateCapSellingForward } from "@/lib/engine/rates";
-import type { BidOffer, PricingParamPoint, PricingParams, VolSurface } from "@/lib/engine/types";
-import { pricingRowForMonth, referencePriceForUnderlying, SEED_SURFACE, surfaceMonthLabel } from "@/lib/engine/vol-surface";
+import type { BidOffer, PricingParamPoint, PricingParams, Underlying, VolSurface } from "@/lib/engine/types";
+import { isReferencePrice, pricingRowForMonth, referencePriceForUnderlying, SEED_SURFACE, surfaceMonthLabel, withReferencePrices } from "@/lib/engine/vol-surface";
 import { fmtIstTime, fmtPercent } from "@/lib/format";
-import { QUOTE_UNDERLYING } from "@/lib/underlyings";
+import { QUOTE_UNDERLYING, UNDERLYINGS } from "@/lib/underlyings";
 import { downloadSurfaceFile } from "@/lib/excel/excel-runtime";
 
 /** The surface editor loads only on this tab; the placeholder keeps its height. */
@@ -417,6 +417,79 @@ function SurfaceParamsEditor() {
   );
 }
 
+/**
+ * The Reference Nifty and Sensex Prices: the Yahoo closes on or before the 1st of the month unless the desk types its own. A
+ * typed price is kept with this desk's inputs and priced on a copy of the surface; it is never saved to the shared surface,
+ * which the Unwinding and Swap desks read too.
+ */
+function ReferencePrices() {
+  const { inputs, setInputs, market } = useDesk();
+  const [errors, setErrors] = useState<Partial<Record<Underlying, string>>>({});
+  const overrides = inputs.referencePriceOverrides ?? {};
+  const set = (u: Underlying, v: number | null) => {
+    setErrors((e) => ({ ...e, [u]: undefined }));
+    setInputs((prev) => {
+      const next = { ...(prev.referencePriceOverrides ?? {}) };
+      if (v == null) delete next[u];
+      else next[u] = v;
+      return { referencePriceOverrides: Object.keys(next).length ? next : undefined };
+    });
+  };
+  return (
+    <div className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="reference-prices">
+      {UNDERLYINGS.map((u) => {
+        const yahoo = referencePriceForUnderlying(market.surface, u);
+        const edited = isReferencePrice(overrides[u]);
+        const shown = edited ? overrides[u]! : yahoo;
+        return (
+          <FieldRow
+            key={u}
+            label={`Reference ${u} Price`}
+            error={errors[u] ?? null}
+            tip="The Yahoo Close On Or Before The 1st Of The Month, Unless Typed. A Typed Price Is This Desk's Own: It Prices Here And Is Never Saved To The Shared Surface"
+            hint={edited ? `Yahoo Close ${yahoo > 0 ? yahoo.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "-"}` : undefined}
+          >
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <NumberInput
+                  value={shown > 0 ? shown : NaN}
+                  digits={2}
+                  testId={`reference-price-${u}`}
+                  ariaLabel={`Reference ${u} Price`}
+                  invalid={Boolean(errors[u])}
+                  placeholder="Eg 25,000"
+                  onChange={(v) => (isReferencePrice(v) ? set(u, v) : setErrors((e) => ({ ...e, [u]: "Enter A Price Above 0, Or Reset To The Yahoo Close" })))}
+                  onBlankChange={() => set(u, null)}
+                />
+              </div>
+              <span
+                data-testid={`reference-price-${u}-status`}
+                className={cn(
+                  "inline-flex shrink-0 items-center rounded-full border px-2 font-ui text-caption font-bold leading-5",
+                  edited ? "border-amber-400/50 text-amber-900" : "border-emerald-400/50 text-emerald-800",
+                )}
+              >
+                {edited ? "Edited" : "Yahoo Close"}
+              </span>
+              <button
+                type="button"
+                disabled={!edited}
+                onClick={() => set(u, null)}
+                title="Reset To The Yahoo Close"
+                aria-label={`Reset Reference ${u} Price To The Yahoo Close`}
+                data-testid={`reference-price-${u}-reset`}
+                className="glass-control inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl disabled:opacity-40"
+              >
+                <RotateCcw className="icon-sm" aria-hidden />
+              </button>
+            </div>
+          </FieldRow>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function MarketDataPage() {
   const { inputs, market, datasetSource, datasetLoading, datasetFetchedAt, datasetError, applyMarket, refreshDataset } = useDesk();
   const { toast } = useDeskDialog();
@@ -432,6 +505,8 @@ export default function MarketDataPage() {
   // Market data shows the quote underlying's terms until an underlying is chosen.
   const u = inputs.underlying || QUOTE_UNDERLYING;
   const surface = market.surface;
+  // What this desk prices on: the shared surface with any Reference Price typed here. Saves and uploads use the shared one.
+  const priced = withReferencePrices(surface, inputs.referencePriceOverrides);
   const lastExpiry = surface.expiries[surface.expiries.length - 1];
   const { setStatus } = upload;
   const firstLoad = datasetLoading && !datasetFetchedAt;
@@ -512,10 +587,11 @@ export default function MarketDataPage() {
             { label: "Bid Or Offer", value: market.params.bidOffer === "O" ? "Offer" : "Bid", kind: "text" },
             { label: "Expiry Rows", value: surface.expiries.length, kind: "integer" },
             { label: "Strike Columns", value: surface.moneyness.length, kind: "integer" },
-            { label: `Reference ${u} Price`, value: referencePriceForUnderlying(surface, u) || null, kind: "number" },
+            { label: `Reference ${u} Price`, value: referencePriceForUnderlying(priced, u) || null, kind: "number" },
             { label: "Forward Sell Rate This Month", value: pricingRowForMonth(surface.pricingParams, inputs.valuationDate)?.fwdSellRate ?? null, kind: "percent" },
           ]}
         />
+        <ReferencePrices />
       </Panel>
       <Panel index={1}>
         <SectionTitle
@@ -600,7 +676,7 @@ export default function MarketDataPage() {
         ) : null}
         <VolSurfaceGrid
           key={editing ? "editing" : "viewing"}
-          surface={surface}
+          surface={priced}
           asOf={inputs.valuationDate}
           editing={editing}
           draft={draft}
