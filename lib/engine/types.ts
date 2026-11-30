@@ -167,9 +167,9 @@ export type PricingInputs = {
   stressVolMultiplier: number;
 
   /**
-   * The desk's own Reference Nifty or Sensex Price, typed on the Market Data tab over the Yahoo close on or before the 1st of
-   * the month. It moves the surface's strike axis and the Nifty dividend scale for this desk only; the shared surface is never
-   * written. Absent is the Yahoo close.
+   * The desk's own Reference Nifty or Sensex Price, typed on the Market Data tab over the surface's own price (or the Yahoo
+   * close on or before the 1st of its month where it has none). It moves the surface's strike axis, so every leg's volatility,
+   * for this desk only, never the dividends; the shared surface is never written. Absent is the price beneath.
    */
   referencePriceOverrides?: Partial<Record<Underlying, number>>;
   /** Per-leg volatility overrides keyed "block-expiry", as a decimal. */
@@ -209,11 +209,16 @@ export type VolSurface = {
   /** Percent points, 13.39 means 13.39 percent. First column is the Deep strike. */
   volsPercent: number[][];
   pricingParams: PricingParamPoint[];
-  /** Nifty 100 percent anchor. */
+  /** Nifty 100 percent anchor: the level the desk marked the surface at, stored with it from its file or Surface Parameters. */
   referenceUnderlyingPrice?: number;
-  /** Sensex 100 percent anchor. */
+  /** Sensex 100 percent anchor, stored with the surface as the Nifty one is. */
   referenceSensexPrice?: number;
   niftyAnchorAsOf?: string;
+  /**
+   * Shown and priced only, never stored: the Yahoo close on or before the 1st of the surface's own month for an index whose
+   * reference price the surface does not carry.
+   */
+  yahooReferencePrices?: Partial<Record<Underlying, number>>;
 };
 
 /** A rate curve point, anchored at the valuation date: its date is the valuation date plus this tenor. */

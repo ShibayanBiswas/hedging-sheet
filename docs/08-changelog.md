@@ -1,5 +1,20 @@
 # 08 · Changelog
 
+## The Reference Price Comes From The Surface, And Nifty Prices The Dividend List As Entered
+
+The owner's two decisions of 30 Nov 2026, replacing the 9-Nov rule that always took the Yahoo closes.
+
+| Area | Change |
+|---|---|
+| Reference Prices | The Reference Nifty and Sensex Prices are the levels the desk marked the surface at, stored with it from its file or the Surface Parameters editor, for the surface's own month and for a month it is carried into. Only for an index the surface carries none, the Yahoo close on or before the 1st of the surface's own month stands in: shown and priced (`yahooReferencePrices`, `withYahooFallback` in `lib/data/load.ts`), never stored, and stripped from every save and from the mirror into the desk database |
+| Surface Parameters | Reference Nifty Price and Reference Sensex Price rows, in their own Surface Reference Prices table under the parameters so neither table scrolls, set the desk month's surface's levels. A change is saved with the surface here and on the Unwinding Calculator's active surface, as an edited grid is; blank is none, and removes the price from both documents. Another month's view shows them as set on the desk month's surface; `/api/params` refuses one for another month |
+| Upload | Reads the Surface Parameters sheet's Reference rows as before, or else a strike row's 100% cell: a row labelled Nifty or Sensex for that index, and an unlabelled one, such as a desk workbook's MarketData N2, for the index whose current price it is nearer (a Nifty workbook made from the Sensex one says Sensex throughout, so its words are not trusted). A file without a price keeps the one stored with that month's surface, never a Yahoo close; the preview names each price's source: From The File, Kept From This Month's Stored Surface, or the Yahoo close |
+| Market Data | Each Reference Price says where it comes from: a From The Surface chip, or a Yahoo Close chip with the line Yahoo Close On The 1st, No Surface Price. The desk-side override is unchanged on top: Edited chip, the line naming the price beneath and its source, and a reset to it |
+| Dividends | A Nifty book no longer scales the dividend list by the Nifty ÷ Sensex Reference Prices: both indices price it as entered, as workbooks 1 to 7, G1 and G0 do. The `dividend-scale` warning of 29 Nov (F4) and the scale argument of `dividendYield` and `dividendSum` are gone. The Reference Price override now moves only the volatilities and the Reference Strikes, never the dividends |
+| Live November surface | Both stored November documents, the desk's and the Unwinding Calculator's, carry 23,053.10 and 74,459.53: the Yahoo closes the 9-Nov rule wrote. They now show as From The Surface until the owner sets the marked levels, such as workbook 7's 25,300, in Surface Parameters. Workbook 7's MarketData holds no Sensex level |
+| Goldens | G0, G1, workbooks 1 to 7, the product checks and the frozen regression are unchanged at their tolerances: every workbook prices the list unscaled already |
+| Tests | `tests/edge/shared-surface.test.ts`: the surface's own prices, the Yahoo close shown and never stored, a carried surface's own month, Surface Parameters saving to both databases and clearing, an upload keeping stored prices and reading MarketData N2. `tests/unit/parse-vol-surface.test.ts` for the strike rows; `tests/unit/vol-surface.test.ts` for the source and the carry; the Reference Price and audit tests for the dividends; `e2e/any-payoff.spec.ts` for the chips |
+
 ## Workbook 7: The 25-Nov-2026 Nifty Accelerator 102.5% Rollover, Replayed Cell By Cell
 
 | Area | Change |

@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 
 import { MongoClient, type Db } from "mongodb";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as XLSX from "xlsx";
 
 import { GET as getDataset } from "@/app/api/dataset/route";
+import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { POST as postSurface } from "@/app/api/surface/route";
+import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
 import { COLLECTIONS } from "@/lib/db/collections";
 import { resolveUnwindingDbName } from "@/lib/db/config";
 import { parseVolSurfaceFile } from "@/lib/excel/parse-vol-surface";
@@ -29,9 +32,11 @@ const grid = (s: VolSurface) => {
 let harness: Awaited<ReturnType<typeof startApiHarness>>;
 let client: MongoClient;
 let unwinding: Db;
-/** The Yahoo closes on or before 1-Oct-2026: the month's Reference Prices, whatever the surface itself carries. */
+/** The Yahoo closes on or before 1-Oct-2026: shown only for an index the October surface carries no price for. */
 let anchors: Awaited<ReturnType<typeof fetchIndexAtDate>>;
-const anchored = (s: VolSurface) => ({ ...grid(s), nifty: anchors.niftyLevel, sensex: anchors.sensexLevel });
+const withKey = (url: string, init: RequestInit) => new Request(`http://localhost${url}`, { ...init, headers: { "x-desk-key": TEST_DESK_KEY } });
+const unsetReferences = () =>
+  unwinding.collection(COLLECTIONS.volSurfaces).updateOne({ monthKey: "2026-10" }, { $unset: { referenceUnderlyingPrice: "", referenceSensexPrice: "" } });
 
 beforeAll(async () => {
   harness = await startApiHarness();
@@ -63,12 +68,13 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     expect(resolveUnwindingDbName({ MONGODB_DB: "hedging_sheet", VERCEL_ENV: "preview" })).toBe("unwinding_calculator_preview");
   });
 
-  it("Prices On The Unwinding Grid And Anchors, With This Desk's Pricing Params Grid", async () => {
+  it("Prices On The Unwinding Grid At The Reference Prices It Was Marked At, With This Desk's Pricing Params Grid", async () => {
     const body = await (await getDataset()).json();
     expect(body.surfaceSource).toBe("shared");
-    // The grid is Unwinding's; the Reference Prices are Yahoo's closes for the 1st, not the ones the document carries.
+    // The grid and its Reference Prices are the document's own, not Yahoo's closes for the 1st.
     expect(anchors.sensexLevel).not.toBe(UNWINDING.referenceSensexPrice);
-    expect(grid(body.surface)).toEqual(anchored(UNWINDING));
+    expect(grid(body.surface)).toEqual(grid(UNWINDING));
+    expect(body.surface.yahooReferencePrices).toBeUndefined();
     expect(body.surface.deepStrike).toBe(500);
     expect(body.surface.volsPercent.every((row: number[]) => row[0] === row[1])).toBe(true);
     expect(body.surface.pricingParams).toEqual(normalizeVolSurface(fixtureSurface as VolSurface).pricingParams);
@@ -78,7 +84,86 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     await getDataset();
     const mirrored = await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
     expect(mirrored?.source).toBe("unwinding 2026-10");
-    expect(grid(mirrored as unknown as VolSurface)).toEqual(anchored(UNWINDING));
+    expect(grid(mirrored as unknown as VolSurface)).toEqual(grid(UNWINDING));
+  });
+
+  it("A Surface With No Reference Price Shows The Yahoo Close On The 1st Of Its Month, And Never Stores It", async () => {
+    await unsetReferences();
+    const body = await (await getDataset()).json();
+    expect(body.surface.referenceUnderlyingPrice).toBeUndefined();
+    expect(body.surface.referenceSensexPrice).toBeUndefined();
+    expect(body.surface.yahooReferencePrices).toEqual({ Nifty: anchors.niftyLevel, Sensex: anchors.sensexLevel });
+    const mirrored = await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+    expect(mirrored?.referenceSensexPrice).toBeUndefined();
+    expect(mirrored).not.toHaveProperty("yahooReferencePrices");
+    // Saving the grid it is shown with stores no Yahoo price either.
+    const res = await postSurface(withKey("/api/surface", { method: "POST", body: JSON.stringify(body.surface) }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).surface.yahooReferencePrices).toEqual({ Nifty: anchors.niftyLevel, Sensex: anchors.sensexLevel });
+    const shared = await unwinding.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+    expect(shared?.referenceSensexPrice).toBeUndefined();
+    expect(shared).not.toHaveProperty("yahooReferencePrices");
+  });
+
+  it("A Surface Carried Into A Later Month Keeps The Prices Of Its Own Month", async () => {
+    vi.setSystemTime(new Date("2026-11-10T04:30:00.000Z"));
+    try {
+      const carried = await (await getDataset()).json();
+      expect(carried.surface.monthKey).toBe("2026-11");
+      expect(grid(carried.surface)).toEqual(grid(UNWINDING));
+      await unsetReferences();
+      const bare = await (await getDataset()).json();
+      // With none of its own: October's Yahoo closes, the month its volatilities were marked in, not November's.
+      expect(bare.surface.yahooReferencePrices).toEqual({ Nifty: anchors.niftyLevel, Sensex: anchors.sensexLevel });
+    } finally {
+      vi.setSystemTime(new Date(MOCK_NOW_ISO));
+    }
+  });
+
+  it("Surface Parameters Set The Surface's Reference Prices, Saved Here And On The Unwinding Calculator's Surface", async () => {
+    const { params } = await (await getParams()).json();
+    const save = (body: object) => postParams(withKey("/api/params", { method: "POST", body: JSON.stringify({ params, ...body }) }));
+    const res = await save({ reference: { Nifty: 25300, Sensex: 83000 } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).surface).toMatchObject({ referenceUnderlyingPrice: 25300, referenceSensexPrice: 83000 });
+    const shared = await unwinding.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+    expect(shared).toMatchObject({ referenceUnderlyingPrice: 25300, referenceSensexPrice: 83000, isActive: true });
+    expect(grid(shared as unknown as VolSurface).volsPercent).toEqual(grid(UNWINDING).volsPercent);
+    const own = await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+    expect(own).toMatchObject({ referenceUnderlyingPrice: 25300, referenceSensexPrice: 83000 });
+    const body = await (await getDataset()).json();
+    expect(body.surface).toMatchObject({ referenceUnderlyingPrice: 25300, referenceSensexPrice: 83000 });
+    // Blank is none: the Yahoo close on the 1st then stands in, shown and never stored.
+    expect((await save({ reference: { Nifty: null, Sensex: 83000 } })).status).toBe(200);
+    const cleared = await (await getDataset()).json();
+    expect(cleared.surface.referenceUnderlyingPrice).toBeUndefined();
+    expect(cleared.surface.yahooReferencePrices).toEqual({ Nifty: anchors.niftyLevel });
+    // A price must be above 0, and only the desk month's surface takes one.
+    expect((await save({ reference: { Nifty: -1, Sensex: 83000 } })).status).toBe(400);
+    expect((await save({ monthKey: "2026-12", reference: { Nifty: 25300, Sensex: 83000 } })).status).toBe(400);
+  });
+
+  it("An Upload Keeps This Month's Stored Reference Prices Where The File Has None, And Reads A Desk Workbook's MarketData N2", async () => {
+    const upload = async (rows: (string | number | Date | null)[][], mode?: "preview") => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows, { cellDates: true }), "MarketData");
+      const form = new FormData();
+      form.append("file", new File([XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer], "surface.xlsx"));
+      if (mode) form.append("mode", mode);
+      const res = await postUpload(withKey("/api/uploads/vol-surface", { method: "POST", body: form }));
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    const moneyness = [0.55, 1, 1.1];
+    const vols = (d: string): (string | number | Date | null)[] => [null, new Date(`${d}T00:00:00.000Z`), 30, 30, 15, 14];
+    const plain = await upload([[null, "Strike", "Deep", ...moneyness], vols("2026-11-26"), vols("2027-02-25")]);
+    expect(plain.summary.referencePrices).toEqual({ Nifty: "kept", Sensex: "kept" });
+    const shared = await unwinding.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+    expect(grid(shared as unknown as VolSurface)).toMatchObject({ nifty: UNWINDING.referenceUnderlyingPrice, sensex: UNWINDING.referenceSensexPrice });
+    // The desk workbook's row 2: N2 typed, the rest N2 times the Strike Change, with no label. 25,300 is a Nifty level.
+    const marked = await upload([[null, "Strike", "Deep", ...moneyness], [null, null, 500, ...moneyness.map((m) => 25300 * m)], vols("2026-11-26")], "preview");
+    expect(marked.surface).toMatchObject({ referenceUnderlyingPrice: 25300, referenceSensexPrice: UNWINDING.referenceSensexPrice });
+    expect(marked.summary.referencePrices).toEqual({ Nifty: "file", Sensex: "kept" });
   });
 
   it("An Edited Grid Becomes The Unwinding Calculator's Active Surface Too", async () => {
@@ -98,7 +183,7 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     await unwinding.collection(COLLECTIONS.volSurfaces).deleteMany({});
     const body = await (await getDataset()).json();
     expect(body.surfaceSource).toBe("database");
-    expect(grid(body.surface)).toEqual(anchored(fixtureSurface as VolSurface));
+    expect(grid(body.surface)).toEqual(grid(fixtureSurface as VolSurface));
   });
 
   it("One File Feeds Both Desks: The Unwinding Upload Sample Parses To Its Active Grid", () => {

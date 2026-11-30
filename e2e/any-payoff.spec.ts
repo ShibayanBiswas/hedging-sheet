@@ -92,21 +92,23 @@ test.describe("Any payoff: the 29 Nov round", () => {
     await inputs.goto();
     await nav.go("market-data");
     const field = page.getByTestId("reference-price-Sensex");
-    await expect(page.getByTestId("reference-price-Sensex-status")).toHaveText("Yahoo Close");
+    // The test surface carries its own Reference Prices, so they are the surface's, not Yahoo's.
+    await expect(page.getByTestId("reference-price-Sensex-status")).toHaveText("From The Surface");
     await expect(page.getByTestId("reference-price-Sensex-reset")).toBeDisabled();
-    const yahoo = Number(await field.getAttribute("data-value"));
-    expect(yahoo).toBeGreaterThan(0);
+    const marked = Number(await field.getAttribute("data-value"));
+    expect(marked).toBeGreaterThan(0);
     await field.fill("80000");
     await field.blur();
     await expect(page.getByTestId("reference-price-Sensex-status")).toHaveText("Edited");
+    await expect(page.getByTestId("reference-price-Sensex-source")).toHaveText(/^From The Surface [\d,]+\.\d\d$/);
     await expect(page.locator('[data-testid="table-market-headline"]')).toContainText("80,000");
     await nav.go("inputs");
     await inputs.run();
     expect((await hook(page)).inputs.referencePriceOverrides).toEqual({ Sensex: 80000 });
     await nav.go("market-data");
     await page.getByTestId("reference-price-Sensex-reset").click();
-    await expect(page.getByTestId("reference-price-Sensex-status")).toHaveText("Yahoo Close");
-    expect(Number(await field.getAttribute("data-value"))).toBeCloseTo(yahoo, 6);
+    await expect(page.getByTestId("reference-price-Sensex-status")).toHaveText("From The Surface");
+    expect(Number(await field.getAttribute("data-value"))).toBeCloseTo(marked, 6);
     expect((await hook(page)).inputs.referencePriceOverrides).toBeUndefined();
     expect(writes).toEqual([]);
   });

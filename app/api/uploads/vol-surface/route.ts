@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 
-import { deskMonthKey, loadActiveParams, loadActiveSurface, ReferenceDataError, saveReferenceData } from "@/lib/data/load";
+import { deskMonthKey, loadActiveParams, loadActiveSurface, ReferenceDataError, saveReferenceData, withYahooFallback } from "@/lib/data/load";
 import { monthKeySchema, pricingParamsSchema, schemaIssues, volSurfaceSchema } from "@/lib/db/schemas";
-import { deepMismatchCount, normalizeVolSurface, withMonthScalars } from "@/lib/engine/vol-surface";
+import type { Underlying } from "@/lib/engine/types";
+import { deepMismatchCount, isReferencePrice, normalizeVolSurface, referencePriceForUnderlying, withMonthScalars } from "@/lib/engine/vol-surface";
 import { guardWrite } from "@/lib/server/write-guard";
+import { UNDERLYINGS } from "@/lib/underlyings";
 import { looksLikeExcel, MAX_UPLOAD_BYTES, uploadProblem } from "@/lib/upload-limits";
 import { parseVolSurfaceFile } from "@/lib/excel/parse-vol-surface";
 
@@ -17,7 +19,8 @@ const bad = (issue: string, status = 400) => NextResponse.json({ error: issue, i
 /**
  * Reads an uploaded surface workbook. With mode=preview the parsed surface is checked and returned and nothing is written;
  * without it the surface, and any surface parameters in the file, replace this month in one transaction, and the
- * grid becomes the Unwinding Calculator's active surface, so one file feeds both desks.
+ * grid becomes the Unwinding Calculator's active surface, so one file feeds both desks. summary.referencePrices says where
+ * each Reference Price comes from: the file, kept from this month's stored surface, or the Yahoo close on the 1st.
  */
 export async function POST(req: Request) {
   const blocked = guardWrite(req, MAX_UPLOAD_BYTES + FORM_OVERHEAD);
@@ -47,14 +50,38 @@ export async function POST(req: Request) {
   }
 
   const params = Object.keys(parsed.params).length ? { ...(await loadActiveParams()).params, ...parsed.params } : null;
+  // The active surface is read only when the file needs it, so a complete file's preview reads, and writes, nothing.
+  let loaded: Awaited<ReturnType<typeof loadActiveSurface>> | null = null;
+  const activeSurface = async () => (loaded ??= await loadActiveSurface());
   // A file with one Surface Parameters point, the Unwinding Calculator's layout, keeps the desk's dated
   // Pricing Params grid and sets that point's bump and forward sell rate from its month onward.
   if (parsed.surface.pricingParams.length === 1) {
     const { volBump, fwdSellRate } = parsed.surface.pricingParams[0]!;
-    parsed.surface.pricingParams = withMonthScalars((await loadActiveSurface()).surface.pricingParams, parsed.surface.monthKey, { volBump, fwdSellRate });
+    parsed.surface.pricingParams = withMonthScalars((await activeSurface()).surface.pricingParams, parsed.surface.monthKey, { volBump, fwdSellRate });
   }
-  const surface = normalizeVolSurface(parsed.surface);
-  const summary = { expiries: surface.expiries.length, strikePercents: surface.moneyness.length, deepAdjusted: deepMismatchCount(parsed.surface) };
+  // A desk workbook's MarketData N2 names no index: it is the book's, the one whose price it is nearer.
+  const level = parsed.unlabelledReferencePrice;
+  if (level) {
+    const shown = (await activeSurface()).surface;
+    const nearer = (u: Underlying) => Math.abs(Math.log(level / referencePriceForUnderlying(shown, u)));
+    if (UNDERLYINGS.every((u) => referencePriceForUnderlying(shown, u) > 0)) parsed.surface[nearer("Nifty") <= nearer("Sensex") ? "referenceUnderlyingPrice" : "referenceSensexPrice"] ??= level;
+  }
+  // A Reference Price the file does not carry keeps the one stored with this month's surface, typed or uploaded: an upload
+  // never swaps the desk's price for a Yahoo close. With none stored either, the Yahoo close on the 1st is shown, and said so.
+  const referencePrices: Record<Underlying, "file" | "kept" | "yahoo"> = { Nifty: "yahoo", Sensex: "yahoo" };
+  for (const [u, key] of [["Nifty", "referenceUnderlyingPrice"], ["Sensex", "referenceSensexPrice"]] as const) {
+    if (isReferencePrice(parsed.surface[key])) {
+      referencePrices[u] = "file";
+      continue;
+    }
+    const active = await activeSurface();
+    if (active.gridMonth === parsed.surface.monthKey && isReferencePrice(active.surface[key])) {
+      parsed.surface[key] = active.surface[key];
+      referencePrices[u] = "kept";
+    }
+  }
+  const surface = await withYahooFallback(normalizeVolSurface(parsed.surface));
+  const summary = { expiries: surface.expiries.length, strikePercents: surface.moneyness.length, deepAdjusted: deepMismatchCount(parsed.surface), referencePrices };
 
   if (form.get("mode") === "preview") {
     const issues = [

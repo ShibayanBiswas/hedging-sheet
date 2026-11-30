@@ -71,7 +71,7 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
       { label: "Start Level", value: num(start), kind: "integer" },
       { label: "Hedge Strike", value: num(i.hedgeStrike), kind: "integer" },
       { label: "Hedge Strike Source", value: i.hedgeStrikeAuto ? "Auto From Spot" : "Typed", kind: "text" },
-      // A Reference Price typed on Market Data, over the Yahoo close: recorded as edited.
+      // A Reference Price typed on Market Data, over the surface's own: recorded as edited.
       ...UNDERLYINGS.flatMap((name) => {
         const v = i.referencePriceOverrides?.[name];
         return isReferencePrice(v)

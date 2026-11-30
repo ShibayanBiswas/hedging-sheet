@@ -11,11 +11,20 @@ import { cn } from "@/lib/cn";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { useWriteFetch } from "@/lib/context/desk-key-provider";
 import { useDesk } from "@/lib/context/desk-provider";
-import { useSurfaceUpload, type MarketStatus } from "@/lib/context/surface-upload-provider";
+import { useSurfaceUpload, type MarketStatus, type UploadReferenceFrom } from "@/lib/context/surface-upload-provider";
 import { formatDate } from "@/lib/engine/dates";
 import { rateCapSellingForward } from "@/lib/engine/rates";
 import type { BidOffer, PricingParamPoint, PricingParams, Underlying, VolSurface } from "@/lib/engine/types";
-import { isReferencePrice, pricingRowForMonth, referencePriceForUnderlying, SEED_SURFACE, surfaceMonthLabel, withReferencePrices } from "@/lib/engine/vol-surface";
+import {
+  isReferencePrice,
+  pricingRowForMonth,
+  referencePriceForUnderlying,
+  referencePriceSource,
+  SEED_SURFACE,
+  storedReferencePrice,
+  surfaceMonthLabel,
+  withReferencePrices,
+} from "@/lib/engine/vol-surface";
 import { fmtIstTime, fmtPercent } from "@/lib/format";
 import { QUOTE_UNDERLYING, UNDERLYINGS } from "@/lib/underlyings";
 import { downloadSurfaceFile } from "@/lib/excel/excel-runtime";
@@ -77,6 +86,34 @@ function StatusRow({ status, testId }: { status: MarketStatus | null; testId: st
   );
 }
 
+type ParamRow = { label: string; value: ReactNode };
+
+/** A Parameter and Value table that scrolls inside its own box. */
+function ParamTable({ label, testId, rows }: { label: string; testId: string; rows: ParamRow[] }) {
+  return (
+    <div className="relative min-w-0">
+      <div className="data-table-premium-wrap desk-table-scroll" tabIndex={0} role="region" aria-label={label}>
+        <table className="data-table-premium min-w-full" data-testid={testId}>
+          <thead>
+            <tr>
+              <th>Parameter</th>
+              <th>Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.label}>
+                <td className="md-param-label font-semibold">{row.label}</td>
+                <td className="md-param-value">{row.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function SurfaceParamsEditor() {
   const { market, inputs, applyMarket, refreshDataset } = useDesk();
   const { toast } = useDeskDialog();
@@ -87,6 +124,7 @@ function SurfaceParamsEditor() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<MarketStatus | null>(null);
   const [month, setMonth] = useState<MonthData | null>(null);
+  const [refDraft, setRefDraft] = useState<Record<Underlying, number | null> | null>(null);
   const deskMonth = market.surface.monthKey;
   const monthKey = month?.monthKey ?? deskMonth;
   const baseParams = month?.params ?? market.params;
@@ -98,6 +136,9 @@ function SurfaceParamsEditor() {
   const g = grid ?? saved;
   const linked = params.rateCurve.every((p) => p.linkedToPremiumRate) ? "Y" : params.rateCurve.every((p) => !p.linkedToPremiumRate) ? "N" : "M";
   const sellingCap = rateCapSellingForward(params, inputs.premiumRate);
+  // The levels the desk marked the desk month's surface at, as stored with it; blank for none.
+  const storedRefs = Object.fromEntries(UNDERLYINGS.map((u) => [u, storedReferencePrice(market.surface, u) ?? null])) as Record<Underlying, number | null>;
+  const refs = refDraft ?? storedRefs;
 
   const edit = (patch: Partial<PricingParams>) => setDraft({ ...params, ...patch });
   const editGrid = (patch: Partial<Grid>) => setGrid({ ...g, ...patch });
@@ -107,12 +148,14 @@ function SurfaceParamsEditor() {
   const start = () => {
     setDraft(market.params);
     setGrid(saved);
+    setRefDraft(storedRefs);
     setStatus(null);
     setEditing(true);
   };
   const cancel = () => {
     setDraft(null);
     setGrid(null);
+    setRefDraft(null);
     setMonth(null);
     setEditing(false);
   };
@@ -153,9 +196,15 @@ function SurfaceParamsEditor() {
       setStatus({ tone: "error", text: "Not Saved: Volatility Bump, The Margins, The Forward Sell Rate And The Rate Caps Must Be Between 0% And 100%." });
       return;
     }
+    if (Object.values(refs).some((v) => v != null && !isReferencePrice(v))) {
+      setStatus({ tone: "error", text: "Not Saved: Each Reference Price Must Be Above 0, Or Blank." });
+      return;
+    }
     setBusy(true);
     try {
-      const res = await writeFetch("/api/params", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ params, grid: g, monthKey }) });
+      // The Reference Prices belong to the desk month's surface; another month saves its parameters only.
+      const body = { params, grid: g, monthKey, ...(month ? {} : { reference: refs }) };
+      const res = await writeFetch("/api/params", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!res) return;
       const data = await res.json();
       if (!res.ok) {
@@ -189,7 +238,34 @@ function SurfaceParamsEditor() {
   const pctCell = (value: number, onChange: (v: number) => void, testId: string) =>
     editing ? <NumberInput kind="percent" digits={2} suffix="%" value={value} onChange={onChange} testId={testId} /> : fmtPercent(value, 2);
 
-  const rows: Array<{ label: string; value: ReactNode }> = [
+  // The levels the surface is marked at, saved with it and with the Unwinding Calculator's surface. Blank: none, and the
+  // Yahoo close on or before the 1st of its month is used. Their own table, so the parameters' table keeps its height.
+  const refRows: ParamRow[] = UNDERLYINGS.map((u) => {
+    const yahoo = market.surface.yahooReferencePrices?.[u];
+    return {
+      label: `Reference ${u} Price`,
+      value:
+        editing && !month ? (
+          <NumberInput
+            digits={2}
+            value={refs[u] ?? NaN}
+            placeholder="Blank: Yahoo Close On The 1st"
+            onChange={(v) => setRefDraft({ ...refs, [u]: v })}
+            onBlankChange={() => setRefDraft({ ...refs, [u]: null })}
+            testId={`param-ref-${u}`}
+            ariaLabel={`Reference ${u} Price`}
+          />
+        ) : month ? (
+          "Set On The Desk Month's Surface"
+        ) : refs[u] != null ? (
+          price(refs[u])
+        ) : (
+          `Not Set: Yahoo Close On The 1st${yahoo ? ` ${price(yahoo)}` : ""} Used`
+        ),
+    };
+  });
+
+  const rows: ParamRow[] = [
     {
       label: "Month",
       value: editing ? (
@@ -319,26 +395,8 @@ function SurfaceParamsEditor() {
       </SectionTitle>
       <StatusRow status={status} testId="params-status" />
       <div className="flex flex-col gap-4">
-        <div className="relative min-w-0">
-          <div className="data-table-premium-wrap desk-table-scroll" tabIndex={0} role="region" aria-label="Surface Parameters">
-            <table className="data-table-premium min-w-full" data-testid="surface-params-table">
-              <thead>
-                <tr>
-                  <th>Parameter</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.label}>
-                    <td className="md-param-label font-semibold">{row.label}</td>
-                    <td className="md-param-value">{row.value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ParamTable label="Surface Parameters" testId="surface-params-table" rows={rows} />
+        <ParamTable label="Surface Reference Prices" testId="surface-reference-table" rows={refRows} />
         <div className="min-w-0">
           <div className="relative min-w-0">
             <div className="data-table-premium-wrap desk-table-scroll" tabIndex={0} role="region" aria-label="Rate Curve Points">
@@ -417,10 +475,22 @@ function SurfaceParamsEditor() {
   );
 }
 
+/** Where a Reference Price comes from: the surface's own, or the Yahoo close on or before the 1st of its month when it has none. */
+// No brackets in the desk's copy, so the Yahoo source reads with a comma.
+const REFERENCE_SOURCE = { surface: "From The Surface", yahoo: "Yahoo Close On The 1st, No Surface Price" } as const;
+const REFERENCE_CHIP = { surface: "From The Surface", yahoo: "Yahoo Close" } as const;
+const UPLOAD_REFERENCE_FROM: Record<UploadReferenceFrom, string> = {
+  file: "From The File",
+  kept: "Kept From This Month's Stored Surface",
+  yahoo: REFERENCE_SOURCE.yahoo,
+};
+const price = (v: number) => (v > 0 ? v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-");
+
 /**
- * The Reference Nifty and Sensex Prices: the Yahoo closes on or before the 1st of the month unless the desk types its own. A
- * typed price is kept with this desk's inputs and priced on a copy of the surface; it is never saved to the shared surface,
- * which the Unwinding and Swap desks read too.
+ * The Reference Nifty and Sensex Prices: the levels the desk marked the surface at, stored with it, or the Yahoo closes on or
+ * before the 1st of the surface's month where it has none; each says which. The desk may type its own on top: kept with this
+ * desk's inputs and priced on a copy of the surface, it is never saved to the shared surface, which the Unwinding and Swap
+ * desks read too. The surface's own prices are set in Surface Parameters.
  */
 function ReferencePrices() {
   const { inputs, setInputs, market } = useDesk();
@@ -438,16 +508,21 @@ function ReferencePrices() {
   return (
     <div className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="reference-prices">
       {UNDERLYINGS.map((u) => {
-        const yahoo = referencePriceForUnderlying(market.surface, u);
+        const base = referencePriceForUnderlying(market.surface, u);
+        const source = referencePriceSource(market.surface, u);
+        const from = source ? REFERENCE_SOURCE[source] : "No Surface Or Yahoo Price";
+        const resetTo = source === "yahoo" ? "The Yahoo Close" : "The Surface Price";
         const edited = isReferencePrice(overrides[u]);
-        const shown = edited ? overrides[u]! : yahoo;
+        const shown = edited ? overrides[u]! : base;
+        // The chip names the source; the line under it says it in full where the chip cannot: over an edit, or a Yahoo close.
+        const line = edited ? `${from} ${price(base)}` : source === "surface" ? null : from;
         return (
           <FieldRow
             key={u}
             label={`Reference ${u} Price`}
             error={errors[u] ?? null}
-            tip="The Yahoo Close On Or Before The 1st Of The Month, Unless Typed. A Typed Price Is This Desk's Own: It Prices Here And Is Never Saved To The Shared Surface"
-            hint={edited ? `Yahoo Close ${yahoo > 0 ? yahoo.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "-"}` : undefined}
+            tip="The Level The Desk Marked The Surface At, Stored With It; Only When The Surface Has None, The Yahoo Close On Or Before The 1st Of Its Month. A Typed Price Is This Desk's Own: It Moves The Volatilities Here And Is Never Saved To The Shared Surface"
+            hint={line ? <span data-testid={`reference-price-${u}-source`}>{line}</span> : undefined}
           >
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
@@ -458,25 +533,26 @@ function ReferencePrices() {
                   ariaLabel={`Reference ${u} Price`}
                   invalid={Boolean(errors[u])}
                   placeholder="Eg 25,000"
-                  onChange={(v) => (isReferencePrice(v) ? set(u, v) : setErrors((e) => ({ ...e, [u]: "Enter A Price Above 0, Or Reset To The Yahoo Close" })))}
+                  onChange={(v) => (isReferencePrice(v) ? set(u, v) : setErrors((e) => ({ ...e, [u]: `Enter A Price Above 0, Or Reset To ${resetTo}` })))}
                   onBlankChange={() => set(u, null)}
                 />
               </div>
               <span
                 data-testid={`reference-price-${u}-status`}
+                title={edited ? undefined : from}
                 className={cn(
                   "inline-flex shrink-0 items-center rounded-full border px-2 font-ui text-caption font-bold leading-5",
                   edited ? "border-amber-400/50 text-amber-900" : "border-emerald-400/50 text-emerald-800",
                 )}
               >
-                {edited ? "Edited" : "Yahoo Close"}
+                {edited ? "Edited" : source ? REFERENCE_CHIP[source] : "No Price"}
               </span>
               <button
                 type="button"
                 disabled={!edited}
                 onClick={() => set(u, null)}
-                title="Reset To The Yahoo Close"
-                aria-label={`Reset Reference ${u} Price To The Yahoo Close`}
+                title={`Reset To ${resetTo}`}
+                aria-label={`Reset Reference ${u} Price To ${resetTo}`}
                 data-testid={`reference-price-${u}-reset`}
                 className="glass-control inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl disabled:opacity-40"
               >
@@ -661,6 +737,12 @@ export default function MarketDataPage() {
                 { label: "Last Expiry", value: preview.surface.expiries.at(-1)?.slice(0, 10) ?? null, kind: "date" },
                 { label: "Lowest Volatility %", value: previewVols.length ? Math.min(...previewVols) : null, kind: "number" },
                 { label: "Highest Volatility %", value: previewVols.length ? Math.max(...previewVols) : null, kind: "number" },
+                // Each Reference Price and where it comes from: an upload never swaps a stored price for a Yahoo close.
+                ...UNDERLYINGS.map((name) => {
+                  const from = preview.summary.referencePrices?.[name];
+                  const level = referencePriceForUnderlying(preview.surface, name);
+                  return { label: `Reference ${name} Price`, value: `${price(level)} · ${from ? UPLOAD_REFERENCE_FROM[from] : "-"}`, kind: "text" as const };
+                }),
               ]}
             />
             <VolSurfaceGrid surface={preview.surface} asOf="" testId="preview-grid" />

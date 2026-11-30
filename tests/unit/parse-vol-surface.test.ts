@@ -164,6 +164,34 @@ describe("surface parameters", () => {
   });
 });
 
+describe("reference prices on the strike rows", () => {
+  const head: Cell[] = [null, "Strike", "Deep", 0.55, 1, 1.1];
+  const strikes = (label: string | null, level: number): Cell[] => [label, null, 500, 0.55 * level, level, 1.1 * level];
+  const expiry: Cell[] = [null, day("2026-11-26"), 30, 30, 15, 14];
+
+  it("reads a labelled strike row's 100% cell as that index's price, after the Surface Parameters rows", () => {
+    const { surface, unlabelledReferencePrice } = parseVolSurfaceFile(book({ MarketData: [head, strikes("Nifty Strikes", 25300), strikes("Sensex Strikes", 83000), expiry] }), "2026-11");
+    expect(surface).toMatchObject({ referenceUnderlyingPrice: 25300, referenceSensexPrice: 83000 });
+    expect(unlabelledReferencePrice).toBeUndefined();
+    const withParams = parseVolSurfaceFile(book({ MarketData: [head, strikes("Nifty Strikes", 25300), expiry], Parameters: [["Reference Nifty Price", 24000]] }), "2026-11");
+    expect(withParams.surface.referenceUnderlyingPrice).toBe(24000);
+  });
+
+  it("returns an unlabelled one, as a desk workbook's MarketData N2, for the upload to place by its level", () => {
+    const { surface, unlabelledReferencePrice } = parseVolSurfaceFile(book({ MarketData: [head, strikes(null, 25300), expiry] }), "2026-11");
+    expect(unlabelledReferencePrice).toBe(25300);
+    expect(surface.referenceUnderlyingPrice).toBeUndefined();
+    expect(surface.referenceSensexPrice).toBeUndefined();
+  });
+
+  it("takes no row whose cells are not its 100% cell times the Strike Change, such as volatilities", () => {
+    const vols: Cell[] = [null, null, 30, 30, 15, 14];
+    const { surface, unlabelledReferencePrice } = parseVolSurfaceFile(book({ MarketData: [head, vols, expiry] }), "2026-11");
+    expect(unlabelledReferencePrice).toBeUndefined();
+    expect(surface.referenceUnderlyingPrice).toBeUndefined();
+  });
+});
+
 describe("rate curve and implied dividends", () => {
   it("reads the curve in percent or as a fraction with its Linked flag, and the dividends by date", () => {
     const curve: Cell[][] = [

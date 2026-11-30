@@ -38,11 +38,15 @@ describe("the Reference Price override", () => {
     expect(run({ ...fixtureDraft(), referencePriceOverrides: { Sensex: yahoo } }).summary.actualInbuilt).toBe(base.summary.actualInbuilt);
   });
 
-  it("moves the Nifty dividend scale through either price", () => {
+  it("moves only the volatilities, never the dividends: both indices price the dividend list as entered", () => {
     const nifty = fixtureDraft({ underlying: "Nifty", spot: 25000, hedgeStrike: 25000 });
     const base = run(nifty);
-    const edited = run({ ...nifty, referencePriceOverrides: { Sensex: yahoo * 0.9 } });
-    expect(edited.pricer.legs[0]!.dividends).not.toBeCloseTo(base.pricer.legs[0]!.dividends, 9);
+    const niftyPrice = referencePriceForUnderlying(market.surface, "Nifty");
+    // The other index's price moves nothing in a Nifty book; its own moves the volatilities and leaves the dividends.
+    expect(run({ ...nifty, referencePriceOverrides: { Sensex: yahoo * 0.9 } }).summary.actualInbuilt).toBe(base.summary.actualInbuilt);
+    const edited = run({ ...nifty, referencePriceOverrides: { Nifty: niftyPrice * 1.1 } });
+    expect(edited.pricer.legs.map((l) => l.dividends)).toEqual(base.pricer.legs.map((l) => l.dividends));
+    expect(edited.pricer.legs.map((l) => l.surfaceVolatility)).not.toEqual(base.pricer.legs.map((l) => l.surfaceVolatility));
   });
 
   it("is recorded as edited in the Inputs export and shown on the Market Data export; absent, the Inputs export is as before", () => {

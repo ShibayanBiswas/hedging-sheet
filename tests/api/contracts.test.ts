@@ -13,7 +13,7 @@ import { GET as getVolatility } from "@/app/api/market/volatility/route";
 import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
-import { pricingParamsSchema, volSurfaceSchema } from "@/lib/db/schemas";
+import { pricingParamsSchema, shownVolSurfaceSchema } from "@/lib/db/schemas";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
@@ -56,15 +56,15 @@ const SHAPES = {
     market: z.object({ source: z.string(), latestCloseDate: ymd.nullable() }),
     checkedAt: z.string(),
   }),
-  dataset: z.object({ surface: volSurfaceSchema, params: pricingParamsSchema, surfaceSource: z.string(), paramsSource: z.string() }),
+  dataset: z.object({ surface: shownVolSurfaceSchema, params: pricingParamsSchema, surfaceSource: z.string(), paramsSource: z.string() }),
   levels: z.object({ sensexLevel: z.number().positive(), niftyLevel: z.number().positive(), sessionPhase: z.string(), valuationDate: ymd, source: z.string() }),
   volatility: z.object({ underlying: z.enum(["Nifty", "Sensex"]), dailyVol: z.number().positive().max(0.2), annualVol: z.number().positive(), fileDate: ymd, source: z.enum(["nse-fovolt", "yahoo-closes"]), nseError: z.string().optional() }),
   indexAtDate: z.object({ sensexLevel: z.number().positive(), niftyLevel: z.number().positive() }),
   params: z.object({ monthKey: z.string(), params: pricingParamsSchema }),
-  surface: z.object({ surface: volSurfaceSchema }),
+  surface: z.object({ surface: shownVolSurfaceSchema }),
   paramsSaved: z.object({ ok: z.literal(true), monthKey: z.string(), persisted: z.boolean() }),
   surfaceSaved: z.object({ persisted: z.boolean() }),
-  uploaded: z.object({ summary: z.object({ expiries: z.number(), strikePercents: z.number(), deepAdjusted: z.number() }), surface: volSurfaceSchema, persisted: z.boolean() }),
+  uploaded: z.object({ summary: z.object({ expiries: z.number(), strikePercents: z.number(), deepAdjusted: z.number() }), surface: shownVolSurfaceSchema, persisted: z.boolean() }),
   revalidated: z.object({ ok: z.literal(true), expired: z.array(z.string()).min(1), at: z.string() }),
 };
 

@@ -3,7 +3,7 @@ import type { Underlying } from "@/lib/engine/types";
 /** The underlyings the desk prices, in the order the pickers list them. */
 export const UNDERLYINGS: readonly Underlying[] = ["Nifty", "Sensex"];
 
-/** The surface file quotes dividend points in this underlying's terms; the other scales them by the reference prices. */
+/** The underlying Market Data and an expiry paste use until one is chosen. */
 export const QUOTE_UNDERLYING: Underlying = "Sensex";
 
 /** How the auto hedge strike follows the spot, as the Hedge Strike helper says it; `autoHedgeStrike` computes it. */

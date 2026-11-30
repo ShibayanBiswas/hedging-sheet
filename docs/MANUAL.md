@@ -117,13 +117,15 @@ Each leg's own volatility comes from the surface on Market Data, plus the bump; 
 
 ## Market Data
 
-The volatility surface is shared with the Unwinding and Swap desks. Upload Surface and Edit Surface save it for every desk and need the Desk Key. Surface Parameters (bump, margins, forward sell rate, rate caps, rate curve) are this desk's and also need the Desk Key to save.
+The volatility surface is shared with the Unwinding and Swap desks. Upload Surface and Edit Surface save it for every desk and need the Desk Key. Surface Parameters (bump, margins, forward sell rate, rate caps, rate curve) are this desk's and also need the Desk Key to save; their Reference Nifty and Sensex Prices belong to the surface, so a change to them is saved for every desk, as an edited grid is.
+
+The Reference Nifty and Sensex Prices are the levels the desk marked the surface at, stored with it from its file or from Surface Parameters. They stand for the surface's own month and for any month it is carried into, since its volatilities were marked at its own level. Only for an index the surface carries no price for, the Yahoo close on or before the 1st of the surface's month stands in, shown and priced but never stored. Market Data says which each is: From The Surface, or Yahoo Close On The 1st, No Surface Price. An upload whose file carries no Reference Price keeps the one stored with that month's surface.
 
 | Field | Meaning | Units And Range | Default | How It Moves The Outputs |
 |---|---|---|---|---|
-| Reference Nifty Price, Reference Sensex Price | The 100% anchor of the surface's strike columns | Above 0 | The Yahoo close on or before the 1st of the month | Every leg's volatility, and the Nifty dividend scale. A typed price is this desk's own: it shows Edited, resets with one click to the Yahoo close, prices every run, is recorded as Edited in the Inputs and Audit exports, and is never saved to the shared surface |
+| Reference Nifty Price, Reference Sensex Price | The 100% anchor of the surface's strike columns | Above 0 | The surface's own price; the Yahoo close on or before the 1st of its month only when it has none | Every leg's volatility and the Reference Strikes, never the dividends: both indices price the dividend list as entered. A price typed on Market Data is this desk's own: it shows Edited, resets with one click to the surface's price or the Yahoo close beneath it, prices every run, is recorded as Edited in the Inputs and Audit exports, and is never saved to the shared surface |
 | Volatility Surface | Volatility by expiry and strike, in % | Above 0, at most 200 | The shared surface | Every leg's volatility: across the strikes, then linear in days between expiries |
-| Surface Parameters | Bid Or Offer, bump, margins, forward sell rate, caps, rate curve, dividends | As shown | This month's saved values | Every leg's rates and margins |
+| Surface Parameters | Reference Nifty and Sensex Prices, Bid Or Offer, bump, margins, forward sell rate, caps, rate curve, dividends | As shown; a Reference Price above 0 or blank | This month's saved values | Every leg's rates and margins; the Reference Prices, every leg's volatility |
 
 ## From Payoff Rows To Option Positions
 

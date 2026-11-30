@@ -16,6 +16,8 @@ import {
   pricingParamOnOrBefore,
   pricingRowForMonth,
   referencePriceForUnderlying,
+  referencePriceSource,
+  storedSurface,
   surfaceMonthLabel,
 } from "@/lib/engine/vol-surface";
 
@@ -43,13 +45,32 @@ describe("surface month label", () => {
 });
 
 describe("reference prices", () => {
-  it("use the stored anchor, then the live spot, then 0", () => {
-    const anchored = grid({ referenceSensexPrice: 80000, referenceUnderlyingPrice: 24000 });
+  it("use the surface's own price, then the Yahoo close it is shown with, then the live spot, then 0", () => {
+    const anchored = grid({ referenceSensexPrice: 80000, referenceUnderlyingPrice: 24000, yahooReferencePrices: { Nifty: 23053.1, Sensex: 74459.53 } });
     expect(referencePriceForUnderlying(anchored, "Sensex", 1)).toBe(80000);
     expect(referencePriceForUnderlying(anchored, "Nifty", 1)).toBe(24000);
+    const yahooOnly = grid({ referenceUnderlyingPrice: 25300, yahooReferencePrices: { Sensex: 74459.53 } });
+    expect(referencePriceForUnderlying(yahooOnly, "Nifty", 1)).toBe(25300);
+    expect(referencePriceForUnderlying(yahooOnly, "Sensex", 1)).toBe(74459.53);
     expect(referencePriceForUnderlying(grid(), "Sensex", 76000)).toBe(76000);
     expect(referencePriceForUnderlying(grid(), "Nifty", Number.NaN)).toBe(0);
     expect(referencePriceForUnderlying(grid(), "Sensex")).toBe(0);
+  });
+
+  it("say where each comes from: the surface, the Yahoo close on the 1st, or neither", () => {
+    const s = grid({ referenceUnderlyingPrice: 25300, yahooReferencePrices: { Nifty: 23053.1, Sensex: 74459.53 } });
+    expect(referencePriceSource(s, "Nifty")).toBe("surface");
+    expect(referencePriceSource(s, "Sensex")).toBe("yahoo");
+    expect(referencePriceSource(grid(), "Sensex")).toBeNull();
+  });
+
+  it("are stored without the Yahoo closes they are shown with, which normalising keeps", () => {
+    const s = grid({ referenceUnderlyingPrice: 25300, yahooReferencePrices: { Sensex: 74459.53 } });
+    expect(storedSurface(s)).not.toHaveProperty("yahooReferencePrices");
+    expect(storedSurface(s).referenceUnderlyingPrice).toBe(25300);
+    expect(storedSurface(grid())).toEqual(grid());
+    expect(normalizeVolSurface(s).yahooReferencePrices).toEqual({ Sensex: 74459.53 });
+    expect(normalizeVolSurface(grid({ yahooReferencePrices: { Nifty: -1 } }))).not.toHaveProperty("yahooReferencePrices");
   });
 });
 
@@ -61,11 +82,11 @@ describe("surface carried into a later desk month", () => {
     expect(labelSurfaceForDeskMonth(s, "October")).toBe(s);
   });
 
-  it("takes the new month's name and anchors, keeping the old anchors where none are given", () => {
+  it("takes the new month's name and keeps its own reference prices: its volatilities were marked at its own level", () => {
     const s = grid({ referenceSensexPrice: 75000, referenceUnderlyingPrice: 23000 });
-    const moved = labelSurfaceForDeskMonth(s, "2026-12", { sensex: 81000, nifty: null });
-    expect(moved).toMatchObject({ monthKey: "2026-12", label: "December 2026 Volatility Surface", referenceSensexPrice: 81000, referenceUnderlyingPrice: 23000 });
-    expect(labelSurfaceForDeskMonth(s, "2026-12").referenceSensexPrice).toBe(75000);
+    const moved = labelSurfaceForDeskMonth(s, "2026-12");
+    expect(moved).toMatchObject({ monthKey: "2026-12", label: "December 2026 Volatility Surface", referenceSensexPrice: 75000, referenceUnderlyingPrice: 23000 });
+    expect(labelSurfaceForDeskMonth(grid(), "2026-12").referenceSensexPrice).toBeUndefined();
   });
 });
 

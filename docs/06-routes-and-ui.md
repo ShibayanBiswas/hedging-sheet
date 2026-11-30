@@ -79,14 +79,14 @@ The payoff chart and scenario table follow the Primary SP Dashboard. The chart h
 ## Market Data
 
 - **Headline.** Label and value pairs across the full width, four a row from 1024 px and two below: Surface, Source, Fetched At, Bid Or Offer, Expiry Rows, Strike Columns, the reference price and this month's Forward Sell Rate.
-- **Reference Prices.** Under the headline, the Reference Nifty Price and Reference Sensex Price, each the Yahoo close on or before the 1st of the month with a Yahoo Close chip. Typing one makes it this desk's own: the chip reads Edited, the reset button puts the Yahoo close back, every run prices on it, and the Inputs and Audit exports record it as Edited. It is kept with the desk's inputs and never saved to the shared surface, so it needs no Desk Key.
+- **Reference Prices.** Under the headline, the Reference Nifty Price and Reference Sensex Price, each the level the surface was marked at, with a From The Surface chip; where the surface carries none, the Yahoo close on or before the 1st of its month, with a Yahoo Close chip and the line Yahoo Close On The 1st, No Surface Price. Typing one makes it this desk's own: the chip reads Edited, the line under it names the price beneath and its source, the reset button puts that price back, every run prices on it, and the Inputs and Audit exports record it as Edited. It is kept with the desk's inputs and never saved to the shared surface, so it needs no Desk Key.
 - **Volatility Surface.**
   - One toolbar above the grid, as in the Unwinding Calculator: Edit Surface, Upload Surface, Download Current Surface, Download Sample and Reload From Desk Database.
   - Every result shows in a status row under the toolbar, with a toast, and never in a blocking popup.
   - The grid has an Expiry column, the Nifty and Sensex strike rows under Reference Strikes, a Volatility % header over the strike columns, one heat scale with a legend, and a sticky header.
   - While editing, each cell is checked as it is typed, and Save Surface stays off until every cell holds a volatility above 0 and at most 200.
   - An upload is checked in the browser, shown as a preview table and grid, and written only on Confirm Upload.
-- **Surface Parameters.** A Parameter and Value table beside the Rate Curve Points table, Tenor In Years and Rate %, from 1024 px, with Edit Parameters, Save and Reset, and its own status row. The Premium Growth Rate Link row sets whether the curve points follow the Premium Growth Rate.
+- **Surface Parameters.** A Parameter and Value table beside the Rate Curve Points table, Tenor In Years and Rate %, from 1024 px, with Edit Parameters, Save and Reset, and its own status row. The Premium Growth Rate Link row sets whether the curve points follow the Premium Growth Rate. Under it, the Surface Reference Prices table's Reference Nifty Price and Reference Sensex Price rows set the levels the desk month's surface is marked at, saved with it and on the Unwinding Calculator's surface; blank is none, and the Yahoo close on the 1st then stands in. Another month's view shows them as set on the desk month's surface.
 - **Not shown.** The forward pricing parameters by expiry, the rate curve as read and the implied dividends still drive pricing, and they travel in the Download Current Surface file, but they have no table on the page.
 
 ## Logic Atlas

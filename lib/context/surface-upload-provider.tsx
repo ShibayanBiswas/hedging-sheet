@@ -5,14 +5,22 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { useWriteFetch } from "@/lib/context/desk-key-provider";
 import { useDesk } from "@/lib/context/desk-provider";
-import type { PricingParams, VolSurface } from "@/lib/engine/types";
+import type { PricingParams, Underlying, VolSurface } from "@/lib/engine/types";
 import { fmtIstTime } from "@/lib/format";
 import { uploadProblem } from "@/lib/upload-limits";
 
 /** The inline status row under the Market Data toolbar: the last save, upload or reload. */
 export type MarketStatus = { tone: "ok" | "warn" | "error"; text: string };
 
-type Preview = { file: File; surface: VolSurface; params: PricingParams | null; summary: { expiries: number; strikePercents: number } };
+/** Where each Reference Price of an upload comes from: the file, kept from this month's stored surface, or the Yahoo close on the 1st. */
+export type UploadReferenceFrom = "file" | "kept" | "yahoo";
+
+type Preview = {
+  file: File;
+  surface: VolSurface;
+  params: PricingParams | null;
+  summary: { expiries: number; strikePercents: number; referencePrices?: Record<Underlying, UploadReferenceFrom> };
+};
 
 type SurfaceUploadValue = {
   busy: boolean;

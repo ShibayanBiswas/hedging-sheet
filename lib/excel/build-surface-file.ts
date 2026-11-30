@@ -202,7 +202,7 @@ export function buildSurfaceFile(
 
   // Dividends
   const divs = wb.addWorksheet("Dividends", { views: [{ showGridLines: false }] });
-  const divRow = brand(wb, divs, logoId, "Implied Dividends", "Future implied dividends in Sensex index points. Nifty scales them by the ratio of the reference prices.", 3);
+  const divRow = brand(wb, divs, logoId, "Implied Dividends", "Future implied dividends in index points, priced as entered for Nifty and Sensex alike.", 3);
   ["Date", "Implied Dividend In Index Points"].forEach((h, c) => {
     divs.getCell(divRow, 1 + c).value = h;
     headerCell(divs.getCell(divRow, 1 + c));

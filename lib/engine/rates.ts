@@ -114,18 +114,17 @@ export function dividendYield(
   maturity: string,
   valuationDate: string,
   spot: number,
-  scale: number,
   multiplier: number,
 ): number {
-  return dividendYieldFromSum(dividendSum(dividends, maturity, scale), maturity, valuationDate, spot, multiplier);
+  return dividendYieldFromSum(dividendSum(dividends, maturity), maturity, valuationDate, spot, multiplier);
 }
 
-/** The dividend points paid before maturity, scaled: the SUMIF of Pricer B30, which does not move with the spot. */
-export function dividendSum(dividends: DividendPoint[], maturity: string, scale: number): number {
+/** The dividend points paid before maturity, as the list holds them for either index: the SUMIF of Pricer B30, which does not move with the spot. */
+export function dividendSum(dividends: DividendPoint[], maturity: string): number {
   const m = excelSerial(maturity);
   let sum = 0;
   for (const d of dividends) {
-    if (excelSerial(d.date) < m) sum += d.amount * scale;
+    if (excelSerial(d.date) < m) sum += d.amount;
   }
   return sum;
 }

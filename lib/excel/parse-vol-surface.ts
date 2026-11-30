@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 
 import { formatDate, istTodayYmd } from "@/lib/engine/dates";
-import type { BidOffer, DividendPoint, PricingParamPoint, PricingParams, RatePoint, VolSurface } from "@/lib/engine/types";
+import type { BidOffer, DividendPoint, PricingParamPoint, PricingParams, RatePoint, Underlying, VolSurface } from "@/lib/engine/types";
 import { DEEP_MONEYNESS, DEEP_STRIKE, DEFAULT_FWD_SELL_RATE, surfaceMonthLabel } from "@/lib/engine/vol-surface";
 
 type Grid = (string | number | Date | null)[][];
@@ -88,6 +88,12 @@ function gridLooksLikeVolSurface(grid: Grid): boolean {
 export type ParsedSurfaceUpload = {
   surface: VolSurface;
   params: Partial<PricingParams>;
+  /**
+   * The 100% cell of a strike row no label names an index for, as a desk workbook's MarketData N2: the level the surface is
+   * marked at, for the book's index. The sheet does not say which, and its words cannot be trusted to (a Nifty workbook made
+   * from the Sensex one says Sensex throughout), so the upload decides by the level.
+   */
+  unlabelledReferencePrice?: number;
 };
 
 /** Surface Parameters: key and value rows, a Date and Vol Bump table, or the native Pricing Params layout. */
@@ -273,17 +279,33 @@ export function parseVolSurfaceFile(buffer: ArrayBuffer, monthKey: string = istT
   const at55 = moneyness.findIndex((m) => Math.abs(m - DEEP_MONEYNESS) < 1e-9);
   const deepFrom = at55 >= 0 ? at55 : moneyness.indexOf(Math.min(...moneyness));
 
+  // Strike rows between the header and the first expiry, as a desk workbook's MarketData row 2 (N2 typed, the rest N2 × the
+  // Strike Change): the 100% cell is the level the surface is marked at. A row labelled Nifty or Sensex is that index's.
+  const strikeRowPrices: Partial<Record<Underlying, number>> = {};
+  let unlabelledReferencePrice: number | undefined;
+  const at100 = moneyness.findIndex((m) => Math.abs(m - 1) < 1e-9);
+  const readStrikeRow = (row: Grid[number]) => {
+    const price = at100 >= 0 ? positivePrice(row[firstMoneyCol + at100]) : undefined;
+    if (!price) return;
+    const strikes = moneyness.every((m, j) => {
+      const cell = row[firstMoneyCol + j];
+      return cell == null || cell === "" || (typeof cell === "number" && Math.abs(cell - price * m) <= 1e-6 * price);
+    });
+    if (!strikes) return;
+    const label = row.slice(0, Math.max(deepCol, 1)).map(text).join(" ");
+    const index: Underlying | null = /sensex/.test(label) ? "Sensex" : /nifty/.test(label) ? "Nifty" : null;
+    if (index) strikeRowPrices[index] ??= price;
+    else unlabelledReferencePrice ??= price;
+  };
+
   let dataRow = headerRow + 1;
   while (dataRow < grid.length) {
     const probe = grid[dataRow]!;
     const labels = probe.slice(0, 4).map(text);
-    if (labels.some((l) => l.includes("strike") || l.includes("expiry"))) {
-      dataRow += 1;
-      continue;
-    }
     const early = cellIsDate(probe[0]) || cellIsDate(probe[1]) || cellIsDate(probe[2]);
     const numeric = probe.slice(deepCol, deepCol + 1 + moneyness.length).filter((c) => typeof c === "number").length;
-    if (!early && numeric >= 3) {
+    if (labels.some((l) => l.includes("strike") || l.includes("expiry")) || (!early && numeric >= 3)) {
+      readStrikeRow(probe);
       dataRow += 1;
       continue;
     }
@@ -359,9 +381,11 @@ export function parseVolSurfaceFile(buffer: ArrayBuffer, monthKey: string = istT
       expiries,
       volsPercent,
       pricingParams,
-      referenceUnderlyingPrice: parsed?.referenceUnderlyingPrice,
-      referenceSensexPrice: parsed?.referenceSensexPrice,
+      // Surface Parameters' Reference Nifty and Sensex Price rows first, else a strike row's 100% cell.
+      referenceUnderlyingPrice: parsed?.referenceUnderlyingPrice ?? strikeRowPrices.Nifty,
+      referenceSensexPrice: parsed?.referenceSensexPrice ?? strikeRowPrices.Sensex,
     },
     params,
+    ...(unlabelledReferencePrice ? { unlabelledReferencePrice } : {}),
   };
 }

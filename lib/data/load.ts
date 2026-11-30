@@ -7,7 +7,15 @@ import { readSurfaceOnOrBefore, replaceSurface } from "@/lib/db/vol-surfaces";
 import { istTodayYmd } from "@/lib/engine/dates";
 import { normalizePricingParams, seedPricingParams } from "@/lib/engine/defaults";
 import type { PricingParamPoint, PricingParams, VolSurface } from "@/lib/engine/types";
-import { DEFAULT_FWD_SELL_RATE, labelSurfaceForDeskMonth, normalizeVolSurface, pricingRowForMonth, SEED_SURFACE } from "@/lib/engine/vol-surface";
+import {
+  DEFAULT_FWD_SELL_RATE,
+  isReferencePrice,
+  labelSurfaceForDeskMonth,
+  normalizeVolSurface,
+  pricingRowForMonth,
+  SEED_SURFACE,
+  storedSurface,
+} from "@/lib/engine/vol-surface";
 import { fetchIndexAtDate } from "@/lib/market-data";
 
 /** shared: the grid is the Unwinding Calculator's active surface. database: this desk's own month document. */
@@ -38,20 +46,23 @@ async function monthAnchors(monthKey: string): Promise<{ nifty: number | null; s
 }
 
 /**
- * Show the current month; carry the previous grid when there is no upload. The Reference Nifty and Sensex Prices are
- * always the Yahoo closes on or before the 1st of the month, for an uploaded surface as for a carried one; the
- * surface's own prices stand only when Yahoo has none. This is the Unwinding Calculator's presentation too.
+ * The Reference Nifty and Sensex Prices are the ones the desk marked the surface at, stored with it from its file or the
+ * Surface Parameters editor. Only for an index the surface carries no price for, the Yahoo close on or before the 1st of
+ * the surface's own month (gridMonth) is shown and priced: never stored. A carried surface keeps its own month's prices.
  */
-async function presentSurfaceForDeskMonth(surface: VolSurface): Promise<VolSurface> {
-  const todayMonth = deskMonthKey();
-  if (surface.monthKey < todayMonth) return labelSurfaceForDeskMonth(surface, todayMonth, await monthAnchors(todayMonth));
-  const anchors = await monthAnchors(surface.monthKey);
-  return normalizeVolSurface({
-    ...surface,
-    referenceUnderlyingPrice: anchors.nifty ?? surface.referenceUnderlyingPrice ?? undefined,
-    referenceSensexPrice: anchors.sensex ?? surface.referenceSensexPrice ?? undefined,
-  });
+export async function withYahooFallback(surface: VolSurface, gridMonth: string = surface.monthKey): Promise<VolSurface> {
+  const stored = storedSurface(surface);
+  if (isReferencePrice(stored.referenceUnderlyingPrice) && isReferencePrice(stored.referenceSensexPrice)) return stored;
+  const anchors = await monthAnchors(gridMonth);
+  const yahooReferencePrices = {
+    ...(!isReferencePrice(stored.referenceUnderlyingPrice) && isReferencePrice(anchors.nifty) ? { Nifty: anchors.nifty } : {}),
+    ...(!isReferencePrice(stored.referenceSensexPrice) && isReferencePrice(anchors.sensex) ? { Sensex: anchors.sensex } : {}),
+  };
+  return Object.keys(yahooReferencePrices).length ? { ...stored, yahooReferencePrices } : stored;
 }
+
+/** Show the current month; carry the previous grid, with its own reference prices, when there is no upload. */
+const carryToDeskMonth = (surface: VolSurface) => labelSurfaceForDeskMonth(surface, deskMonthKey());
 
 const gridKey = (s: SharedGrid) => JSON.stringify(sharedGrid(s));
 
@@ -71,8 +82,9 @@ async function mirrorSharedGrid(surface: VolSurface, own: VolSurface | null, fro
 /**
  * The grid is the Unwinding Calculator's active surface; the Pricing Params grid, with its bump, margins and
  * forward sell rates, is this desk's own. Without a shared surface the desk's own month document is used.
+ * gridMonth is the month the grid was marked in: earlier than the surface's month when it is carried.
  */
-export async function loadActiveSurface(): Promise<{ surface: VolSurface; source: DatasetSource }> {
+export async function loadActiveSurface(): Promise<{ surface: VolSurface; source: DatasetSource; gridMonth: string }> {
   const month = deskMonthKey();
   let own: VolSurface | null = null;
   try {
@@ -86,15 +98,20 @@ export async function loadActiveSurface(): Promise<{ surface: VolSurface; source
   } catch (err) {
     console.error("[load] shared surface:", err instanceof Error ? err.message : "read failed");
   }
+  const present = async (surface: VolSurface, source: DatasetSource) => {
+    const gridMonth = surface.monthKey;
+    return { surface: await withYahooFallback(carryToDeskMonth(surface), gridMonth), source, gridMonth };
+  };
   if (shared) {
     const pricingParams = (own ?? runtimeSurface ?? SEED_SURFACE).pricingParams;
-    const surface = await presentSurfaceForDeskMonth(normalizeVolSurface({ ...shared, pricingParams }));
-    await mirrorSharedGrid(surface, own, shared.monthKey);
-    return { surface, source: "shared" };
+    const surface = normalizeVolSurface({ ...shared, pricingParams });
+    // The mirror holds what is stored: the surface's own reference prices, never the Yahoo ones it is shown with.
+    await mirrorSharedGrid(carryToDeskMonth(surface), own, shared.monthKey);
+    return present(surface, "shared");
   }
-  if (own) return { surface: await presentSurfaceForDeskMonth(normalizeVolSurface(own)), source: "database" };
-  if (runtimeSurface) return { surface: await presentSurfaceForDeskMonth(runtimeSurface), source: "runtime" };
-  return { surface: await presentSurfaceForDeskMonth(normalizeVolSurface(SEED_SURFACE)), source: "seed" };
+  if (own) return present(normalizeVolSurface(own), "database");
+  if (runtimeSurface) return present(runtimeSurface, "runtime");
+  return present(normalizeVolSurface(SEED_SURFACE), "seed");
 }
 
 /** Surface parameters are saved per month; the latest month on or before today is active. */
@@ -160,8 +177,10 @@ export async function saveReferenceData(
     ].map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message));
     if (issues.length) throw new ReferenceDataError(issues.slice(0, 8));
   };
-  check(change.surface ?? null, change.params?.values ?? null);
-  const surface = change.surface ? normalizeVolSurface(change.surface) : null;
+  // The Yahoo prices a surface is shown with are never stored as its own.
+  const raw = change.surface ? storedSurface(change.surface) : null;
+  check(raw, change.params?.values ?? null);
+  const surface = raw ? normalizeVolSurface(raw) : null;
   const params = change.params ? normalizePricingParams(change.params.values) : null;
   check(surface, params);
 

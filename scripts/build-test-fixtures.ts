@@ -23,7 +23,7 @@ async function main() {
   };
 
   const market = seedMarketData();
-  // A month's Reference Prices are the closes on or before its 1st, as the app presents every surface.
+  // The fixture surface is marked at the closes on or before its month's 1st, stored with it as its own Reference Prices.
   const anchors = await fetchIndexAtDate("2026-10-01");
   write("surface.json", {
     ...market.surface,

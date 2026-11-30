@@ -2,7 +2,8 @@ import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { EXPIRY_WEEKDAY, medianExpiryIndex, WEEKDAY_NAMES } from "@/lib/engine/schedule";
 import { startLevel } from "@/lib/engine/structure";
-import type { HedgingResult, MarketData, Underlying } from "@/lib/engine/types";
+import type { HedgingResult, MarketData, Underlying, VolSurface } from "@/lib/engine/types";
+import { isReferencePrice, referencePriceForUnderlying, referencePriceSource, withReferencePrices } from "@/lib/engine/vol-surface";
 import { fmtCrore, fmtNumber, fmtPercent } from "@/lib/format";
 import { underlyingName, type DeskInputs } from "@/lib/inputs/draft";
 import { payoffDigest } from "@/lib/inputs/positions";
@@ -67,6 +68,25 @@ function payoffWords(coupon: number, target: number, protection: number | null, 
   const guard = protection != null && protection > 0 ? `, is protected down to -${pct(protection)}` : "";
   const decay = leverage != null ? `, and loses at a decay of ${num(leverage)} below it` : "";
   return `The client gets the ${pct(coupon)} coupon at or above a ${pct(target)} rise${guard}${decay}.`;
+}
+
+/**
+ * The strike axis in words: each column is its Strike Change times the Reference Price, and where that price comes from: typed on
+ * Market Data, the level the surface was marked at, or the Yahoo close on the 1st of its month when it carries none.
+ */
+function referenceWords(surface: VolSurface, i: DeskInputs): string {
+  const u = i.underlying;
+  if (!u) return "";
+  const typed = isReferencePrice(i.referencePriceOverrides?.[u]);
+  const level = referencePriceForUnderlying(withReferencePrices(surface, i.referencePriceOverrides), u);
+  if (!(level > 0)) return `, each its Strike Change times the ${u} spot, as there is no Reference ${u} Price`;
+  const source = referencePriceSource(surface, u);
+  const from = typed
+    ? "typed on Market Data"
+    : source === "surface"
+      ? "the level the surface was marked at"
+      : "the Yahoo close on or before the 1st of the surface's month, as the surface carries none";
+  return `, each its Strike Change times the Reference ${u} Price of ${num(level)}, ${from}`;
 }
 
 /** Every stage of the pipeline, in the order the simulation runs them. */
@@ -181,7 +201,7 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       id: "surface",
       title: "Surface Lookup",
       kind: "Calculation",
-      description: `${s.label.replace(" Volatility Surface", "")} surface with ${s.expiries.length} expiry rows and ${s.moneyness.length} strike columns; expiries after ${date(s.expiries.at(-1)?.slice(0, 10))} read the last row.`,
+      description: `${s.label.replace(" Volatility Surface", "")} surface with ${s.expiries.length} expiry rows and ${s.moneyness.length} strike columns${referenceWords(s, i)}; expiries after ${date(s.expiries.at(-1)?.slice(0, 10))} read the last row.`,
       uses: ["expiries", "strikes"],
       rule: "Volatility Between The Two Nearest Expiries And The Two Nearest Strike Columns; Deep Reads The 55% Column",
       lastRun: last((res) => [{ label: "Leg Volatility", value: span(res.pricer.legs.map((l) => l.volatility), (v) => pct(v)) }]),
@@ -190,7 +210,7 @@ export function atlasStages(i: DeskInputs, run: { result: HedgingResult; market:
       id: "forwards",
       title: "Forwards",
       kind: "Calculation",
-      description: `Each leg's forward grows the ${u} spot at the curve rate for its tenor, less the dividends paid before its expiry; the premium grows at ${pct(i.premiumRate)}${i.premiumRateAuto ? ", this month's forward sell rate plus the spread" : ""}.`,
+      description: `Each leg's forward grows the ${u} spot at the curve rate for its tenor, less the dividends paid before its expiry, in index points as the list holds them; the premium grows at ${pct(i.premiumRate)}${i.premiumRateAuto ? ", this month's forward sell rate plus the spread" : ""}.`,
       uses: ["live-close", "expiries"],
       rule: "Forward: Spot Grown To Expiry At The Curve Rate, Less Dividends",
       lastRun: last((res) => [{ label: "Forward", value: span(res.pricer.legs.map((l) => l.forward), (v) => num(v, 0)) }]),

@@ -38,12 +38,9 @@ import type {
 import {
   forwardSellRateForMonth,
   interpolateVolPercent,
-  isReferencePrice,
   lookupFwdSellRate,
   lookupVolBump,
   pricingParamOnOrBefore,
-  referenceSensexPrice,
-  referenceUnderlyingPrice,
   withReferencePrices,
 } from "@/lib/engine/vol-surface";
 
@@ -138,14 +135,6 @@ function priceOption(req: PriceRequest): OptionPricing {
     vega: g.vega,
     rho: g.rho,
   };
-}
-
-/** Dividend points are Sensex index points; Nifty scales them by the ratio of the two anchors. */
-function dividendScale(inputs: PricingInputs, market: MarketData): number {
-  if (inputs.underlying === "Sensex") return 1;
-  const nifty = referenceUnderlyingPrice(market.surface, inputs.spot);
-  const sensex = referenceSensexPrice(market.surface);
-  return nifty > 0 && sensex > 0 ? nifty / sensex : 1;
 }
 
 // Pricer B30 bid or offer factor: IF(P, IF(O, 'Pricing Params'!M2, 1), IF(O, 1, M2))
@@ -324,21 +313,6 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
       ? inputs.hedgeExpiryIndex
       : medianExpiryIndex(nLive);
   const hedgeExpiry = dates[hedgeIdx]!;
-  const divScale = dividendScale(inputs, market);
-  // The dividends are Sensex points, scaled to Nifty by the two Reference Prices: without the Sensex one they price unscaled, and
-  // without the Nifty one the spot stands in for it.
-  if (underlying === "Nifty" && !(isReferencePrice(surface.referenceUnderlyingPrice) && isReferencePrice(surface.referenceSensexPrice))) {
-    const missing = isReferencePrice(surface.referenceUnderlyingPrice) ? "Sensex" : "Nifty";
-    warnings.push({
-      field: "surface",
-      code: "dividend-scale",
-      message:
-        missing === "Sensex"
-          ? "The Surface Has No Reference Sensex Price, So The Sensex Dividends Price This Nifty Book Unscaled"
-          : "The Surface Has No Reference Nifty Price, So The Sensex Dividends Are Scaled To Nifty By The Spot Instead",
-      fix: `Type the Reference ${missing} Price on Market Data, or reload the surface, then run again.`,
-    });
-  }
   const premiumRate = inputs.premiumRate;
   const longest = dates[dates.length - 1]!;
   const curvePoints = anchoredCurve(params.rateCurve, inputs.valuationDate, premiumRate, longest);
@@ -375,7 +349,7 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
   };
   const dividendSumOf = (maturity: string) => {
     let d = dividendsAt.get(maturity);
-    if (d == null) dividendsAt.set(maturity, (d = dividendSum(params.dividends, maturity, divScale)));
+    if (d == null) dividendsAt.set(maturity, (d = dividendSum(params.dividends, maturity)));
     return d;
   };
   /** The rates of a leg at a spot: discount, dividends and forward growth, as Pricer rows 28 to 30. */
@@ -516,7 +490,7 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
     const spot =
       block === "stressed" ? base * (1 - inputs.stressSigmas * inputs.dailyVol * Math.sqrt(inputs.stressDays)) : base;
     // Day1 R26: dividends at the shocked spot.
-    const dividends = dividendYield(params.dividends, hedgeExpiry, inputs.valuationDate, spot, divScale, divMult);
+    const dividends = dividendYield(params.dividends, hedgeExpiry, inputs.valuationDate, spot, divMult);
     let vol: number;
     let growth: number;
     let discount: number;

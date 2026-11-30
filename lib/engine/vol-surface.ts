@@ -29,20 +29,34 @@ export function surfaceMonthLabel(key: string): string {
   return `${name} ${year} Volatility Surface`;
 }
 
-/** Nifty 100 percent anchor from Surface Parameters, falling back to the live spot. */
-export function referenceUnderlyingPrice(surface: VolSurface, liveSpot?: number): number {
-  if (isPositive(surface.referenceUnderlyingPrice)) return surface.referenceUnderlyingPrice;
-  return isPositive(liveSpot) ? liveSpot : 0;
+/** The surface's own price for an index: the level the desk marked it at, as stored with it. */
+export const storedReferencePrice = (surface: VolSurface, underlying: Underlying): number | undefined =>
+  underlying === "Sensex" ? surface.referenceSensexPrice : surface.referenceUnderlyingPrice;
+
+/**
+ * Where an index's 100 percent anchor comes from: the surface's own price, or, when it has none, the Yahoo close on or before
+ * the 1st of the surface's month. Null when there is neither, and the live spot stands in.
+ */
+export function referencePriceSource(surface: VolSurface, underlying: Underlying): "surface" | "yahoo" | null {
+  if (isPositive(storedReferencePrice(surface, underlying))) return "surface";
+  return isPositive(surface.yahooReferencePrices?.[underlying]) ? "yahoo" : null;
 }
 
-/** Sensex 100 percent anchor. */
-export function referenceSensexPrice(surface: VolSurface, liveSpot?: number): number {
-  if (isPositive(surface.referenceSensexPrice)) return surface.referenceSensexPrice;
-  return isPositive(liveSpot) ? liveSpot : 0;
-}
-
+/** An index's 100 percent anchor: the surface's own price, else the Yahoo close on or before the 1st of its month, else the live spot. */
 export function referencePriceForUnderlying(surface: VolSurface, underlying: Underlying, liveSpot?: number): number {
-  return underlying === "Sensex" ? referenceSensexPrice(surface, liveSpot) : referenceUnderlyingPrice(surface, liveSpot);
+  const stored = storedReferencePrice(surface, underlying);
+  if (isPositive(stored)) return stored;
+  const yahoo = surface.yahooReferencePrices?.[underlying];
+  if (isPositive(yahoo)) return yahoo;
+  return isPositive(liveSpot) ? liveSpot : 0;
+}
+
+/** The surface as it is stored: without the Yahoo prices it is shown with. */
+export function storedSurface(surface: VolSurface): VolSurface {
+  if (!surface.yahooReferencePrices) return surface;
+  const stored = { ...surface };
+  delete stored.yahooReferencePrices;
+  return stored;
 }
 
 /** A typed Reference Price must be a positive price. */
@@ -64,24 +78,12 @@ export function withReferencePrices(surface: VolSurface, overrides: Partial<Reco
 }
 
 /**
- * The desk shows the current month. When that month has no upload, the previous grid
- * continues under the current month name with that month's anchors.
+ * The desk shows the current month. When that month has no upload, the previous grid continues under the current month
+ * name with its own reference prices: its volatilities were marked at its own level.
  */
-export function labelSurfaceForDeskMonth(
-  surface: VolSurface,
-  todayMonth: string,
-  anchors?: { nifty?: number | null; sensex?: number | null },
-): VolSurface {
+export function labelSurfaceForDeskMonth(surface: VolSurface, todayMonth: string): VolSurface {
   if (!/^\d{4}-\d{2}$/.test(todayMonth) || surface.monthKey >= todayMonth) return surface;
-  const nifty = Number(anchors?.nifty);
-  const sensex = Number(anchors?.sensex);
-  return normalizeVolSurface({
-    ...surface,
-    monthKey: todayMonth,
-    label: surfaceMonthLabel(todayMonth),
-    referenceUnderlyingPrice: nifty > 0 ? nifty : surface.referenceUnderlyingPrice,
-    referenceSensexPrice: sensex > 0 ? sensex : surface.referenceSensexPrice,
-  });
+  return normalizeVolSurface({ ...surface, monthKey: todayMonth, label: surfaceMonthLabel(todayMonth) });
 }
 
 /** Linear interpolation of y at x on sorted xs, flat beyond both ends. */
@@ -160,6 +162,8 @@ export function normalizeVolSurface(surface: VolSurface): VolSurface {
     });
 
   const key = /^\d{4}-\d{2}$/.test(surface.monthKey ?? "") ? surface.monthKey : monthKey();
+  const yahoo = surface.yahooReferencePrices;
+  const yahooReferencePrices = Object.fromEntries((["Nifty", "Sensex"] as const).filter((u) => isPositive(yahoo?.[u])).map((u) => [u, yahoo![u]!]));
   return {
     monthKey: key,
     label: surface.label?.trim() || surfaceMonthLabel(key),
@@ -174,6 +178,7 @@ export function normalizeVolSurface(surface: VolSurface): VolSurface {
     referenceUnderlyingPrice: isPositive(surface.referenceUnderlyingPrice) ? surface.referenceUnderlyingPrice : undefined,
     referenceSensexPrice: isPositive(surface.referenceSensexPrice) ? surface.referenceSensexPrice : undefined,
     niftyAnchorAsOf: surface.niftyAnchorAsOf,
+    ...(Object.keys(yahooReferencePrices).length ? { yahooReferencePrices } : {}),
   };
 }
 

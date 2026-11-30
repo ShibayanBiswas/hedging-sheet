@@ -12,8 +12,9 @@ import { fixtureInputs } from "../helpers/fixture";
 
 /**
  * The independent backend audit of 29 Nov 2026: a run that is not a number is never reported as solved, a typed volatility
- * of 0 or less is refused, a stress move past 100% is named, a hedge option with no vega is named, a Nifty book whose dividends
- * cannot be scaled says so, and the Premium Growth Rate follows the month's Forward Sell Rate plus the spread.
+ * of 0 or less is refused, a stress move past 100% is named, a hedge option with no vega is named, and the Premium Growth Rate
+ * follows the month's Forward Sell Rate plus the spread. F4, a warning for a Nifty book whose dividends could not be scaled, went
+ * with the scaling on 30 Nov 2026: both indices price the dividend list as entered.
  */
 const market = seedMarketData();
 const base = defaultInputs({ valuationDate: "2026-11-27", spot: 85000, dailyVol: 0.009 });
@@ -81,22 +82,19 @@ describe("F3: a hedge option with almost no vega", () => {
   });
 });
 
-describe("F4: a Nifty book whose dividends cannot be scaled says so", () => {
+describe("F4, retired 30-Nov-2026: a Nifty book prices the dividend list as entered, as every desk workbook does", () => {
   const nifty = fixtureInputs({ underlying: "Nifty", spot: 24000, hedgeStrike: 24200 });
-  const without = (key: "referenceSensexPrice" | "referenceUnderlyingPrice"): MarketData => ({ ...market, surface: normalizeVolSurface({ ...market.surface, [key]: undefined }) });
+  const sensexPrice = (price: number | undefined): MarketData => ({ ...market, surface: normalizeVolSurface({ ...market.surface, referenceSensexPrice: price }) });
 
-  it("warns, naming the missing Reference Price, and still prices", () => {
-    for (const [key, name] of [["referenceSensexPrice", "Sensex"], ["referenceUnderlyingPrice", "Nifty"]] as const) {
-      const r = computeHedgingSheet(nifty, without(key));
+  it("so the Reference Sensex Price moves nothing in it, to the last digit, and nothing warns", () => {
+    const before = computeHedgingSheet(nifty, market) as HedgingResult;
+    for (const price of [undefined, 50000, 90000]) {
+      const r = computeHedgingSheet(nifty, sensexPrice(price)) as HedgingResult;
       expect(r.ok).toBe(true);
-      const w = r.warnings.find((x) => x.code === "dividend-scale");
-      expect(w?.message, name).toContain(`No Reference ${name} Price`);
+      expect(r.pricer.legs.map((l) => l.dividends)).toEqual(before.pricer.legs.map((l) => l.dividends));
+      expect(r.summary.actualInbuilt).toBe(before.summary.actualInbuilt);
+      expect(r.warnings.map((w) => w.code)).not.toContain("dividend-scale");
     }
-  });
-
-  it("is silent with both prices, and for a Sensex book", () => {
-    expect(computeHedgingSheet(nifty, market).warnings.some((w) => w.code === "dividend-scale")).toBe(false);
-    expect(computeHedgingSheet(fixtureInputs(), without("referenceSensexPrice")).warnings.some((w) => w.code === "dividend-scale")).toBe(false);
   });
 });
 

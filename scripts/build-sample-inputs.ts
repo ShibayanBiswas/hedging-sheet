@@ -17,10 +17,7 @@ export async function buildVolSurfaceSample(outDir = path.join(process.cwd(), "p
   fs.mkdirSync(outDir, { recursive: true });
   const today = istTodayYmd();
   const market = seedMarketData();
-  const surface = labelSurfaceForDeskMonth(market.surface, today.slice(0, 7), {
-    nifty: market.surface.referenceUnderlyingPrice ?? null,
-    sensex: market.surface.referenceSensexPrice ?? null,
-  });
+  const surface = labelSurfaceForDeskMonth(market.surface, today.slice(0, 7));
   const logoPath = path.join(process.cwd(), "public/brand/arwl-logo.png");
   const logoBase64 = fs.existsSync(logoPath) ? fs.readFileSync(logoPath).toString("base64") : null;
   const wb = buildSurfaceFile(new ExcelJS.Workbook(), surface, market.params, { logoBase64, asOf: today });

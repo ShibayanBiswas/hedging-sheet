@@ -50,6 +50,11 @@ function withGridChecks<T extends z.ZodType<SurfaceGrid>>(schema: T) {
 
 export const volSurfaceSchema = withGridChecks(volSurfaceShape);
 
+/** A surface as the routes return it: as stored, plus the Yahoo closes it is shown with for an index it carries no price for. */
+export const shownVolSurfaceSchema = withGridChecks(
+  volSurfaceShape.extend({ yahooReferencePrices: z.object({ Nifty: finite.positive().optional(), Sensex: finite.positive().optional() }).strict().optional() }),
+);
+
 export const pricingParamsSchema = z
   .object({
     forwardSellRate: finite,

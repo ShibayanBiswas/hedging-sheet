@@ -94,7 +94,6 @@ const STEP_MS = 120;
  */
 const WARNING_TITLES: Record<string, string> = {
   "loss-cap": "Loss Reaches 100% Before A 90% Fall",
-  "dividend-scale": "Dividends Not Scaled To Nifty",
 };
 
 function startInputs(mode: InputMode, levels: MarketLevels | null): DeskInputs {

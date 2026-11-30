@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
-import { loadActiveSurface, ReferenceDataError, saveReferenceData } from "@/lib/data/load";
+import { loadActiveSurface, ReferenceDataError, saveReferenceData, withYahooFallback } from "@/lib/data/load";
 import type { VolSurface } from "@/lib/engine/types";
-import { normalizeVolSurface } from "@/lib/engine/vol-surface";
+import { normalizeVolSurface, storedSurface } from "@/lib/engine/vol-surface";
 import { guardWrite, readJsonBody } from "@/lib/server/write-guard";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,10 @@ export async function GET() {
   return NextResponse.json({ surface, source }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
-/** An edited grid is the desk surface: it is saved here and as the Unwinding Calculator's active surface. */
+/**
+ * An edited grid is the desk surface: it is saved here and as the Unwinding Calculator's active surface, with the reference
+ * prices the surface carries. The Yahoo prices it may be shown with are never saved; the reply shows them again.
+ */
 export async function POST(req: Request) {
   const blocked = guardWrite(req, MAX_BYTES);
   if (blocked) return blocked;
@@ -26,7 +29,8 @@ export async function POST(req: Request) {
   }
   try {
     const persisted = await saveReferenceData({ surface: read.body as VolSurface, shareGrid: true }, "desk edit");
-    return NextResponse.json({ ok: true, surface: normalizeVolSurface(read.body as VolSurface), persisted });
+    const surface = await withYahooFallback(normalizeVolSurface(storedSurface(read.body as VolSurface)));
+    return NextResponse.json({ ok: true, surface, persisted });
   } catch (err) {
     if (err instanceof ReferenceDataError) return NextResponse.json({ error: "Volatility Surface is incomplete", issues: err.issues }, { status: 400 });
     return NextResponse.json({ error: "The Volatility Surface could not be saved.", issues: ["Nothing was saved. Try again."] }, { status: 500 });

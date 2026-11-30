@@ -89,8 +89,8 @@ export type Workbook = {
 
 /**
  * The workbook's MarketData and Pricing Params as the engine reads them. The surface's strike axis is MarketData D2:Z2 in index
- * points, so the moneyness is each point over one anchor, and the anchor scales it back. Both anchors are the same, so the
- * dividend points, Nifty points here, are not rescaled. The rate curve's dates become tenors from the trade date.
+ * points, so the moneyness is each point over one anchor, and the anchor scales it back. The dividend points are priced as
+ * entered for either index, as the workbooks do. The rate curve's dates become tenors from the trade date.
  */
 export function workbookMarket(w: Workbook): MarketData {
   const anchor = 10000;

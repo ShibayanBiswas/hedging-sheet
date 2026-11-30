@@ -79,13 +79,13 @@ describe("dividend yield", () => {
     { date: "2027-12-17", amount: 100 },
   ];
 
-  it("sums the dividends before maturity, scaled and annualised", () => {
-    expect(dividendYield(dividends, "2027-10-27", VALUATION, 80000, 1, 1)).toBeCloseTo((100 / 80000) * (365 / 365), 12);
-    expect(dividendYield(dividends, "2027-10-27", VALUATION, 80000, 0.5, 2)).toBeCloseTo(100 / 80000, 12);
+  it("sums the dividends before maturity as the list holds them, annualised and times the bid or offer factor", () => {
+    expect(dividendYield(dividends, "2027-10-27", VALUATION, 80000, 1)).toBeCloseTo((100 / 80000) * (365 / 365), 12);
+    expect(dividendYield(dividends, "2027-10-27", VALUATION, 80000, 2)).toBeCloseTo(200 / 80000, 12);
   });
 
   it("is 0 with no days to maturity or no spot", () => {
-    expect(dividendYield(dividends, VALUATION, VALUATION, 80000, 1, 1)).toBe(0);
-    expect(dividendYield(dividends, "2027-10-27", VALUATION, 0, 1, 1)).toBe(0);
+    expect(dividendYield(dividends, VALUATION, VALUATION, 80000, 1)).toBe(0);
+    expect(dividendYield(dividends, "2027-10-27", VALUATION, 0, 1)).toBe(0);
   });
 });
