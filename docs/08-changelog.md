@@ -1,5 +1,14 @@
 # 08 · Changelog
 
+## Workbook 7: The 25-Nov-2026 Nifty Accelerator 102.5% Rollover, Replayed Cell By Cell
+
+| Area | Change |
+|---|---|
+| Golden | `tests/golden/wb7-nifty-rollover-25nov.test.ts` prices the workbook on its own MarketData, Pricing Params, spot 25,950, 30-Nov-2026 valuation, seven expiries, typed hedge (25,300 on the third expiry) and typed margin, Summary Q10. 5,037 saved values match to G1's tolerances: every Pricer leg cell, the Summary, Day 1 and the MTM columns that do not follow its typed E column. Start level ROUNDUP(spot + 150, −2) = 26,100, Spread 2 participation 23.625 |
+| Inbuilt | The saved 8.8102% is not a goal seek solution: with the sheet's own premium K5 and margin V5 it pays P5 = 102.428%, not the 102.5% Coupon. Macro2's Goal Seek runs with Excel's default Maximum Change of 0.001, and 102.428% is within it, so Goal Seek keeps the Inbuilt it starts from. The Inbuilt that pays the Coupon on the saved pots is 8.7632%, and the engine gives it to 1e-9. With the margin from the engine's own MTM 0% row, which follows Pricer K7 where the workbook's MTM E column is typed from an older run, it is 8.7275% |
+| Engine | Unchanged: no formula differs from the workbook's |
+| Fixture | `tests/golden/fixtures/wb7-nifty-rollover-25nov.json`, values read with SheetJS from a copy of the workbook; no macro run |
+
 ## Backend Audit Fixes: No NaN Run Reported Solved, The Linked Premium Growth Rate, Offset Before Rounding
 
 | Area | Change |

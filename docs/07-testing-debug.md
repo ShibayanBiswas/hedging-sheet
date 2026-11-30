@@ -5,7 +5,7 @@
 | Layer | Where | What it covers |
 |---|---|---|
 | Unit | `tests/unit` | Engine, acceptance, frozen regression, inputs and validation, the Blank suite rules, title case, copy rules, market status, Yahoo mocks, the stage hand-offs of the engine, the expiry role |
-| Golden | `tests/golden` | G0 compares 4,497 values the reference workbook saves, cell by cell; G1 to G6 price other products against an independent Black formula, put-call parity and the term sheet payoff at 30 levels; fast-check runs 200 random products for each invariant |
+| Golden | `tests/golden` | G0 compares 4,497 values the reference workbook saves, cell by cell; workbook 7, the 25-Nov-2026 Nifty rollover, 5,037 on its own MarketData; G1 to G6 price other products against an independent Black formula, put-call parity and the term sheet payoff at 30 levels; fast-check runs 200 random products for each invariant |
 | Payoffs | `tests/catalog.test.ts`, `tests/golden/workbook-payoffs.test.ts`, `tests/averaging.test.ts`, `tests/owner-example.test.ts` | 32 catalog products against their own formulas at every 0.5% from 0% to 300%, rows and book; the payoff of G0, G1 and the six workbooks against their Product Description formulas and saved books, with the three agreed exceptions named; any expiry count and spacing; the owner's Payoff Terms panel and its edits |
 | Manual | `tests/unit/manual.test.ts`, `tests/golden/manual-examples.test.ts`, `tests/export/guide-pdf.test.tsx` | docs/MANUAL.md equals what `lib/manual/content.ts` renders, its workbook examples are the golden setups, and the Guide PDF prints every section |
 | Component | `tests/component` | React Testing Library in jsdom: fields, the desk dialog, both input modes and the grouped validation popup |
