@@ -73,7 +73,11 @@ const gridKey = (s: SharedGrid) => JSON.stringify(sharedGrid(s));
 async function mirrorSharedGrid(surface: VolSurface, own: VolSurface | null, from: string): Promise<void> {
   if (own && own.monthKey === surface.monthKey && gridKey(normalizeVolSurface(own)) === gridKey(surface)) return;
   try {
-    if (await withTransaction((db, session) => replaceSurface(db, session, surface, `unwinding ${from}`))) expireTags([CACHE_TAGS.surface]);
+    const written = await withTransaction(async (db, session) => {
+      await replaceSurface(db, session, surface, `unwinding ${from}`);
+      return true;
+    });
+    if (written) expireTags([CACHE_TAGS.surface]);
   } catch (err) {
     console.error("[load] surface mirror:", err instanceof Error ? err.message : "write failed");
   }

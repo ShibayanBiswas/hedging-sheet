@@ -8,6 +8,7 @@ import { GET as getDataset } from "@/app/api/dataset/route";
 import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
+import { CACHE_TAGS } from "@/lib/cache";
 import { COLLECTIONS } from "@/lib/db/collections";
 import { resolveUnwindingDbName } from "@/lib/db/config";
 import { parseVolSurfaceFile } from "@/lib/excel/parse-vol-surface";
@@ -21,6 +22,10 @@ import unwindingOctober from "../fixtures/unwinding-surface-october.json";
 import fixtureSurface from "../fixtures/surface.json";
 import { startApiHarness } from "../helpers/api-harness";
 import { seedFixtures, TEST_DESK_KEY } from "../helpers/test-database";
+
+/** Expiring is a no-op outside a Next.js server; the spy shows whether a write expires the cached surface. */
+const { expireTags } = vi.hoisted(() => ({ expireTags: vi.fn() }));
+vi.mock("@/lib/cache", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/cache")>()), expireTags }));
 
 /** The Unwinding Calculator's live October 2026 document, its seed, field for field. */
 const UNWINDING = unwindingOctober as VolSurface;
@@ -85,6 +90,13 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     const mirrored = await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
     expect(mirrored?.source).toBe("unwinding 2026-10");
     expect(grid(mirrored as unknown as VolSurface)).toEqual(grid(UNWINDING));
+  });
+
+  it("Expires The Cached Surface After A Mirror Write, So The Next Read Sees The Mirror And Writes Nothing", async () => {
+    expireTags.mockClear();
+    await getDataset();
+    expect(expireTags).toHaveBeenCalledTimes(1);
+    expect(expireTags).toHaveBeenCalledWith([CACHE_TAGS.surface]);
   });
 
   it("A Surface With No Reference Price Shows The Yahoo Close On The 1st Of Its Month, And Never Stores It", async () => {
