@@ -122,7 +122,7 @@ test.describe("Any payoff: the 29 Nov round", () => {
     const { text } = await parser.getText();
     await parser.destroy();
     const flat = text.replace(/\s+/g, " ");
-    for (const t of ["Hedging Sheet Manual", "What Can And Cannot Be Replicated", "From Payoff Rows To Option Positions", "137% Sell 10.05"]) expect(flat).toContain(t);
+    for (const t of ["Hedging Sheet Guide", "What Can And Cannot Be Replicated", "From Payoff Rows To Option Positions", "137% Sell 10.05"]) expect(flat).toContain(t);
   });
 
   test("the Logic Atlas scrolls sideways at a narrow width, with nothing clipped", async ({ page, atlas }) => {

@@ -192,6 +192,26 @@ export function allowedRange(rule: Pick<NumberFieldRule, "min" | "max" | "minInc
   return rule.integer ? `${from}, Whole Numbers Only` : from;
 }
 
+/**
+ * The range a field's help states, from the very rule it is checked with: a fixed field by its key, or a payoff row's, a
+ * position's or the anchor's number by its kind. Level, band and quantity are in points or units, so they carry no % sign here.
+ */
+export function helpRange(field: keyof DeskInputs | "annualVol" | "rate" | "size" | "quantity" | "anchor"): string {
+  const flags = { minInclusive: false, percent: false, integer: false };
+  const daily = rules.find((r) => r.key === "dailyVol")!;
+  const kinds = {
+    // Annual is Daily times the square root of 365, so its range is the Daily one scaled the same way.
+    annualVol: { ...daily, min: annualVolFromDaily(daily.min), max: annualVolFromDaily(daily.max) },
+    rate: RATE_RULE,
+    size: { ...RATE_RULE, percent: true },
+    quantity: QUANTITY_RULE,
+    anchor: ANCHOR_RULE,
+  } as const;
+  const rule = field in kinds ? kinds[field as keyof typeof kinds] : rules.find((r) => r.key === field);
+  if (!rule) throw new Error(`No rule for ${String(field)}`);
+  return allowedRange({ ...flags, ...rule });
+}
+
 function checkNumber(
   value: number,
   rule: { min: number; max: number; minInclusive?: boolean; integer?: boolean; percent?: boolean; step?: number },

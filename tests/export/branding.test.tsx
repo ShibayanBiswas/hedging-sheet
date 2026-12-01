@@ -50,16 +50,16 @@ describe("the Anand Rathi Wealth wordmark in every PDF", () => {
     }, 120_000);
   }
 
-  it("the Guide has a cover with the wordmark and its contents, then the wordmark on every page", async () => {
+  it("the Guide has a cover with the wordmark, a contents page, then the wordmark on every page", async () => {
     const { raw, pages } = await inspect(await renderToBuffer(GuidePdfDocument({ footer: "Hedging Sheet Guide · 29-Nov-2026", logo: LOGO })));
     expect(hasLogo(raw)).toBe(true);
     expect(pagesWithImage(raw)).toBeGreaterThanOrEqual(pages.length);
-    // The cover's kicker and Contents label are letter spaced, so their text reads with spaces between the letters.
+    // The cover's kicker is letter spaced, so its text reads with spaces between the letters.
     const cover = pages[0]!.replace(/\s+/g, "");
     expect(cover).toContain("ANANDRATHIWEALTH·HEDGINGSHEET·GUIDE");
-    expect(cover).toContain("CONTENTS");
-    expect(pages[0]).toContain("What Can And Cannot Be Replicated");
-    expect(pages[0]).toContain("Hedging Sheet Manual");
+    expect(pages[0]).toContain("Hedging Sheet Guide");
+    expect(pages[1]).toContain("Contents");
+    expect(pages[1]).toContain("What Can And Cannot Be Replicated");
     for (const p of pages.slice(1)) expect(p).toContain("Anand Rathi Wealth · Hedging Sheet");
   }, 120_000);
 
