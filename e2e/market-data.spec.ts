@@ -218,7 +218,8 @@ test.describe("Inputs page units and buttons", () => {
   test("the Volatility card has no compute button or window, and Shock Sigmas, Shock Days and Volatility Multiplier show no unit", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByTestId("input-dailyVol")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("group-7").locator("button")).toHaveCount(0);
+    // Only the help behind each "i": no button that computes anything.
+    await expect(page.getByTestId("group-7").locator("button:not(.field-tip)")).toHaveCount(0);
     await expect(page.getByTestId("input-historyWindowDays")).toHaveCount(0);
     for (const id of ["input-stressSigmas", "input-stressDays", "input-stressVolMultiplier", "input-tenorDays", "input-notionalCr"]) {
       const extra = await page.getByTestId(id).evaluate((input) => (input.parentElement?.innerText ?? "").trim());

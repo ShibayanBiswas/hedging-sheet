@@ -28,8 +28,9 @@ function measure(page: Page) {
       const box = card.getBoundingClientRect();
       if (box.width / content < 0.98) narrow.push(`${card.id} is ${Math.round(box.width)} of ${Math.round(content)} px`);
 
-      // Rows of controls outside the scrolling tables: each row's last control ends near the card's right edge.
-      const controls = [...card.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select, output, button, label:has(input[type="checkbox"]), [data-testid$="-empty"]')].filter((c) => shown(c) && !c.closest('[role="table"], header'));
+      // Rows of controls outside the scrolling tables: each row's last control ends near the card's right edge. A field's "i" sits
+      // before its label, in the label's line, so it is not a control of a row.
+      const controls = [...card.querySelectorAll<HTMLElement>('input:not([type="checkbox"]), select, output, button:not(.field-tip), label:has(input[type="checkbox"]), [data-testid$="-empty"]')].filter((c) => shown(c) && !c.closest('[role="table"], header'));
       const rows: Array<{ top: number; bottom: number; right: number }> = [];
       for (const c of controls.map((x) => x.getBoundingClientRect()).sort((a, b) => a.top - b.top)) {
         const row = rows.find((x) => c.top < x.bottom - 1 && c.bottom > x.top + 1);
@@ -317,7 +318,10 @@ test.describe("Final Inputs at 1440 px", () => {
     for (const i of [0, 1, 2, 3, 4, 5]) await expect(page.getByTestId(`expiry-role-${i}`)).toHaveText("Observation");
     await expect(page.getByRole("textbox", { name: "Expiry 3 · Observation And Hedge Option Expiry" })).toBeVisible();
     await expect(inputs.field("hedgeExpiryIndex").locator("option:checked")).toHaveText("Median · Expiry 3");
-    await expect(page.locator("#group-3")).toContainText("The Median Expiry Unless Picked");
+    // The rule sits in the field's help, behind its i.
+    await page.getByTestId("info-hedgeExpiryIndex").click();
+    await expect(page.getByRole("dialog", { name: "Hedge Option Expiry" })).toContainText("The Median Expiry Unless Picked");
+    await page.keyboard.press("Escape");
     await expect(inputs.field("expiryDates-2")).toHaveValue("26-Sep-2030");
     await inputs.fill("expiryDates-0", "2030-04-01");
     await expect(inputs.field("expiryDates-0")).toHaveValue("25-Apr-2030");

@@ -1324,54 +1324,241 @@ main:has(.inputs-page),
   padding-right: 1.75rem;
 }
 
-/* The tip opens across its field, so it never runs off the window. */
+/*
+ * The "i" before a field, a column or a step: components/ui/info-popover.tsx. A small control like every other, a faint neutral
+ * fill in a 1 px ring, with an italic i. On touch screens and narrow windows the button is a 44 px target, the ring drawn at its
+ * centre; it takes its own room beside the label rather than reach under it.
+ */
 .field-tip {
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
-  color: var(--ar-muted);
-  cursor: help;
-  outline: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-md);
+  height: var(--icon-md);
+  padding: 0;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-full);
+  background: var(--control-fill);
+  color: var(--control-text);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: var(--text-caption);
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+}
+
+/* The i is drawn, not written, so a heading or a column name reads the same with it. */
+.field-tip::after {
+  content: "i";
+  position: relative;
+}
+
+.field-tip:hover {
+  background: var(--control-fill-hover);
+}
+
+.field-tip[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .field-tip:focus-visible {
   outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse), (max-width: 1023px) {
+  .field-tip {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .field-tip::before {
+    content: "";
+    position: absolute;
+    width: var(--icon-md);
+    height: var(--icon-md);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-full);
+    background: var(--control-fill);
+  }
+
+  .field-tip[aria-expanded="true"]::before {
+    border-color: var(--accent);
+  }
+
+  /* In a step's heading the ring keeps the heading's line: the target reaches back over the gap and the title's end instead. */
+  .inputs-card-head .field-tip {
+    justify-content: flex-end;
+    margin-left: calc(var(--icon-md) - var(--touch-target));
+  }
+
+  .inputs-card-head .field-tip::after {
+    width: var(--icon-md);
+    text-align: center;
+  }
+}
+
+/* A column's name with its "i", the "i" first; number columns keep both at the right. */
+.inputs-col-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.payoff-row.strike-head > .inputs-col-head:nth-child(n + 3),
+.position-row.strike-head > .inputs-col-head:nth-child(2),
+.position-row.strike-head > .inputs-col-head:nth-child(3),
+.position-row.strike-head > .inputs-col-head:nth-child(6) {
+  justify-content: flex-end;
+}
+
+/*
+ * The help an "i" opens: on the page body in fixed position, placed in the window beside its button, one at a time. A maroon top
+ * rule, the field's name, then What It Is, Example, Typical Value, App Limits, If You Raise Or Lower It and a Tip.
+ */
+.info-pop {
+  position: fixed;
+  z-index: 190;
+  top: 0;
+  left: 0;
+  width: min(26rem, calc(100% - 16px));
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--control-border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  color: var(--ar-ink);
+  box-shadow: 0 16px 40px -16px rgba(15, 23, 42, 0.35);
+  font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
+  outline: none;
+  animation: hs-calendar-in var(--motion-fast) var(--motion-ease);
+}
+
+.info-pop:focus-visible {
+  box-shadow: 0 0 0 2px rgb(var(--gold-rgb) / 0.6), 0 16px 40px -16px rgba(15, 23, 42, 0.35);
+}
+
+.info-pop-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.info-pop-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-full);
+  background: rgb(var(--accent-rgb) / 0.08);
+  color: var(--accent);
+}
+
+.info-pop-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--accent);
+  @apply text-h3;
+  font-weight: 700;
+  line-height: var(--leading-heading);
+}
+
+.info-pop-close {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-md);
+}
+
+.info-pop-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.info-pop-row {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.info-pop-row dt,
+.info-pop-label {
+  margin: 0;
+  color: var(--ar-gold-dark);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.info-pop-row dd {
+  margin: 0;
+}
+
+.info-pop-row p {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.info-pop-row--tip {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--ar-gold);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--gold-rgb) / 0.12);
+}
+
+.info-pop-now {
+  margin: var(--space-3) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--ar-border);
+  color: var(--ar-muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+}
+
+.info-pop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.info-pop-link:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.field-tip-text {
-  display: none;
-  position: absolute;
-  z-index: 30;
-  top: 1.25rem;
-  left: 0;
-  right: 0;
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--ar-border);
-  border-radius: var(--radius-sm);
-  background: #ffffff;
-  color: var(--ar-ink);
-  font-family: var(--font-sans), "Segoe UI", system-ui, sans-serif;
-  font-size: var(--text-hint);
-  line-height: 1rem;
-}
-
-.field-tip:hover .field-tip-text,
-.field-tip:focus .field-tip-text {
-  display: block;
-}
-
-@media (max-width: 639px) {
-  .field-tip {
-    align-items: center;
-    justify-content: center;
-    width: var(--touch-target);
-    height: var(--touch-target);
-    margin-inline: calc((var(--icon-xs) - var(--touch-target)) / 2);
+@media (pointer: coarse), (max-width: 1023px) {
+  .info-pop-link {
+    min-height: var(--touch-target);
   }
+}
 
-  .field-tip-text {
-    top: var(--touch-target);
+@media (prefers-reduced-motion: reduce) {
+  .info-pop {
+    animation: none;
   }
 }
 

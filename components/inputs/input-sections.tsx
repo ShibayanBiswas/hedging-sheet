@@ -7,10 +7,12 @@ import { ArrowUp, CalendarClock, Check, ClipboardPaste, CloudDownload, Coins, Ga
 import { BulkEditDialog } from "@/components/inputs/bulk-edit-dialog";
 import { noteTestId, useCorrect } from "@/components/inputs/field-corrections";
 import { ChoiceSelect, CountPicker, DateInput, FieldNote, FieldRow, NumberInput, Segmented, Toggle } from "@/components/ui/fields";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { useFieldErrors } from "@/lib/context/field-errors";
 import { useDesk, type DailyVolStatus } from "@/lib/context/desk-provider";
 import { focusField } from "@/lib/validation/field-focus";
+import type { HelpKey } from "@/lib/manual/field-help";
 import { autoHedgeStrike, linkedPremiumRate } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { MAX_PAYOFF_ROWS, MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
@@ -61,12 +63,16 @@ function Group({ step, icon: Icon, rule, actions, status, children, open }: { st
   return (
     <section id={`group-${step}`} data-testid={`group-${step}`} data-locked={locked || undefined} tabIndex={locked ? -1 : undefined} className={cn("inputs-card glass", `inputs-card-${step}`)}>
       <header className="inputs-card-head">
-        <h2 className="flex min-w-0 items-center gap-2 font-ui text-h2 font-bold text-ink">
+        {/* The step's "i" sits in the heading's line; the heading is named by its title alone. */}
+        <h2 className="flex min-w-0 items-center gap-2 font-ui text-h2 font-bold text-ink" aria-labelledby={`group-${step}-title`}>
           <span className="inputs-step" aria-hidden>
             {step}
           </span>
           <Icon className="icon-sm shrink-0 text-gold" aria-hidden />
-          <span className="min-w-0">{INPUT_SECTIONS[step - 1]}</span>
+          <span className="min-w-0" id={`group-${step}-title`}>
+            {INPUT_SECTIONS[step - 1]}
+          </span>
+          <InfoPopover step={step} name={INPUT_SECTIONS[step - 1]!} testId={`info-group-${step}`} />
         </h2>
         {locked ? (
           <span className="hs-chip hs-chip-maroon ml-auto" data-testid={`group-${step}-locked`}>
@@ -160,11 +166,11 @@ function KeyNumber({ k, kind, digits, suffix, eg }: { k: keyof DeskInputs; kind?
   );
 }
 
-function Num({ k, label, hint, ...rest }: { k: keyof DeskInputs; label: string; hint?: string; kind?: "number" | "percent" | "integer"; digits?: number; suffix?: string; eg: string }) {
+function Num({ k, label, hint, ...rest }: { k: keyof DeskInputs & HelpKey; label: string; hint?: string; kind?: "number" | "percent" | "integer"; digits?: number; suffix?: string; eg: string }) {
   const errorFor = useFieldError();
   const { notes } = useDesk();
   return (
-    <FieldRow label={label} error={errorFor(String(k))} hint={hint} note={notes[String(k)]} noteTestId={noteTestId(String(k))}>
+    <FieldRow label={label} info={k} error={errorFor(String(k))} hint={hint} note={notes[String(k)]} noteTestId={noteTestId(String(k))}>
       <KeyNumber k={k} {...rest} />
     </FieldRow>
   );
@@ -189,10 +195,10 @@ function UnderlyingGroup({ open }: { open: number }) {
   return (
     <Group step={1} icon={LineChart} open={open} status={Number.isFinite(inputs.hedgeStrike) ? <StatusTag edited={!inputs.hedgeStrikeAuto} testId="hedge-strike-status" /> : null}>
       <div className="inputs-grid">
-        <FieldRow label="Underlying" error={errorFor("underlying")}>
+        <FieldRow label="Underlying" info="underlying" error={errorFor("underlying")}>
           <ChoiceSelect<Underlying> value={inputs.underlying} testId="input-underlying" invalid={Boolean(errorFor("underlying"))} onChange={setUnderlying} options={UNDERLYINGS.map((x) => ({ value: x, label: x }))} />
         </FieldRow>
-        <FieldRow label="Valuation Date" error={errorFor("valuationDate")} note={notes.valuationDate} noteTestId={noteTestId("valuationDate")} tip={mode === "default" ? "Today In India, Or The Last Close" : "Today Or An Earlier Date"}>
+        <FieldRow label="Valuation Date" info="valuationDate" error={errorFor("valuationDate")} note={notes.valuationDate} noteTestId={noteTestId("valuationDate")} tip={mode === "default" ? "Today In India, Or The Last Close" : "Today Or An Earlier Date"}>
           <DateInput
             label="Valuation Date"
             testId="input-valuationDate"
@@ -206,7 +212,7 @@ function UnderlyingGroup({ open }: { open: number }) {
             onUnreadable={() => alert("Enter a date such as 31-Oct-2026.", { variant: "error", title: "Valuation Date Reverted", fix: "The field is back to its last valid value.", onClose: () => focusField("valuationDate") })}
           />
         </FieldRow>
-        <FieldRow label={`${u} Spot`} error={errorFor("spot")} note={notes.spot} noteTestId={noteTestId("spot")}>
+        <FieldRow label={`${u} Spot`} info="spot" error={errorFor("spot")} note={notes.spot} noteTestId={noteTestId("spot")}>
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
               <NumberInput
@@ -240,7 +246,7 @@ function UnderlyingGroup({ open }: { open: number }) {
             )}
           </div>
         </FieldRow>
-        <FieldRow label="Hedge Strike" error={errorFor("hedgeStrike")} note={notes.hedgeStrike} noteTestId={noteTestId("hedgeStrike")} tip={inputs.underlying ? HEDGE_RULE_TEXT[inputs.underlying] : "Auto From Spot Once The Underlying Is Picked"}>
+        <FieldRow label="Hedge Strike" info="hedgeStrike" error={errorFor("hedgeStrike")} note={notes.hedgeStrike} noteTestId={noteTestId("hedgeStrike")} tip={inputs.underlying ? HEDGE_RULE_TEXT[inputs.underlying] : "Auto From Spot Once The Underlying Is Picked"}>
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <NumberInput
@@ -262,12 +268,12 @@ function UnderlyingGroup({ open }: { open: number }) {
             />
           </div>
         </FieldRow>
-        <FieldRow label="Start Level" tip={startTip}>
+        <FieldRow label="Start Level" info="startLevel" tip={startTip}>
           <output className="inputs-readonly inputs-num" data-testid="start-level">
             {Number.isFinite(start) ? fmtNumber(start, 0) : "-"}
           </output>
         </FieldRow>
-        <FieldRow label="Fetched At" tip="Calculated: When The Spot Was Fetched, In India Time">
+        <FieldRow label="Fetched At" info="fetchedAt">
           <output className="inputs-readonly inputs-num" data-testid="spot-fetched-at">
             {fetched}
           </output>
@@ -297,7 +303,7 @@ function ProductTermsGroup({ open }: { open: number }) {
   return (
     <Group step={2} icon={ScrollText} open={open}>
       <div className="inputs-grid">
-        <FieldRow label="Product Name" tip="A Free Label For This Product: It Titles The Product Description And The Exports">
+        <FieldRow label="Product Name" info="productName">
           <input
             className="hs-input h-9 w-full rounded-xl px-3 font-ui text-body"
             data-testid="input-productName"
@@ -313,11 +319,11 @@ function ProductTermsGroup({ open }: { open: number }) {
         <Num k="coupon" label="Coupon" kind="percent" suffix="%" eg="102.5" hint="Optional: A Spread With No Participation Takes What Is Left Of It" />
         <Num k="startLevelUplift" label="Start Level Uplift" kind="percent" suffix="%" eg="0.6" />
         <Num k="startLevelRounding" label="Start Level Rounding In Points" kind="integer" eg="100" />
-        <FieldRow label="Start Level Rounds">
+        <FieldRow label="Start Level Rounds" info="startLevelDirection">
           <Segmented<RoundingDirection> label="Start Level Rounds" value={inputs.startLevelDirection} options={DIRECTIONS} testId="input-startLevelDirection" onChange={(v) => setInputs({ startLevelDirection: v })} />
         </FieldRow>
         <Num k="startLevelOffset" label="Start Level Offset In Points" kind="integer" eg="0" />
-        <FieldRow label="Start Level Offset Applies" tip="After Rounding, As QUOTIENT(Spot, 100) × 100 + 100; Or Before It, As ROUNDUP(Spot + 150, −2)">
+        <FieldRow label="Start Level Offset Applies" info="startLevelOffsetBefore">
           <Segmented<"after" | "before">
             label="Start Level Offset Applies"
             value={inputs.startLevelOffsetBefore ? "before" : "after"}
@@ -326,7 +332,7 @@ function ProductTermsGroup({ open }: { open: number }) {
             onChange={(v) => setInputs({ startLevelOffsetBefore: v === "before" })}
           />
         </FieldRow>
-        <FieldRow label="Rupee Strikes" tip="Each Strike Rounded To A Whole Point, Pricer Row 19, Or Kept As Start Times Strike %">
+        <FieldRow label="Rupee Strikes" info="roundRupeeStrikes">
           <Segmented<"round" | "exact">
             label="Rupee Strikes"
             value={inputs.roundRupeeStrikes ? "round" : "exact"}
@@ -350,6 +356,15 @@ const ROW_KINDS: Array<{ kind: RowKind; label: string }> = [
 const ANCHORS: Array<{ value: PayoffAnchor["kind"]; label: string }> = [
   { value: "start", label: "Return At Start Level" },
   { value: "plateau", label: "Return On The Top Plateau" },
+];
+/** The Payoff Terms columns and the help behind each one's "i". */
+const PAYOFF_COLUMNS: Array<[string, HelpKey]> = [
+  ["Row", "row"],
+  ["Kind", "kind"],
+  ["Lower % · Level %", "lower"],
+  ["Upper % · Band", "upper"],
+  ["Participation · Slope · Size", "rate"],
+  ["Pays", "pays"],
 ];
 const isPayoffNote = (f: string) => /^(payoffRows|positions)\./.test(f);
 const isPositionNote = (f: string) => f.startsWith("positions.");
@@ -451,8 +466,9 @@ function PayoffTermsGroup({ open }: { open: number }) {
           <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Payoff Rows Table">
             <div className="inputs-table" role="table" aria-label="Payoff Rows" data-testid="payoff-rows-table">
               <div className="payoff-row strike-head" role="row">
-                {["Row", "Kind", "Lower % · Level %", "Upper % · Band", "Participation · Slope · Size", "Pays"].map((h) => (
-                  <span key={h} role="columnheader">
+                {PAYOFF_COLUMNS.map(([h, help]) => (
+                  <span key={h} role="columnheader" aria-label={h} className="inputs-col-head">
+                    <InfoPopover field={help} name={h} testId={`info-${help}`} />
                     {h}
                   </span>
                 ))}
@@ -588,7 +604,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
         </p>
       )}
       <div className="inputs-grid mt-2">
-        <FieldRow label="Payoff Anchor" tip="What Fixes The Payoff's Height: Its Return At The Start Level, Or On The Plateau Above Every Row">
+        <FieldRow label="Payoff Anchor" info="payoffAnchor">
           <ChoiceSelect<PayoffAnchor["kind"]>
             value={inputs.payoffAnchor.kind}
             options={ANCHORS}
@@ -597,7 +613,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
             onChange={(kind) => setInputs((prev) => ({ payoffAnchor: { ...prev.payoffAnchor, kind } }))}
           />
         </FieldRow>
-        <FieldRow label={inputs.payoffAnchor.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level"} error={errorFor("payoffAnchor.value")} note={notes["payoffAnchor.value"]} noteTestId={noteTestId("payoffAnchor.value")}>
+        <FieldRow label={inputs.payoffAnchor.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level"} info="anchorValue" error={errorFor("payoffAnchor.value")} note={notes["payoffAnchor.value"]} noteTestId={noteTestId("payoffAnchor.value")}>
           <NumberInput
             kind="percent"
             value={inputs.payoffAnchor.value}
@@ -610,27 +626,27 @@ function PayoffTermsGroup({ open }: { open: number }) {
             {...fix("payoffAnchor.value", (v) => setInputs((prev) => ({ payoffAnchor: { ...prev.payoffAnchor, value: v ?? NaN } })))}
           />
         </FieldRow>
-        <FieldRow label="Cash Part" tip="Calculated: A − 1, What The Pots Pay On Top Of The Book, The Goal Seek's Target">
+        <FieldRow label="Cash Part" info="cashPart">
           <output className="inputs-readonly inputs-num" data-testid="payoff-cash">
             {summary.cash != null ? fmtPercent(summary.cash) : "-"}
           </output>
         </FieldRow>
-        <FieldRow label="Return Range" tip="Calculated: The Highest And Lowest Return Up To 500% Of The Start Level">
+        <FieldRow label="Return Range" info="returnRange">
           <output className="inputs-readonly inputs-num" data-testid="payoff-range">
             {summary.max != null && summary.min != null ? `${fmtPercent(summary.max)} · ${fmtPercent(summary.min)}` : summary.min != null ? `No Limit · ${fmtPercent(summary.min)}` : "-"}
           </output>
         </FieldRow>
-        <FieldRow label="Protection" tip="Calculated: How Far The Return At The Start Level Holds">
+        <FieldRow label="Protection" info="protection">
           <output className="inputs-readonly inputs-num" data-testid="payoff-protection">
             {summary.protection != null ? fmtPercent(summary.protection) : "-"}
           </output>
         </FieldRow>
-        <FieldRow label="Level Of A 100% Loss" tip="Calculated: Where The Client Has Lost Everything">
+        <FieldRow label="Level Of A 100% Loss" info="lossLevel">
           <output className="inputs-readonly inputs-num" data-testid="payoff-loss-level">
             {summary.lossLevel != null ? `${fmtNumber(summary.lossLevel, 2)}%` : "Never"}
           </output>
         </FieldRow>
-        <FieldRow label="Residual Futures" tip="Calculated: The Top Slope The Positions Leave, Which Must Be 0">
+        <FieldRow label="Residual Futures" info="residualFutures">
           <output className="inputs-readonly inputs-num" data-testid="payoff-residual">
             {summary.residual != null ? fmtNumber(summary.residual, 4) : "-"}
           </output>
@@ -660,6 +676,17 @@ const BID_OFFER: Array<{ value: "surface" | BidOffer; label: string }> = [
   { value: "surface", label: "Surface" },
   { value: "B", label: "Bid" },
   { value: "O", label: "Offer" },
+];
+/** The Option Positions columns and the help behind each one's "i". */
+const POSITION_COLUMNS: Array<[string, HelpKey]> = [
+  ["Position", "position"],
+  ["Strike %", "strike"],
+  ["Level In Points", "level"],
+  ["Put, Call Or Futures", "type"],
+  ["Buy Or Sell", "side"],
+  ["Quantity", "quantity"],
+  ["Override", "override"],
+  ["Bid Or Offer", "bidOffer"],
 ];
 const positionText = (positions: DeskPosition[]) =>
   positions
@@ -752,8 +779,9 @@ function OptionPositionsGroup({ open }: { open: number }) {
           <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Option Positions Table">
             <div className="inputs-table inputs-table--wide" role="table" aria-label="Option Positions" data-testid="positions-table">
               <div className="position-row strike-head" role="row">
-                {["Position", "Strike %", "Level In Points", "Put, Call Or Futures", "Buy Or Sell", "Quantity", "Override", "Bid Or Offer"].map((h) => (
-                  <span key={h} role="columnheader">
+                {POSITION_COLUMNS.map(([h, help]) => (
+                  <span key={h} role="columnheader" aria-label={h} className="inputs-col-head">
+                    <InfoPopover field={help} name={h} testId={`info-${help}`} />
                     {h}
                   </span>
                 ))}
@@ -1045,11 +1073,11 @@ function ExpiriesGroup({ open }: { open: number }) {
       }
     >
       <div className="inputs-grid">
-        <FieldRow label="Number Of Expiry Dates" error={errorFor("expiryCount")}>
+        <FieldRow label="Number Of Expiry Dates" info="expiryCount" error={errorFor("expiryCount")}>
           <CountPicker label="Number Of Expiry Dates" value={inputs.expiryCount} min={MIN_EXPIRIES} max={MAX_EXPIRIES} onChange={setCount} testId="input-expiryCount" invalid={Boolean(errorFor("expiryCount"))} />
         </FieldRow>
         {count ? (
-          <FieldRow label="Hedge Option Expiry" tip="The Median Expiry Unless Picked">
+          <FieldRow label="Hedge Option Expiry" info="hedgeExpiryIndex" tip="The Median Expiry Unless Picked">
             <select
               className="glass-select h-9 w-full rounded-xl px-3 font-ui text-body"
               value={inputs.hedgeExpiryIndex ?? "median"}
@@ -1078,7 +1106,7 @@ function ExpiriesGroup({ open }: { open: number }) {
                   Hedge Option Expiry
                 </span>
               ) : null}
-              <FieldRow label={`Expiry ${i + 1}`} error={errorFor(`expiryDates.${i}`)}>
+              <FieldRow label={`Expiry ${i + 1}`} info="expiryDate" infoTestId={`info-expiryDate-${i}`} error={errorFor(`expiryDates.${i}`)}>
                 <ExpiryField i={i} hedge={i === hedgeIndex} />
               </FieldRow>
               <span className="hs-chip expiry-role" data-testid={`expiry-role-${i}`} title={i === hedgeIndex ? "Observation And Hedge Option Expiry" : undefined}>
@@ -1133,7 +1161,7 @@ function RatesGroup({ open }: { open: number }) {
     <Group step={6} icon={Percent} open={open} status={Number.isFinite(inputs.premiumRate) ? <StatusTag edited={!inputs.premiumRateAuto} testId="premium-rate-status" /> : null}>
       <div className="inputs-grid">
         <Num k="nbfcRate" label="NBFC Rate" kind="percent" suffix="%" eg="8" />
-        <FieldRow label="Premium Growth Rate" error={errorFor("premiumRate")} note={notes.premiumRate} noteTestId={noteTestId("premiumRate")} tip={tip}>
+        <FieldRow label="Premium Growth Rate" info="premiumRate" error={errorFor("premiumRate")} note={notes.premiumRate} noteTestId={noteTestId("premiumRate")} tip={tip}>
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <NumberInput
@@ -1186,7 +1214,7 @@ function VolatilityGroup({ open }: { open: number }) {
   return (
     <Group step={7} icon={Gauge} open={open} status={shown ? <StatusTag edited={edited} label={volatilityStatusText(dailyVolStatus.source)} testId="daily-vol-status" /> : null}>
       <div className="inputs-grid">
-        <FieldRow label={`${u} Daily Volatility`} error={errorFor("dailyVol")} note={notes.dailyVol} noteTestId={noteTestId("dailyVol")}>
+        <FieldRow label={`${u} Daily Volatility`} info="dailyVol" error={errorFor("dailyVol")} note={notes.dailyVol} noteTestId={noteTestId("dailyVol")}>
           <NumberInput
             kind="percent"
             digits={3}
@@ -1200,7 +1228,7 @@ function VolatilityGroup({ open }: { open: number }) {
             {...fix("dailyVol", (v) => setInputs({ dailyVol: v ?? NaN, dailyVolSource: "overridden" }))}
           />
         </FieldRow>
-        <FieldRow label={`${u} Annual Volatility`} note={notes.annualVol} noteTestId={noteTestId("annualVol")}>
+        <FieldRow label={`${u} Annual Volatility`} info="annualVol" note={notes.annualVol} noteTestId={noteTestId("annualVol")}>
           <NumberInput
             kind="percent"
             digits={3}
@@ -1257,7 +1285,7 @@ function DeskTermsGroup({ open }: { open: number }) {
         <Num k="stressSigmas" label="Shock Sigmas" digits={0} eg="6" />
         <Num k="stressDays" label="Shock Days" kind="integer" eg="2" />
         <Num k="stressVolMultiplier" label="Volatility Multiplier" digits={2} eg="1.25" />
-        <FieldRow label="Margin Rule" tip="How The Margin Pot Is Sized: The MTM 0% Row, The Book's Delta Notional, A Share Of The Notional, Or A Cost">
+        <FieldRow label="Margin Rule" info="marginRule">
           <ChoiceSelect<MarginRule> value={rule} options={MARGIN_RULES} testId="input-marginRule" ariaLabel="Margin Rule" onChange={(v) => setInputs({ marginRule: v })} />
         </FieldRow>
         {rule === "deltaNotional" || rule === "fixedShare" ? (
@@ -1269,10 +1297,10 @@ function DeskTermsGroup({ open }: { open: number }) {
             <Num k="marginOutstandingRatio" label="Outstanding Ratio" digits={4} eg="0.2264" hint="Outstanding Margin Over Outstanding Structured Products" />
           </>
         ) : null}
-        <FieldRow label="Forward Growth Rule" tip="Pricer Forward Growth: The Valuation Month's Rate For Every Leg, Or Each Expiry's Own">
+        <FieldRow label="Forward Growth Rule" info="forwardGrowthRule">
           <ChoiceSelect<ForwardGrowthRule> value={inputs.forwardGrowthRule} options={GROWTH_RULES} testId="input-forwardGrowthRule" ariaLabel="Forward Growth Rule" onChange={(v) => setInputs({ forwardGrowthRule: v })} />
         </FieldRow>
-        <FieldRow label="Rate Cap While Selling Forward" tip="Pricing Params O2: The Last Curve Point, Or The Buying Forward Cap Plus 0.5%">
+        <FieldRow label="Rate Cap While Selling Forward" info="rateCapRule">
           <ChoiceSelect<RateCapRule> value={inputs.rateCapRule} options={CAP_RULES} testId="input-rateCapRule" ariaLabel="Rate Cap While Selling Forward" onChange={(v) => setInputs({ rateCapRule: v })} />
         </FieldRow>
       </div>

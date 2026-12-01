@@ -2,10 +2,12 @@
 
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
-import { Calendar, Info, Minus, Plus } from "lucide-react";
+import { Calendar, Minus, Plus } from "lucide-react";
 
 import { CalendarPopover } from "@/components/ui/calendar-popover";
+import { InfoPopover } from "@/components/ui/info-popover";
 import { cn } from "@/lib/cn";
+import type { HelpKey } from "@/lib/manual/field-help";
 import { deskFade } from "@/lib/motion";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { MAX_DECIMALS, NUMBER_LOCALE, ungroup } from "@/lib/format";
@@ -31,20 +33,12 @@ const FieldIdContext = createContext<string | undefined>(undefined);
 
 const PLACEHOLDER = "placeholder:text-stone-400 placeholder:font-normal";
 
-/** Helper text behind an icon: it opens on hover, on keyboard focus and on a tap, across the width of its field. */
-function FieldTip({ text }: { text: string }) {
-  return (
-    <span className="field-tip" role="img" aria-label={text} tabIndex={0}>
-      <Info className="icon-xs" aria-hidden />
-      <span className="field-tip-text">{text}</span>
-    </span>
-  );
-}
-
 export function FieldRow({
   label,
   children,
   hint,
+  info,
+  infoTestId,
   tip,
   error,
   note,
@@ -54,7 +48,14 @@ export function FieldRow({
   label: ReactNode;
   children: ReactNode;
   hint?: ReactNode;
-  /** Helper text kept behind an icon before the label, so the field stays one compact unit and the tab order reads left to right. */
+  /**
+   * The field's plain-language help, lib/manual/field-help.ts, behind an "i" before the label, so the field stays one compact
+   * unit and the tab order reads left to right.
+   */
+  info?: HelpKey;
+  /** The "i"'s test id, where one help serves several fields; info-<key> otherwise. */
+  infoTestId?: string;
+  /** What the field holds on this product right now, such as the rule its Auto value follows, at the foot of its help. */
   tip?: string;
   error?: string | null;
   /** What a correction did to the value, such as "Lowered To The Decay, 1.60". */
@@ -68,7 +69,7 @@ export function FieldRow({
   return (
     <div className="relative flex w-full min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center gap-1">
-        {tip ? <FieldTip text={tip} /> : null}
+        {info ? <InfoPopover field={info} name={typeof label === "string" ? label : String(info)} now={tip} testId={infoTestId ?? `info-${info}`} /> : null}
         <label className="field-label min-w-0 truncate font-ui" htmlFor={forId} id={labelId} title={typeof label === "string" ? label : undefined}>
           {label}
         </label>

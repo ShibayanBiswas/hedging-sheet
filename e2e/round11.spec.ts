@@ -141,9 +141,16 @@ test.describe("Round 11 · Inputs", () => {
 
   test("hedge strike helper follows the underlying", async ({ page, inputs }) => {
     await inputs.goto();
-    await expect(page.locator("#group-1")).toContainText("Auto From Spot: Spot Times 1.006, Rounded Up To The Next 100");
+    // The rule sits in the Hedge Strike's help, behind its i.
+    const rule = async () => {
+      await page.getByTestId("info-hedgeStrike").click();
+      const text = await page.getByTestId("info-hedgeStrike-popover-now").textContent();
+      await page.keyboard.press("Escape");
+      return text;
+    };
+    expect(await rule()).toBe("On This Product Auto From Spot: Spot Times 1.006, Rounded Up To The Next 100");
     await page.getByTestId("input-underlying").selectOption("Nifty");
-    await expect(page.locator("#group-1")).toContainText("Auto From Spot: Spot Plus 150, Rounded Up To The Next 100");
+    expect(await rule()).toBe("On This Product Auto From Spot: Spot Plus 150, Rounded Up To The Next 100");
     await expect(page.getByTestId("expiry-weekday")).toHaveText("Last Tuesday Of The Month");
   });
 

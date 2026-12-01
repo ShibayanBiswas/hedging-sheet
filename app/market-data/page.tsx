@@ -521,7 +521,8 @@ function ReferencePrices() {
             key={u}
             label={`Reference ${u} Price`}
             error={errors[u] ?? null}
-            tip="The Level The Desk Marked The Surface At, Stored With It; Only When The Surface Has None, The Yahoo Close On Or Before The 1st Of Its Month. A Typed Price Is This Desk's Own: It Moves The Volatilities Here And Is Never Saved To The Shared Surface"
+            info="referencePrice"
+            infoTestId={`info-referencePrice-${u}`}
             hint={line ? <span data-testid={`reference-price-${u}-source`}>{line}</span> : undefined}
           >
             <div className="flex items-center gap-2">

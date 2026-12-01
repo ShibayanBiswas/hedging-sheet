@@ -216,4 +216,13 @@ describe("the popovers' help is the Guide's", () => {
     expect(helpRange("annualVol")).toBe("Above 0% To 191.05%");
     expect(() => helpRange("productName")).toThrow();
   });
+
+  it("puts an i on every field of the Inputs page and on the Reference Prices, and every help entry is used there", () => {
+    // Each field row names its help; the two tables name theirs per column; a group's comes from its step.
+    const rows = pages.match(/<FieldRow\b[^>]*>/g) ?? [];
+    expect(rows.length).toBeGreaterThan(25);
+    for (const r of rows) expect(r, r.slice(0, 80)).toMatch(/\binfo=/);
+    expect(pages).toContain("<InfoPopover step={step}");
+    for (const k of KEYS) expect(pages, k).toMatch(new RegExp(`["'\`]${k}["'\`]`));
+  });
 });
