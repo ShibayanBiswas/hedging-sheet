@@ -1,6 +1,6 @@
 # Hedging Sheet Docs
 
-**[Manual](MANUAL.md)**: the user manual, also the Guide PDF on the Logic Atlas. Every Inputs field in page order, Payoff Terms to option positions step by step, any option structure, common mistakes, and what can and cannot be replicated, with worked examples.
+**[Manual](MANUAL.md)**: the Guide, also the Guide page and the Guide PDF on the Logic Atlas and the help behind every "i" on the Inputs page. Structured products in plain words, your first product in five steps, every Inputs field in page order with an example and its limits, Payoff Terms to option positions in a picture, stories and worked examples, a glossary, the questions people ask, common mistakes, and what can and cannot be replicated; the desk's detail in For The Desk boxes.
 
 | Doc | What it covers |
 |---|---|

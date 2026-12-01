@@ -1,5 +1,19 @@
 # 08 · Changelog
 
+## An "i" On Every Input, And The Guide Rewritten For Everyone
+
+The owner's request of 1 Dec 2026: interactive help on every input for people new to structured products, and a Guide in plain words that looks the part.
+
+| Area | Change |
+|---|---|
+| Help | `lib/manual/field-help.ts` holds a plain-language entry for every field, column and Reference Price, 64 in all, and a two-line summary for each of the eight steps: What It Is, Example, Typical Value, App Limits, If You Raise Or Lower It, and a Tip where one helps. Limits come from the field's own rule (`helpRange` in `lib/validation/inputRules.ts`) and defaults from `DEFAULT_TERMS` and `DEFAULT_RULES`. The effects on the Inbuilt were checked by moving each input on the default Accelerator |
+| Inputs | Every field, every Option Positions and Payoff Terms column and every step header has an "i" (`components/ui/info-popover.tsx`), 73 on the default product, replacing the hover tips; the Reference Prices on Market Data have one each. Keyboard, screen reader and touch behaviour as in 06 · Routes And UI |
+| Guide | `lib/manual/content.ts` rewritten newcomer first in five parts: Start Here (What Is A Structured Product?, What Does This Sheet Do?, Your First Product In 5 Steps), The Inputs Step By Step with every field's help, How The Payoff Becomes Options with a picture of the kinks, Worked Examples with five stories and every catalog and reference product, and Reference with a glossary, Questions People Ask, Common Mistakes, What Can And Cannot Be Replicated, the corrections, the checks and the desk rules. The desk's detail sits in For The Desk boxes. Every fact of the old manual is kept, worded to the desk's copy rules, as the Guide now shows in the app |
+| Guide PDF | Redrawn: a maroon cover with the wordmark and the default Accelerator's payoff, a contents page whose page numbers are found from the layout, part openers, field cards, callouts named in text, numbered steps, story cards, a chart for every example from `lib/manual/chart.ts`, an outline, and Page x Of y. Helvetica and Times only, readable in black and white |
+| Guide page | `/logic-atlas/guide` reads the same sections in the app with Download PDF; the Logic Atlas gains Open Guide, and its download button reads Guide PDF |
+| Tests | `tests/unit/manual.test.ts` now also holds the popovers' help to the Guide word for word, every field to an "i", every limit to its rule and all of it to the copy rules; `tests/component/info-popover.test.tsx`; `tests/export/guide-pdf.test.tsx` checks the contents' page numbers; `e2e/info-popovers.spec.ts` and `e2e/guide.spec.ts` |
+| Unchanged | The engine, every output tab, their Excel and PDF layouts, G0, G1, workbooks 1 to 7 and the regression fixtures |
+
 ## The Reference Price Comes From The Surface, And Nifty Prices The Dividend List As Entered
 
 The owner's two decisions of 30 Nov 2026, replacing the 9-Nov rule that always took the Yahoo closes.
