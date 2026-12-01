@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, Brain, CheckCircle2, Clock, LineChart, Network, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, BookOpen, Brain, CheckCircle2, Clock, LineChart, Network, TriangleAlert } from "lucide-react";
 
 import { StageCard } from "@/components/atlas/stage-card";
 import { GuideButton } from "@/components/ui/guide-button";
@@ -37,6 +37,12 @@ export default function LogicAtlasPage() {
               <StatusIcon className="icon-xs" aria-hidden />
               {status}
             </span>
+            <Link href="/logic-atlas/guide" className="btn-animated btn-motion btn-ghost btn-compact tab-action" data-testid="open-guide">
+              <span className="relative z-10 inline-flex items-center gap-2">
+                <BookOpen className="icon-sm" aria-hidden />
+                Open Guide
+              </span>
+            </Link>
             <GuideButton />
           </TabActions>
         </div>

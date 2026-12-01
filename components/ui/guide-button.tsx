@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Loader2 } from "lucide-react";
+import { FileDown, Loader2 } from "lucide-react";
 
 import { useDeskDialog } from "@/lib/context/desk-dialog-provider";
 import { formatDate, istTodayYmd } from "@/lib/engine/dates";
@@ -9,8 +9,8 @@ import { formatDate, istTodayYmd } from "@/lib/engine/dates";
 /** The file the Guide downloads as. */
 const GUIDE_FILE = "Hedging-Sheet-Guide.pdf";
 
-/** Downloads the manual as a PDF, built in the browser from lib/manual/content.ts as the other PDF exports are. */
-export function GuideButton() {
+/** Downloads the Guide as a PDF, built in the browser from lib/manual/content.ts as the other PDF exports are. */
+export function GuideButton({ label = "Guide PDF" }: { label?: string }) {
   const { toast } = useDeskDialog();
   const [busy, setBusy] = useState(false);
   return (
@@ -18,7 +18,7 @@ export function GuideButton() {
       type="button"
       data-testid="download-guide"
       disabled={busy}
-      title="How To Input And Replicate Any Option Position Structure As A Structured Product"
+      title="Download The Guide As A PDF"
       className="btn-animated btn-motion btn-ghost btn-compact tab-action"
       onClick={async () => {
         setBusy(true);
@@ -43,8 +43,8 @@ export function GuideButton() {
       }}
     >
       <span className="relative z-10 inline-flex items-center gap-2">
-        {busy ? <Loader2 className="icon-sm animate-spin" aria-hidden /> : <BookOpen className="icon-sm" aria-hidden />}
-        Guide
+        {busy ? <Loader2 className="icon-sm animate-spin" aria-hidden /> : <FileDown className="icon-sm" aria-hidden />}
+        {busy ? "Building" : label}
       </span>
     </button>
   );
