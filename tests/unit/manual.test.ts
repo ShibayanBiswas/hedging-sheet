@@ -209,11 +209,13 @@ describe("the popovers' help is the Guide's", () => {
       ["stressDays", helpRange("stressDays")],
       ["quantity", helpRange("quantity")],
       ["anchorValue", helpRange("anchor")],
+      ["amount", helpRange("rate")],
     ];
     for (const [k, range] of rules) expect(FIELD_HELP[k].limits, k).toContain(range);
     expect(helpRange("hedgeStrike")).toBe("Above 0 To 1,000,000, In Steps Of 100");
     expect(helpRange("tenorDays")).toBe("From 1 To 7,300, Whole Numbers Only");
     expect(helpRange("annualVol")).toBe("Above 0% To 191.05%");
+    expect(helpRange("rate")).toBe("From -10,000% To 10,000%");
     expect(() => helpRange("productName")).toThrow();
   });
 

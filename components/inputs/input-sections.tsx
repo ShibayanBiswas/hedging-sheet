@@ -536,7 +536,8 @@ function PayoffTermsGroup({ open }: { open: number }) {
                 const fields = row.kind === "spread" ? ["lower", "upper", "participation"] : row.kind === "slope" ? ["lower", "upper", "slope"] : ["level", "band", "size"];
                 const error = fields.map((f) => errorFor(`payoffRows.${i}.${f}`)).find(Boolean) ?? null;
                 const resolved = curve?.rows[i];
-                const pays = resolved ? rowPays(resolved) : NaN;
+                // A row typed in full shows what it pays before the others are in; a Spread set from the Coupon waits for the curve.
+                const pays = rowPays(resolved ?? row);
                 const names = ROW_NAMES[row.kind];
                 const fromCoupon = row.kind === "spread" && row.participation === null;
                 return (

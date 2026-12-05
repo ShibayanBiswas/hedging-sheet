@@ -106,7 +106,7 @@ export function draftCurve(inputs: DeskInputs): PayoffCurve | null {
  * slope times its width, a Step its jump. NaN for a Slope with No Limit, or a row not yet filled.
  */
 export function rowPays(row: PayoffRow): number {
-  if (row.kind === "step") return row.level <= 100 ? -row.size : row.size;
+  if (row.kind === "step") return Number.isFinite(row.level) ? (row.level <= 100 ? -row.size : row.size) : NaN;
   if (row.upper == null) return NaN;
   const amount = ((row.upper - row.lower) / 100) * (row.kind === "spread" ? (row.participation ?? NaN) : row.slope);
   return row.upper <= 100 ? -amount : amount;

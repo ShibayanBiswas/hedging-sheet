@@ -188,7 +188,7 @@ export function requiredFields(expiryCount: number, rows: DeskRow["kind"][] = []
   return [...fields.values()];
 }
 
-const show = (v: number, percent?: boolean) => (percent ? `${+(v * 100).toFixed(3)}%` : v.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 3 }));
+const show = (v: number, percent?: boolean) => (percent ? `${(+(v * 100).toFixed(3)).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 3 })}%` : v.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 3 }));
 
 /** The allowed range of a number field, as the popup states it. */
 export function allowedRange(rule: Pick<NumberFieldRule, "min" | "max" | "minInclusive" | "percent" | "integer" | "step">): string {
@@ -199,16 +199,16 @@ export function allowedRange(rule: Pick<NumberFieldRule, "min" | "max" | "minInc
 
 /**
  * The range a field's help states, from the very rule it is checked with: a fixed field by its key, or a payoff row's, a
- * position's or the anchor's number by its kind. Level, band and quantity are in points or units, so they carry no % sign here.
+ * position's or the anchor's number by its kind. Quantity is in units, so it carries no % sign here.
  */
-export function helpRange(field: keyof DeskInputs | "annualVol" | "rate" | "size" | "quantity" | "anchor"): string {
+export function helpRange(field: keyof DeskInputs | "annualVol" | "rate" | "quantity" | "anchor"): string {
   const flags = { minInclusive: false, percent: false, integer: false };
   const daily = rules.find((r) => r.key === "dailyVol")!;
   const kinds = {
     // Annual is Daily times the square root of 365, so its range is the Daily one scaled the same way.
     annualVol: { ...daily, min: annualVolFromDaily(daily.min), max: annualVolFromDaily(daily.max) },
-    rate: RATE_RULE,
-    size: { ...RATE_RULE, percent: true },
+    // Participation, Slope and Jump share one rule, typed as % of the index's move.
+    rate: { ...RATE_RULE, percent: true },
     quantity: QUANTITY_RULE,
     anchor: ANCHOR_RULE,
   } as const;

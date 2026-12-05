@@ -322,7 +322,7 @@ export const FIELD_HELP = {
     what: "How much the row pays, as % of the index's move. Participation is the client's share of the rise inside a Spread; From Coupon in its place means the Spread takes whatever the Coupon leaves after the other rows, worked out so the rows pay the Coupon at the Spread's top; Fill From Coupon under the rows sets it. Slope is the gain or loss for each % the index moves. Jump is how far a Step moves the return.",
     example: "A Participation of 100% across 125% to 127% pays 2%. A Slope of 160% below 85% loses 1.6% for every 1% the index falls. A Jump of 24% at 85% is a 24% drop just below 85%.",
     typical: "In Default Values, a Participation of 100%, a Slope of 100% and a Jump of 24%.",
-    limits: `${helpRange("rate")} for a Participation or a Slope; ${helpRange("size")} for a Jump.`,
+    limits: `${helpRange("rate")}, for a Participation, a Slope or a Jump alike.`,
     effect: "A bigger amount pays the client more, so the book buys more options and the Inbuilt falls.",
     tip: "Typing a participation over From Coupon makes it the row's own. A common mistake: the Jump is the size of the move, not the level it falls to; 24% is a fall from 0% to −24%.",
   },

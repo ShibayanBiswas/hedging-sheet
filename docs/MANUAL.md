@@ -219,7 +219,7 @@ The Inputs page has eight steps, in this order. Each step opens once the one bef
 - **What It Is:** The headline return the client gets on top of their money back when the index does well enough. It is optional: a Spread set From Coupon, with Fill From Coupon under the rows, takes whatever the other rows leave of it.
 - **Example:** Coupon 102.5% means the client gets back their money plus 102.5% if the target is met: in Default Values, if the index ends at 137% of the Start Level or higher.
 - **Typical Value:** 102.5% in Default Values; blank when every Spread has its own participation.
-- **App Limits:** From -100% To 1000%, or blank.
+- **App Limits:** From -100% To 1,000%, or blank.
 - **If You Raise Or Lower It:** A higher coupon pays the client more, so the book needs more options and the Inbuilt falls; a lower one raises the Inbuilt.
 - **Tip:** A coupon the rows cannot pay is moved to what the payoff pays, with a note under the field.
 
@@ -429,7 +429,7 @@ Any number of rows, up to 100, in any order and independent of the positions. Ea
 - **What It Is:** How much the row pays, as % of the index's move. Participation is the client's share of the rise inside a Spread; From Coupon in its place means the Spread takes whatever the Coupon leaves after the other rows, worked out so the rows pay the Coupon at the Spread's top; Fill From Coupon under the rows sets it. Slope is the gain or loss for each % the index moves. Jump is how far a Step moves the return.
 - **Example:** A Participation of 100% across 125% to 127% pays 2%. A Slope of 160% below 85% loses 1.6% for every 1% the index falls. A Jump of 24% at 85% is a 24% drop just below 85%.
 - **Typical Value:** In Default Values, a Participation of 100%, a Slope of 100% and a Jump of 24%.
-- **App Limits:** From -100 To 100 for a Participation or a Slope; From -10000% To 10000% for a Jump.
+- **App Limits:** From -10,000% To 10,000%, for a Participation, a Slope or a Jump alike.
 - **If You Raise Or Lower It:** A bigger amount pays the client more, so the book buys more options and the Inbuilt falls.
 - **Tip:** Typing a participation over From Coupon makes it the row's own. A common mistake: the Jump is the size of the move, not the level it falls to; 24% is a fall from 0% to −24%.
 
@@ -455,7 +455,7 @@ Any number of rows, up to 100, in any order and independent of the positions. Ea
 - **What It Is:** The client's return at the anchor, in %. It lifts or lowers the whole payoff by the same amount everywhere.
 - **Example:** Return At Start Level 2%: the client gets 2% even if the index ends flat, and 2% more at every other level.
 - **Typical Value:** 0% in Default Values.
-- **App Limits:** From -100% To 1000%.
+- **App Limits:** From -100% To 1,000%.
 - **If You Raise Or Lower It:** A higher return pays the client more everywhere, so the Inbuilt falls.
 
 #### Cash Part

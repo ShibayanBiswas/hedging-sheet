@@ -16,6 +16,7 @@ import {
   removePosition,
   removeRow,
   rowFilled,
+  rowPays,
   setRow,
   setRowKind,
 } from "@/lib/inputs/positions";
@@ -58,6 +59,17 @@ describe("Payoff rows", () => {
     expect(rowFilled({ kind: "slope", lower: 0, upper: NaN, slope: 1 })).toBe(false);
     expect(rowFilled({ kind: "step", level: 85, band: 1, size: NaN })).toBe(false);
     for (const kind of ["spread", "slope", "step"] as const) expect(rowFilled(newRow(kind, "blank")), kind).toBe(false);
+  });
+
+  it("each row pays what the Pays column shows, read out from the Start Level, and nothing until its numbers are in", () => {
+    expect(rowPays({ kind: "spread", lower: 125, upper: 127, participation: 1 })).toBeCloseTo(0.02, 12);
+    expect(rowPays({ kind: "spread", lower: 127, upper: 137, participation: 10.05 })).toBeCloseTo(1.005, 12);
+    expect(rowPays({ kind: "step", level: 85, band: 1, size: 0.24 })).toBe(-0.24);
+    expect(rowPays({ kind: "slope", lower: 0, upper: 85, slope: 1.6 })).toBeCloseTo(-1.36, 12);
+    expect(rowPays({ kind: "slope", lower: 0, upper: 70, slope: -1 })).toBeCloseTo(0.7, 12);
+    expect(rowPays({ kind: "slope", lower: 160, upper: null, slope: 1 })).toBeNaN();
+    expect(rowPays({ kind: "spread", lower: 127, upper: 137, participation: null })).toBeNaN();
+    expect(rowPays({ kind: "step", level: NaN, band: 1, size: 0.24 })).toBeNaN();
   });
 });
 

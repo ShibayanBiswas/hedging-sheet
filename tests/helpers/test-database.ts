@@ -19,7 +19,8 @@ export async function seedFixtures(db: Db): Promise<void> {
 }
 
 export async function startTestDatabase(dbName: string) {
-  const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  // A loaded laptop can take longer than the package's 10 s to start mongod, which then failed every e2e run and skipped the database tests.
+  const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 }, instanceOpts: [{ launchTimeout: 60_000 }] });
   const uri = replSet.getUri();
   const client = new MongoClient(uri);
   await client.connect();
