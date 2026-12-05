@@ -121,6 +121,14 @@ const POPUPS: Array<{ name: string; open: (c: Context) => Promise<void> }> = [
     },
   },
   {
+    name: "info-coupon",
+    open: async ({ page, inputs }) => {
+      await inputs.goto();
+      await page.getByTestId("info-coupon").click();
+      await expect(page.getByRole("dialog", { name: "Coupon" })).toBeVisible();
+    },
+  },
+  {
     name: "bulk-edit-expiries",
     open: async ({ page, inputs }) => {
       await inputs.goto();
@@ -194,6 +202,13 @@ for (const width of [390, 1440]) {
         await expect(page).toHaveScreenshot(`popup-${width}-${popup.name}.png`, { mask: [page.getByTestId("market-strip"), page.getByTestId("desk-footer")] });
       });
     }
+
+    test(`visual baselines guide at ${width}: the Guide page's first screen`, async ({ page }) => {
+      await page.goto("/logic-atlas/guide");
+      await expect(page.getByTestId("guide-body")).toBeVisible();
+      await settle(page);
+      await expect(page).toHaveScreenshot(`guide-${width}.png`, { mask: [page.getByTestId("market-strip"), page.getByTestId("desk-footer")] });
+    });
 
     test(`visual baselines states at ${width}: not run, then Inputs Changed`, async ({ page, inputs, nav }) => {
       await inputs.goto();
