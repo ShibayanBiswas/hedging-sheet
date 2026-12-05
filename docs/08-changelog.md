@@ -1,5 +1,22 @@
 # 08 · Changelog
 
+## Payoff Terms In Plain Units, Named By Row Kind, With No Hidden Modes
+
+The owner's request of 1 Dec 2026, with the help and the Guide: Payoff Terms that a newcomer can read and fill from Blank Inputs.
+
+| Area | Change |
+|---|---|
+| Units | Participation, Slope and Jump are typed and shown in %, 100% for one for one: Participation 100%, Slope 160% and −100%, Jump 24%. The Step's band is the Width, 1.00%. Every cell shows its unit. The field divides by 100 on the way in, so the engine reads the same multiples as before |
+| Labels | Five columns, Row, Kind, Range, Amount and Pays, and each cell names its number by the row's kind: a Spread's From, To and Participation, a Slope's From, To or No Limit and Slope, a Step's At, Width and Jump. They are the field names a screen reader hears, the names in corrections and in the engine's row messages, and they fit at 390 px |
+| From Coupon | A Spread with no participation of its own took the rest of the Coupon: the engine solves its participation so the payoff at the Spread's top equals the Coupon, (Coupon less what it pays at its From) ÷ its width, for one Spread at most. That was shown as a Calculated chip, switched on by a From Coupon button beside each other Spread. Now the cell itself reads From Coupon beside the participation worked out, Pays is always shown, and one line under the rows reads Rows Pay X · Coupon Y ✓; when they differ, or the top Spread is empty, Fill From Coupon sets it. The engine is unchanged, so the defaults, G0 and workbook 2 keep their Spread set from the Coupon |
+| Removed | The Pays chip in the header, merged into the coupon line; the From Coupon button on every Spread and the Calculated chip; the combined headings Lower % · Level %, Upper % · Band and Participation · Slope · Size; the Residual Futures field, now a warning shown only when futures are left over; the long hint under the rows; the hover tips |
+| Blank Inputs | `e2e/blank/b25-payoff-from-blank.spec.ts` builds the owner's example and a capital protected call row by row from Blank Inputs, adds, changes, moves and removes rows, fills from the Coupon, checks every kink and runs |
+| Exports | The Inputs sheet's payoff table reads From % Or At %, To % Or Width %, and Participation, Slope Or Jump as a %; Pays covers every kind |
+| Help and Guide | The Row, Kind, Range, Amount and Pays help, the corrections and the Guide use the new names and units; Residual Futures' help is gone with its field |
+| Limits | The Amount help states the one rule Participation, Slope and Jump share, From −10,000% To 10,000%, and every range or message past 999% groups its thousands: at most 1,000%. A row typed in full shows its Pays before the other rows are in |
+| Test server | The in-memory Mongo of the e2e server and the database tests may take 60 s to start, as a loaded laptop needs |
+| Unchanged | The engine, every output tab and its labels, their Excel and PDF layouts, G0, G1, workbooks 1 to 7 and the regression fixtures. Output tabs keep Spread N Participation Rate and Decay as multiples, as the frozen fixtures read them |
+
 ## An "i" On Every Input, And The Guide Rewritten For Everyone
 
 The owner's request of 1 Dec 2026: interactive help on every input for people new to structured products, and a Guide in plain words that looks the part.
