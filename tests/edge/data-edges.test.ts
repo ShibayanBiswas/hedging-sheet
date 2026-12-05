@@ -6,6 +6,7 @@ import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route"
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
 import { COLLECTIONS } from "@/lib/db/collections";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload-limits";
+import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
@@ -25,7 +26,10 @@ afterAll(async () => {
   await harness.stop();
 });
 
-beforeEach(() => resetWriteGuard());
+beforeEach(() => {
+  resetWriteGuard();
+  resetSurfaceMirror();
+});
 
 const write = (url: string, body: BodyInit) => new Request(`http://localhost${url}`, { method: "POST", body, headers: { "x-desk-key": TEST_DESK_KEY } });
 

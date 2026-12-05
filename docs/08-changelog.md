@@ -1,5 +1,15 @@
 # 08 · Changelog
 
+## A Page Load Writes The Shared Surface Mirror Only When Its Grid Changed
+
+From the 5 Dec stress test: every load of `GET /api/dataset` could rewrite this desk's month document and expire the cached surface, so writes grew with the number of people on the desk.
+
+| Area | Change |
+|---|---|
+| Content | `lib/data/load.ts` compares the shared grid with the stored one as content: a field stored as null and one left out are the same, so neither alone starts a write. A read of an unchanged grid never writes |
+| Rate | A read writes the mirror at most once in 10 minutes per server instance, and reads that arrive while that write is on its way wait for it instead of writing again |
+| Tests | `tests/edge/shared-surface.test.ts`: eight reads at once write once, a read of the grid already mirrored writes nothing, and a grid with no Reference Prices is mirrored once; the database tests forget the instance's memory between cases |
+
 ## Payoff Terms In Plain Units, Named By Row Kind, With No Hidden Modes
 
 The owner's request of 1 Dec 2026, with the help and the Guide: Payoff Terms that a newcomer can read and fill from Blank Inputs.

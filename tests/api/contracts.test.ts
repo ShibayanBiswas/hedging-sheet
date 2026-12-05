@@ -14,6 +14,7 @@ import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
 import { pricingParamsSchema, shownVolSurfaceSchema } from "@/lib/db/schemas";
+import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
@@ -39,6 +40,7 @@ afterAll(async () => {
 
 afterEach(() => {
   resetWriteGuard();
+  resetSurfaceMirror();
   delete process.env.DESK_WRITE_LIMIT;
 });
 

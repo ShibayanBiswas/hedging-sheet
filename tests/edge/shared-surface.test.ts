@@ -14,6 +14,7 @@ import { resolveUnwindingDbName } from "@/lib/db/config";
 import { parseVolSurfaceFile } from "@/lib/excel/parse-vol-surface";
 import type { VolSurface } from "@/lib/engine/types";
 import { normalizeVolSurface } from "@/lib/engine/vol-surface";
+import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { fetchIndexAtDate } from "@/lib/market-data";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
@@ -61,6 +62,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   resetWriteGuard();
+  resetSurfaceMirror();
   await seedFixtures(harness.db);
   await unwinding.collection(COLLECTIONS.volSurfaces).deleteMany({});
   await unwinding.collection(COLLECTIONS.volSurfaces).insertOne({ ...UNWINDING, isActive: true, source: "Vol Surface for Oct26.xlsx", updatedAt: new Date() });
@@ -97,6 +99,29 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     await getDataset();
     expect(expireTags).toHaveBeenCalledTimes(1);
     expect(expireTags).toHaveBeenCalledWith([CACHE_TAGS.surface]);
+  });
+
+  it("Many Reads At Once Mirror Once, And A Read Of The Grid Already Mirrored Writes Nothing", async () => {
+    expireTags.mockClear();
+    await Promise.all(Array.from({ length: 8 }, () => getDataset()));
+    expect(expireTags).toHaveBeenCalledTimes(1);
+    const stamp = (await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" }))?.updatedAt;
+    // Forgetting the instance's memory shows it is the content that holds the write back, not only the time since the last one.
+    resetSurfaceMirror();
+    expireTags.mockClear();
+    await getDataset();
+    await getDataset();
+    expect(expireTags).not.toHaveBeenCalled();
+    expect((await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" }))?.updatedAt).toEqual(stamp);
+  });
+
+  it("A Grid With No Reference Prices Is Mirrored Once, Not On Every Read", async () => {
+    await unsetReferences();
+    expireTags.mockClear();
+    await getDataset();
+    resetSurfaceMirror();
+    await getDataset();
+    expect(expireTags).toHaveBeenCalledTimes(1);
   });
 
   it("A Surface With No Reference Price Shows The Yahoo Close On The 1st Of Its Month, And Never Stores It", async () => {

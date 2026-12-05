@@ -64,23 +64,48 @@ export async function withYahooFallback(surface: VolSurface, gridMonth: string =
 /** Show the current month; carry the previous grid, with its own reference prices, when there is no upload. */
 const carryToDeskMonth = (surface: VolSurface) => labelSurfaceForDeskMonth(surface, deskMonthKey());
 
-const gridKey = (s: SharedGrid) => JSON.stringify(sharedGrid(s));
+/** The grid as content: a field stored as null and one left out are the same price, so neither alone starts a write. */
+const gridKey = (s: SharedGrid) => JSON.stringify(sharedGrid(s), (_key, value: unknown) => (value === null ? undefined : value));
+
+/** A read writes the mirror at most once in this long per server instance, however many people load the page. */
+const MIRROR_TTL_MS = 10 * 60_000;
+/** When this instance last mirrored each month; and the write on its way, which every other read joins. */
+const lastMirror = new Map<string, number>();
+let mirrorInFlight: Promise<void> | null = null;
+
+/** Forgets what this instance mirrored, for tests that reseed the database between reads. */
+export function resetSurfaceMirror(): void {
+  lastMirror.clear();
+  mirrorInFlight = null;
+}
 
 /**
- * Keeps this desk's month document on the shared grid, so the desk database always holds what is priced.
- * The cache is expired after the write, so the next read sees the mirrored document and writes nothing.
+ * Keeps this desk's month document on the shared grid, so the desk database always holds what is priced. A read writes only
+ * when the grid's content differs from the stored one, at most once per MIRROR_TTL_MS per instance, and reads that arrive while
+ * that write is on its way wait for it instead of writing again. A read of an unchanged grid never writes. The cache is expired
+ * after the write, so the next read sees the mirrored document.
  */
 async function mirrorSharedGrid(surface: VolSurface, own: VolSurface | null, from: string): Promise<void> {
-  if (own && own.monthKey === surface.monthKey && gridKey(normalizeVolSurface(own)) === gridKey(surface)) return;
-  try {
-    const written = await withTransaction(async (db, session) => {
-      await replaceSurface(db, session, surface, `unwinding ${from}`);
-      return true;
-    });
-    if (written) expireTags([CACHE_TAGS.surface]);
-  } catch (err) {
-    console.error("[load] surface mirror:", err instanceof Error ? err.message : "write failed");
-  }
+  const key = gridKey(surface);
+  if (own && own.monthKey === surface.monthKey && gridKey(normalizeVolSurface(own)) === key) return;
+  if (mirrorInFlight) return mirrorInFlight;
+  const last = lastMirror.get(surface.monthKey);
+  if (last != null && Date.now() - last < MIRROR_TTL_MS) return;
+  lastMirror.set(surface.monthKey, Date.now());
+  mirrorInFlight = (async () => {
+    try {
+      const written = await withTransaction(async (db, session) => {
+        await replaceSurface(db, session, surface, `unwinding ${from}`);
+        return true;
+      });
+      if (written) expireTags([CACHE_TAGS.surface]);
+    } catch (err) {
+      console.error("[load] surface mirror:", err instanceof Error ? err.message : "write failed");
+    } finally {
+      mirrorInFlight = null;
+    }
+  })();
+  return mirrorInFlight;
 }
 
 /**

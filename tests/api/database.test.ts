@@ -15,6 +15,7 @@ import { COLLECTIONS } from "@/lib/db/collections";
 import { PRODUCTION_DB, resolveDbName, resolveMongoConfig } from "@/lib/db/config";
 import { computeHedgingSheet } from "@/lib/engine/hedging-sheet";
 import type { HedgeInputs } from "@/lib/engine/types";
+import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
@@ -33,6 +34,7 @@ beforeAll(async () => {
 
 afterEach(async () => {
   resetWriteGuard();
+  resetSurfaceMirror();
   delete process.env.DESK_WRITE_LIMIT;
   process.env.DESK_WRITE_KEY = TEST_DESK_KEY;
   await seedFixtures(harness.db);
