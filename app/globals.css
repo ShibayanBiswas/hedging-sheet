@@ -1784,20 +1784,21 @@ main:has(.inputs-page),
  * wide as its columns and scrolls inside its box where the window is narrower.
  */
 .payoff-row {
-  grid-template-columns: minmax(8rem, 0.8fr) minmax(6.5rem, 0.6fr) minmax(9.5rem, 1fr) minmax(9.5rem, 1fr) minmax(14rem, 1.4fr) minmax(7rem, 0.8fr);
+  grid-template-columns: minmax(9.5rem, 0.8fr) minmax(6.5rem, 0.6fr) minmax(9.5rem, 1fr) minmax(9.5rem, 1fr) minmax(14rem, 1.4fr) minmax(7rem, 0.8fr);
 }
 
 .inputs-table--payoff {
-  min-width: 57rem;
+  min-width: 58.5rem;
 }
 
-/* Option Positions: position and remove, strike, points, type, side, quantity, override, bid or offer. */
+/* Option Positions: position and remove, strike, points, type, side, quantity, override, bid or offer. The first column holds the
+ * name and a 44 px remove target on a touch screen, in a wider fallback font too. */
 .position-row {
-  grid-template-columns: minmax(7rem, 0.8fr) minmax(6.5rem, 1fr) minmax(6.5rem, 1fr) minmax(11rem, 1.3fr) minmax(9rem, 1.1fr) minmax(6rem, 0.9fr) minmax(8rem, 0.9fr) minmax(6.5rem, 0.8fr);
+  grid-template-columns: minmax(8.5rem, 0.8fr) minmax(6.5rem, 1fr) minmax(6.5rem, 1fr) minmax(11rem, 1.3fr) minmax(9rem, 1.1fr) minmax(6rem, 0.9fr) minmax(8rem, 0.9fr) minmax(6.5rem, 0.8fr);
 }
 
 .inputs-table--wide {
-  min-width: 62rem;
+  min-width: 65.5rem;
 }
 
 .strike-row {

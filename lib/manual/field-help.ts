@@ -153,7 +153,7 @@ export const FIELD_HELP = {
     effect: "A higher uplift raises the Start Level and every strike in points, so the index has to rise further to pay the client the same.",
   },
   startLevelRounding: {
-    title: "Start Level Rounding In Points",
+    title: "Start Level Rounding",
     what: "The step the Start Level is rounded to, in index points.",
     example: "With 100, a spot plus uplift of 82,492 becomes 82,500; with 1 it stays 82,492.",
     typical: `${num(DEFAULT_TERMS.startLevelRounding)} in Default Values.`,

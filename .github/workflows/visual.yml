@@ -2,6 +2,11 @@ name: Visual Baselines
 
 on:
   workflow_dispatch:
+    inputs:
+      update:
+        description: Write new baselines and upload them, for a machine with no Docker. Compare when off.
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -34,6 +39,15 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run test:visual
+        if: ${{ !inputs.update }}
+      - run: npx playwright test e2e/visual --project=chromium --grep "visual baselines" --update-snapshots --reporter=line
+        if: ${{ inputs.update }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.update }}
+        with:
+          name: linux-baselines
+          retention-days: 3
+          path: e2e/visual/__screenshots__/chromium/linux
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

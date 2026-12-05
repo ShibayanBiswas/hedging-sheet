@@ -320,7 +320,7 @@ function ProductTermsGroup({ open }: { open: number }) {
         <Num k="tenorDays" label="Tenor In Days" kind="integer" eg="1,940" />
         <Num k="coupon" label="Coupon" kind="percent" suffix="%" eg="102.5" hint="Optional: A Spread With No Participation Takes What Is Left Of It" />
         <Num k="startLevelUplift" label="Start Level Uplift" kind="percent" suffix="%" eg="0.6" />
-        <Num k="startLevelRounding" label="Start Level Rounding In Points" kind="integer" eg="100" />
+        <Num k="startLevelRounding" label="Start Level Rounding" kind="integer" eg="100" />
         <FieldRow label="Start Level Rounds" info="startLevelDirection">
           <Segmented<RoundingDirection> label="Start Level Rounds" value={inputs.startLevelDirection} options={DIRECTIONS} testId="input-startLevelDirection" onChange={(v) => setInputs({ startLevelDirection: v })} />
         </FieldRow>

@@ -231,7 +231,7 @@ The Inputs page has eight steps, in this order. Each step opens once the one bef
 - **App Limits:** From 0% To 10%.
 - **If You Raise Or Lower It:** A higher uplift raises the Start Level and every strike in points, so the index has to rise further to pay the client the same.
 
-#### Start Level Rounding In Points
+#### Start Level Rounding
 
 - **What It Is:** The step the Start Level is rounded to, in index points.
 - **Example:** With 100, a spot plus uplift of 82,492 becomes 82,500; with 1 it stays 82,492.
