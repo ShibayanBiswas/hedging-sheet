@@ -67,18 +67,18 @@ test.describe("Positions, payoff rows and per position option type", () => {
     expect((await strikeState(page)).percents).toEqual(before.percents);
   });
 
-  test("S5 Spread 1 up to 128 and Spread 2 from 128 make Spread 1 pay 3.000% and Spread 2's participation 11.056", async ({ page, inputs }) => {
+  test("S5 Spread 1 up to 128 and Spread 2 from 128 make Spread 1 pay 3.000% and Spread 2's participation 1,105.56%", async ({ page, inputs }) => {
     await inputs.goto();
     await inputs.fill("payoffRows-0-upper", "128");
     await inputs.fill("payoffRows-1-lower", "128");
     await expect(page.getByTestId("payoff-pays-0")).toHaveText("3.000%");
-    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("11.056");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("1,105.56");
     await expect(page.getByTestId("max-coupon")).toContainText("102.50%");
   });
 
   test("S6 a Spread 1 participation of 60, which pays 120.00% against the 102.50% Coupon, marks the Coupon and Run stays on", async ({ page, inputs }) => {
     await inputs.goto();
-    await inputs.fill("payoffRows-0-participation", "60");
+    await inputs.fill("payoffRows-0-participation", "6000");
     await expect(inputs.field("coupon")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByTestId("payoff-pays-0")).toHaveText("120.000%");
     await expect(inputs.dialog.root).toHaveCount(0);

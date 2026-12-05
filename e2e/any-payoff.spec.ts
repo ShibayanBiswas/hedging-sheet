@@ -11,7 +11,7 @@ import { hook } from "./pipeline/helpers";
  */
 test.use({ reducedMotion: "reduce" });
 
-const KINKS = /137(\.0+)?% Sell 10\.050* · 127(\.0+)?% Buy 9\.050* · 125(\.0+)?% Buy 1(\.0+)? · 85(\.0+)?% Sell 25\.60* · 84(\.0+)?% Buy 24(\.0+)? · 70(\.0+)?% Buy 1(\.0+)?$/;
+const KINKS = /137(\.0+)?% Sell 10\.050* Units · 127(\.0+)?% Buy 9\.050* Units · 125(\.0+)?% Buy 1(\.0+)? Units · 85(\.0+)?% Sell 25\.60* Units · 84(\.0+)?% Buy 24(\.0+)? Units · 70(\.0+)?% Buy 1(\.0+)? Units$/;
 
 test.describe("Any payoff: the 29 Nov round", () => {
   test("the steps run Underlying, Product Terms, Expiries, Positions, then Payoff Terms and the rest", async ({ page, inputs }) => {
@@ -38,20 +38,21 @@ test.describe("Any payoff: the 29 Nov round", () => {
     await expect(page.getByTestId("payoff-range")).toHaveText(/^102\.50*% · -90\.00*%$/);
     await expect(page.getByTestId("payoff-protection")).toHaveText(/^15\.00*%$/);
     await expect(page.getByTestId("payoff-loss-level")).toHaveText("Never");
-    await expect(page.getByTestId("payoff-residual")).toHaveText(/^0(\.0+)?$/);
+    // No futures are left over, so no warning shows.
+    await expect(page.getByTestId("payoff-residual")).toHaveCount(0);
     await expect(page.getByTestId("payoff-kinks")).toHaveText(new RegExp(`^Kinks, Where A Position Is Needed: ${KINKS.source}`));
 
     // A level: the Spread taking the Coupon now runs to 147%.
     await inputs.fill("input-payoffRows-1-upper", "147");
     await expect(page.getByTestId("payoff-kinks")).toContainText(/147(\.0+)?% Sell 5\.0250*/);
     await inputs.fill("input-payoffRows-1-upper", "137");
-    // A participation, a slope and a size.
-    await inputs.fill("input-payoffRows-0-participation", "2");
+    // A participation, a slope and a jump, typed in %.
+    await inputs.fill("input-payoffRows-0-participation", "200");
     await expect(page.getByTestId("payoff-kinks")).toContainText(/125(\.0+)?% Buy 2(\.0+)? /);
-    await inputs.fill("input-payoffRows-0-participation", "1");
-    await inputs.fill("input-payoffRows-3-slope", "1.2");
+    await inputs.fill("input-payoffRows-0-participation", "100");
+    await inputs.fill("input-payoffRows-3-slope", "120");
     await expect(page.getByTestId("payoff-range")).toHaveText(/· -56\.00*%$/);
-    await inputs.fill("input-payoffRows-3-slope", "1.6");
+    await inputs.fill("input-payoffRows-3-slope", "160");
     await inputs.fill("input-payoffRows-2-size", "12");
     await expect(page.getByTestId("payoff-kinks")).toContainText(/84(\.0+)?% Buy 12(\.0+)?/);
     await inputs.fill("input-payoffRows-2-size", "24");

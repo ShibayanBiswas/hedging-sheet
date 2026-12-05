@@ -147,11 +147,11 @@ test.describe("Default Values mode", () => {
     await outputs.summary.expectResults();
   });
 
-  test("the Coupon's Spread is Calculated, and a payoff row is added and removed", async ({ inputs, page }) => {
+  test("the Coupon's Spread says From Coupon, and a payoff row is added and removed", async ({ inputs, page }) => {
     await inputs.goto();
-    await expect(page.getByTestId("max-coupon")).toContainText("102.50%");
-    await expect(page.getByTestId("payoff-1-participation-status")).toContainText("Calculated");
-    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
+    await expect(page.getByTestId("max-coupon")).toHaveText("Rows Pay 102.50% · Coupon 102.50% ✓ · Row 2's Participation Is Set From The Coupon");
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("From Coupon");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("1,005.00");
     await page.getByTestId("payoff-add-spread").click();
     await expect(page.getByTestId("payoff-row-5")).toBeVisible();
     await expect(page.getByTestId("payoff-kind-5")).toHaveValue("spread");

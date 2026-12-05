@@ -52,7 +52,7 @@ test.describe("B4 Payoff rows and positions", () => {
 
   test("B4.2 a Step whose band would run past 0% is lowered below its level", async ({ page, inputs }) => {
     const fix = fixOf("payoffRows.2.band", 90);
-    expect(fix).toEqual({ value: 84, note: "Lowered Below The Level, 84.00" });
+    expect(fix).toEqual({ value: 84, note: "Lowered Below The Level, 84.00%" });
     await expectCorrected(page, "input-payoffRows-2-band", "90", fix);
     // The Step now runs from 1% to 85%: the payoff bends at 1%, where no position sits.
     await expectMissingKink(inputs, "1%");

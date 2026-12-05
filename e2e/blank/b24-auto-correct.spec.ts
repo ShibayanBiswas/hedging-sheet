@@ -78,7 +78,7 @@ test.describe("B24 Auto-correct in Blank Inputs", () => {
     await fillSpan(inputs, "payoff-add-spread", "input-payoffRows-0-lower");
     expect((await badThenGood(page, inputs, "input-payoffRows-0-upper", "120")).note).toBe("Raised Above Lower, 126.000%");
     await fillSpan(inputs, "input-payoffRows-0-participation", "input-payoffRows-2-level");
-    expect((await badThenGood(page, inputs, "input-payoffRows-2-band", "90")).note).toBe("Lowered Below The Level, 84.00");
+    expect((await badThenGood(page, inputs, "input-payoffRows-2-band", "90")).note).toBe("Lowered Below The Level, 84.00%");
     await fillSpan(inputs, "input-payoffRows-2-size", "input-payoffRows-4-upper");
     expect((await badThenGood(page, inputs, "input-payoffRows-4-lower", "80")).note).toBe("Lowered Below Upper, 69.000%");
     await fillIds(inputs, (id) => id === "input-payoffRows-4-slope");

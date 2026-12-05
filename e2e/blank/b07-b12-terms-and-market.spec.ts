@@ -42,48 +42,51 @@ test.describe("B7 Payoff Terms", () => {
     await fillBlank(inputs);
   });
 
-  test("B7.1 a Spread with no participation takes what is left of the Coupon, Calculated, and each row shows what it pays", async ({ page }) => {
-    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
+  test("B7.1 a Spread filled from the Coupon says From Coupon in its cell, and each row shows what it pays", async ({ page }) => {
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("From Coupon");
     expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo((1.025 - 0.02) / 0.1, 4);
     expect(num(await page.getByTestId("payoff-pays-0").textContent())).toBeCloseTo(2, 9);
     expect(num(await page.getByTestId("payoff-pays-1").textContent())).toBeCloseTo(100.5, 9);
     expect(num(await page.getByTestId("payoff-pays-2").textContent())).toBeCloseTo(-24, 9);
-    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
+    await expect(page.getByTestId("max-coupon")).toHaveText("Rows Pay 102.50% · Coupon 102.50% ✓ · Row 2's Participation Is Set From The Coupon");
   });
 
   test("B7.2 moving a Spread's level moves the participation the Coupon gives it", async ({ page, inputs }) => {
     await inputs.fill("payoffRows-1-upper", "140");
     expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo((1.025 - 0.02) / 0.13, 3);
-    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
+    await expect(page.getByTestId("max-coupon")).toHaveText("Rows Pay 102.50% · Coupon 102.50% ✓ · Row 2's Participation Is Set From The Coupon");
   });
 
-  test("B7.3 only one Spread can take its participation from the Coupon: a second is refused under its row and holds the run", async ({ page, inputs }) => {
-    await page.getByTestId("payoff-0-from-coupon").click();
-    await expect(page.getByTestId("payoff-error-1")).toHaveText("Only One Spread Can Take Its Participation From The Coupon");
-    // It shows under its row only, with no popup while the rows are being typed; Run lists it.
+  test("B7.3 only one Spread takes its participation from the Coupon: no second fill is offered, and a cleared one is asked for at Run", async ({ page, inputs }) => {
+    await expect(page.getByTestId("payoff-fill-from-coupon")).toHaveCount(0);
+    await inputs.clear("input-payoffRows-0-participation");
+    // Row 2 already takes the Coupon's rest, so Row 1 is not offered it. A blank waits for Run, as every blank does: no popup.
+    await expect(page.getByTestId("payoff-fill-from-coupon")).toHaveCount(0);
     await page.waitForTimeout(1_500);
     await expect(inputs.dialog.root).toHaveCount(0);
     await inputs.runButton.click();
     await inputs.dialog.expectTitle("Missing Or Invalid Inputs");
-    await expect(inputs.dialog.groups).toContainText("Only One Spread Can Take Its Participation From The Coupon");
+    await expect(inputs.dialog.groups).toContainText("Row 1 Participation % is required.");
     await inputs.dialog.close();
+    await expect(page.getByTestId("payoff-error-0")).toHaveText("Row 1 Participation % is required.");
     await expectNotRun(page);
   });
 
-  test("B7.4 a participation taken from the Coupon can be typed again, then handed back to the Coupon", async ({ page, inputs }) => {
-    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
-    await inputs.fill("payoffRows-1-participation", "9");
+  test("B7.4 a participation taken from the Coupon can be typed over, then filled from the Coupon again", async ({ page, inputs }) => {
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("1,005.00");
+    await inputs.fill("payoffRows-1-participation", "900");
     await expect(page.getByTestId("payoff-1-participation-status")).toHaveCount(0);
     expect(num(await page.getByTestId("payoff-pays-1").textContent())).toBeCloseTo(90, 9);
-    await page.getByTestId("payoff-1-from-coupon").click();
-    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
-    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.050");
+    await expect(page.getByTestId("max-coupon")).toHaveText("Rows Pay 92.00% · Coupon 102.50% · They Differ");
+    await page.getByTestId("payoff-fill-from-coupon").click();
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("From Coupon");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("1,005.00");
   });
 
   test("B7.5 a participation of any sign is kept: zero pays nothing and a negative one is a give-back", async ({ page }) => {
     await expectAccepted(page, "input-payoffRows-0-participation", "0");
     expect(num(await page.getByTestId("payoff-pays-0").textContent())).toBeCloseTo(0, 9);
-    await expectAccepted(page, "input-payoffRows-0-participation", "-1.5");
+    await expectAccepted(page, "input-payoffRows-0-participation", "-150");
     expect(num(await page.getByTestId("payoff-pays-0").textContent())).toBeCloseTo(-3, 9);
   });
 
@@ -91,7 +94,7 @@ test.describe("B7 Payoff Terms", () => {
     await page.getByTestId("payoff-add-spread").click();
     await inputs.fill("payoffRows-5-lower", "145");
     await inputs.fill("payoffRows-5-upper", "150");
-    await inputs.fill("payoffRows-5-participation", "-6");
+    await inputs.fill("payoffRows-5-participation", "-600");
     expect(num(await page.getByTestId("payoff-pays-5").textContent())).toBeCloseTo(-30, 9);
     await expectMissingKink(inputs, "145%");
     await page.getByTestId("positions-from-payoff").click();
@@ -134,8 +137,8 @@ test.describe("B8 Option Type", () => {
 test.describe("B9 Coupon and solver", () => {
   test("B9.1 a participation that leaves the Coupon's Spread nothing marks the Coupon, and Run raises it just above what the rows pay", async ({ page, inputs, nav }) => {
     await fillBlank(inputs);
-    // Spread 1 is 2 points wide: at 60 it alone pays 120%, past the 102.5% Coupon.
-    await inputs.fill("payoffRows-0-participation", "60");
+    // Spread 1 is 2 points wide: at a Participation of 6,000% it alone pays 120%, past the 102.5% Coupon.
+    await inputs.fill("payoffRows-0-participation", "6000");
     await expect(inputs.field("coupon")).toHaveAttribute("aria-invalid", "true");
     await inputs.run();
     await nav.go("inputs");
@@ -168,9 +171,9 @@ test.describe("B10 What the rows give, and the start level", () => {
   test("B10.1 protection, the cash part and the 100% loss level follow the rows; a steeper decay meets a 100% loss and Run warns", async ({ page, inputs }) => {
     expect(num(await page.getByTestId("payoff-protection").textContent())).toBeCloseTo(15, 9);
     await expect(page.getByTestId("payoff-loss-level")).toHaveText("Never");
-    await expect(page.getByTestId("payoff-residual")).toHaveText(/^0(\.0+)?$/);
-    // A decay of 2 below 85%, less 1 below 70%: the loss reaches 100% at 24% of the start level.
-    await inputs.fill("payoffRows-3-slope", "2");
+    await expect(page.getByTestId("payoff-residual")).toHaveCount(0);
+    // A Slope of 200% below 85%, less 100% below 70%: the loss reaches 100% at 24% of the start level.
+    await inputs.fill("payoffRows-3-slope", "200");
     expect(num(await page.getByTestId("payoff-loss-level").textContent())).toBeCloseTo(24, 6);
     await inputs.runButton.click();
     await inputs.dialog.expectTitle("Loss Reaches 100% Before A 90% Fall");

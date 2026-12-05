@@ -138,7 +138,7 @@ test.describe("Info popovers at 390 px", () => {
 
   test("open with a tap, sit inside the window, and the i is a 44 px target", async ({ page, inputs }) => {
     await inputs.goto();
-    for (const id of ["info-group-1", "info-valuationDate", "info-startLevelOffsetBefore", "info-expiryDate-5", "info-bidOffer", "info-rate", "info-rateCapRule"]) {
+    for (const id of ["info-group-1", "info-valuationDate", "info-startLevelOffsetBefore", "info-expiryDate-5", "info-bidOffer", "info-amount", "info-rateCapRule"]) {
       const button = page.getByTestId(id);
       await button.scrollIntoViewIfNeeded();
       const box = (await button.boundingBox())!;

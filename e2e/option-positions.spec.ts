@@ -123,7 +123,13 @@ async function clearBook(page: Page, inputs: InputsPage) {
   await expect(page.getByTestId("positions-empty")).toBeVisible();
 }
 
-/** Types a row into a new row of its kind. Default Values prefills a new row, so each Upper goes in before its Lower. */
+/** A multiple as the % the field takes: 1.6 is 160. */
+const asPercent = (v: string) => String(Math.round(Number(v) * 1e6) / 1e4);
+
+/**
+ * Types a row into a new row of its kind. Default Values prefills a new row, so each To goes in before its From. A Spread with no
+ * participation of its own is filled from the Coupon once every row is in.
+ */
 async function typeRow(page: Page, inputs: InputsPage, i: number, row: Row) {
   await page.getByTestId(`payoff-add-${row.kind}`).click();
   const f = (k: string, v: string) => inputs.fill(`input-payoffRows-${i}-${k}`, v);
@@ -135,9 +141,9 @@ async function typeRow(page: Page, inputs: InputsPage, i: number, row: Row) {
   }
   await f("upper", row.upper);
   await f("lower", row.lower);
-  if (row.kind === "slope") await f("slope", row.slope);
-  else if (row.participation == null) await page.getByTestId(`payoff-${i}-from-coupon`).click();
-  else await f("participation", row.participation);
+  if (row.kind === "slope") await f("slope", asPercent(row.slope));
+  else if (row.participation == null) await inputs.clear(`input-payoffRows-${i}-participation`);
+  else await f("participation", asPercent(row.participation));
 }
 
 const TYPE_NAME = { P: "Put", C: "Call", F: "Futures" } as const;
@@ -170,6 +176,7 @@ test.describe("Option Positions: any product as payoff rows and free positions",
         await inputs.fill("input-payoffAnchor-kind", product.anchor.kind);
         await inputs.fill("input-payoffAnchor-value", product.anchor.value);
       }
+      if (product.rows.some((r) => r.kind === "spread" && r.participation == null)) await page.getByTestId("payoff-fill-from-coupon").click();
       await pastePositions(page, inputs, product.positions);
 
       // Before Run the page shows each position's quantity and side, from the payoff or as typed.

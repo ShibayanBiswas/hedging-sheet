@@ -376,7 +376,7 @@ test.describe("Final Inputs at 1440 px", () => {
     await expect(open).toBeFocused();
   });
 
-  test("payoff rows and positions: full-width tables, one toggle per choice, the Calculated chip once on the Coupon's Spread", async ({ page, inputs }) => {
+  test("payoff rows and positions: full-width tables, one toggle per choice, From Coupon named in the Coupon's Spread", async ({ page, inputs }) => {
     await inputs.goto();
     for (const [step, rowId] of [[3, "payoff-row-0"], [4, "position-row-0"]] as const) {
       const group = (await page.getByTestId(`group-${step}`).boundingBox())!;
@@ -386,9 +386,9 @@ test.describe("Final Inputs at 1440 px", () => {
       expect(row.height, rowId).toBeLessThanOrEqual(44);
     }
     await expect(page.getByTestId("position-row-0").getByRole("radiogroup")).toHaveCount(2);
-    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
-    await expect(page.getByTestId("group-5").getByText(/^(Calculated|Edited)$/)).toHaveCount(1);
-    for (const h of ["Row", "Kind", "Lower % · Level %", "Upper % · Band", "Participation · Slope · Size", "Pays", "Position", "Strike %", "Level In Points", "Put, Call Or Futures", "Buy Or Sell", "Quantity", "Override", "Bid Or Offer"]) {
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("From Coupon");
+    await expect(page.getByTestId("group-5").getByText(/^(Calculated|Edited)$/)).toHaveCount(0);
+    for (const h of ["Row", "Kind", "Range", "Amount", "Pays", "Position", "Strike %", "Level In Points", "Put, Call Or Futures", "Buy Or Sell", "Quantity", "Override", "Bid Or Offer"]) {
       await expect(page.getByRole("columnheader", { name: h, exact: true })).toBeVisible();
     }
     // Quantities line up on the right.
@@ -418,14 +418,15 @@ test.describe("Final Inputs at 1440 px", () => {
     await expect(inputs.field("positions-0-percent")).toHaveAttribute("placeholder", "-");
   });
 
-  test("a Spread's empty Participation waits for a number until From Coupon hands it to the Coupon", async ({ page, inputs }) => {
+  test("a Spread's empty Participation waits for a number until Fill From Coupon hands it to the Coupon", async ({ page, inputs }) => {
     await inputs.goto("blank");
     for (const id of ["input-underlying", "input-valuationDate", "input-spot", "input-notionalCr", "input-tenorDays", "input-coupon", "input-startLevelUplift", "input-expiryCount", ...[0, 1, 2, 3, 4, 5].map((j) => `input-expiryDates-${j}`)]) await inputs.fill(id, fillValue(id)!);
     await page.getByTestId("payoff-add-spread").click();
     await expect(inputs.field("payoffRows-0-participation")).toHaveAttribute("placeholder", "-");
-    await page.getByTestId("payoff-0-from-coupon").click();
-    await expect(inputs.field("payoffRows-0-participation")).toHaveAttribute("placeholder", "Coupon");
-    await expect(page.getByTestId("payoff-0-participation-status")).toHaveText("Calculated");
+    await expect(page.getByTestId("max-coupon")).toHaveText("Row 1 Has No Participation Yet: Type One, Or Fill It From The Coupon");
+    await page.getByTestId("payoff-fill-from-coupon").click();
+    await expect(page.getByTestId("payoff-0-participation-status")).toHaveText("From Coupon");
+    await expect(page.getByTestId("payoff-fill-from-coupon")).toHaveCount(0);
   });
 
   test("the spot and the position points group the same way and percent fields keep their unit inside", async ({ page, inputs }) => {

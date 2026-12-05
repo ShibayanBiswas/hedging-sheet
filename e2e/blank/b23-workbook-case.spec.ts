@@ -155,10 +155,10 @@ test.describe("B23 The workbook's own case through Blank Inputs", () => {
     // Summary L10 = (D10 − (H10 − G10) × K10) ÷ (J10 − I10), the Spread that takes the Coupon's rest; Pricer C13 and C14 their pay.
     const pricer = WB["Pricer"]!;
     expect(Number(await page.getByTestId("input-payoffRows-1-participation").getAttribute("data-value"))).toBeCloseTo(WB["Summary Sheet"]!.L10 as number, 4);
-    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("Calculated");
+    await expect(page.getByTestId("payoff-1-participation-status")).toHaveText("From Coupon");
     expect(num(await page.getByTestId("payoff-pays-0").textContent()) / 100).toBeCloseTo(pricer.C13 as number, 9);
     expect(num(await page.getByTestId("payoff-pays-1").textContent()) / 100).toBeCloseTo(pricer.C14 as number, 9);
-    await expect(page.getByTestId("max-coupon")).toHaveText(/^Pays 102\.50*%$/);
+    await expect(page.getByTestId("max-coupon")).toHaveText("Rows Pay 102.50% · Coupon 102.50% ✓ · Row 2's Participation Is Set From The Coupon");
     // The kinks: where the payoff bends, the units each needs, Pricer row 47.
     await expect(page.getByTestId("payoff-kinks")).toContainText(/137(\.0+)?% Sell 10\.050*/);
 

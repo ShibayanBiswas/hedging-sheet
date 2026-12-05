@@ -21,9 +21,9 @@ test.describe("Auto-correct in Default Values", () => {
     await expectCorrected(page, "input-tenorDays", "-1940", { value: 1940, note: "Made Positive, 1,940" });
 
     await expectCorrected(page, "input-payoffRows-0-upper", "120", { value: 126, note: "Raised Above Lower, 126.000%" });
-    // Spread 1 now pays 1%, so the Coupon's Spread takes 10.15. The payoff bends at 126%, where no position sits: that shows
+    // Spread 1 now pays 1%, so the Coupon's Spread takes 1,015%. The payoff bends at 126%, where no position sits: that shows
     // under the positions, with no popup; Positions From Payoff puts one there.
-    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("10.150");
+    await expect(page.getByTestId("input-payoffRows-1-participation")).toHaveValue("1,015.00");
     await expectMissingKink(inputs, "126%");
     await page.getByTestId("positions-from-payoff").click();
     await expectCorrected(page, "input-positions-0-percent", "-137", { value: 137, note: "Made Positive, 137.000%" });

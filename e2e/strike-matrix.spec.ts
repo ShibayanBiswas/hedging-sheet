@@ -54,7 +54,7 @@ test.describe("per position Option Type and Buy Or Sell", () => {
         if (j === 0) await expectMissingKink(inputs, "100%");
         await inputs.fill(`input-payoffRows-${5 + j}-upper`, String(145 + 10 * j));
         await inputs.fill(`input-payoffRows-${5 + j}-lower`, String(140 + 10 * j));
-        await inputs.fill(`input-payoffRows-${5 + j}-participation`, "-1");
+        await inputs.fill(`input-payoffRows-${5 + j}-participation`, "-100");
       }
       await expect(page.getByTestId("max-coupon")).toContainText("102.50%");
       await page.getByTestId("positions-from-payoff").click();
