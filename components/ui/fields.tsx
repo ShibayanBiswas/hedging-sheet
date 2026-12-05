@@ -192,7 +192,7 @@ export function NumberInput({
         placeholder={placeholder}
         value={draft}
         // The name at the left keeps its room: about half the field's font size a letter.
-        style={prefix ? ({ "--prefix-room": `${prefix.length / 2}em` } as CSSProperties) : undefined}
+        style={prefix ? ({ "--prefix-room": `${(prefix.length * 0.56).toFixed(2)}em` } as CSSProperties) : undefined}
         aria-invalid={bad || invalid || pending != null || undefined}
         onFocus={() => setFocused(true)}
         onKeyDown={(e) => {

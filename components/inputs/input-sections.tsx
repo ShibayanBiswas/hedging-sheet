@@ -522,111 +522,114 @@ function PayoffTermsGroup({ open }: { open: number }) {
       }
     >
       {rows.length ? (
-        <div className="relative mt-2 min-w-0">
-          <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Payoff Rows Table">
-            <div className="inputs-table" role="table" aria-label="Payoff Rows" data-testid="payoff-rows-table">
-              <div className="payoff-row strike-head" role="row">
-                {PAYOFF_COLUMNS.map(([h, help]) => (
-                  <span key={h} role="columnheader" aria-label={h} className={cn("inputs-col-head", h === "Range" && "payoff-range-head")}>
-                    <InfoPopover field={help} name={h} testId={`info-${help}`} />
-                    {h}
-                  </span>
-                ))}
-              </div>
-              {rows.map((row, i) => {
-                const fields = row.kind === "spread" ? ["lower", "upper", "participation"] : row.kind === "slope" ? ["lower", "upper", "slope"] : ["level", "band", "size"];
-                const error = fields.map((f) => errorFor(`payoffRows.${i}.${f}`)).find(Boolean) ?? null;
-                const resolved = curve?.rows[i];
-                // A row typed in full shows what it pays before the others are in; a Spread set from the Coupon waits for the curve.
-                const pays = rowPays(resolved ?? row);
-                const names = ROW_NAMES[row.kind];
-                const fromCoupon = row.kind === "spread" && row.participation === null;
-                return (
-                  <div key={i} role="row" data-testid={`payoff-row-${i}`} className={cn("payoff-row", error && "strike-row--error")}>
-                    <span className="flex items-center justify-between gap-1 font-ui text-body font-bold text-ink" role="cell">
-                      <span className="whitespace-nowrap">Row {i + 1}</span>
-                      <button
-                        type="button"
-                        aria-label={`Move Row ${i + 1} Up`}
-                        title={`Move Row ${i + 1} Up: The Order Does Not Change The Payoff`}
-                        data-testid={`payoff-up-${i}`}
-                        disabled={i === 0}
-                        className="glass-control ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg disabled:opacity-40"
-                        onClick={() => {
-                          clearNotes(isPayoffNote);
-                          setInputs((prev) => ({ payoffRows: moveRowUp(prev.payoffRows, i) }));
-                        }}
-                      >
-                        <ArrowUp className="icon-xs" aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Remove Row ${i + 1}`}
-                        title={`Remove Row ${i + 1}`}
-                        data-testid={`payoff-remove-${i}`}
-                        className="glass-control inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
-                        onClick={() => remove(i)}
-                      >
-                        <X className="icon-xs" aria-hidden />
-                      </button>
+        <>
+          <div className="relative mt-2 min-w-0">
+            <div className="desk-table-scroll inputs-table-rail" tabIndex={0} role="region" aria-label="Payoff Rows Table">
+              <div className="inputs-table inputs-table--payoff" role="table" aria-label="Payoff Rows" data-testid="payoff-rows-table">
+                <div className="payoff-row strike-head" role="row">
+                  {PAYOFF_COLUMNS.map(([h, help]) => (
+                    <span key={h} role="columnheader" aria-label={h} className={cn("inputs-col-head", h === "Range" && "payoff-range-head")}>
+                      <InfoPopover field={help} name={h} testId={`info-${help}`} />
+                      {h}
                     </span>
-                    <span role="cell">
-                      <ChoiceSelect<RowKind>
-                        value={row.kind}
-                        options={ROW_KINDS.map((k) => ({ value: k.kind, label: k.label }))}
-                        testId={`payoff-kind-${i}`}
-                        ariaLabel={`Row ${i + 1} Kind`}
-                        onChange={(kind) => {
-                          clearNotes(isPayoffNote);
-                          setInputs((prev) => ({ payoffRows: setRowKind(prev.payoffRows, i, kind) }));
-                        }}
-                      />
-                    </span>
-                    <span role="cell">
-                      <RowNumber i={i} k={row.kind === "step" ? "level" : "lower"} name={names.from} digits={4} />
-                    </span>
-                    <span role="cell">
-                      {row.kind === "slope" ? (
-                        <RowNumber i={i} k="upper" name={names.to} digits={4} blank={null} placeholder="No Limit" />
-                      ) : (
-                        <RowNumber i={i} k={row.kind === "step" ? "band" : "upper"} name={names.to} digits={row.kind === "step" ? 2 : 4} />
-                      )}
-                    </span>
-                    <span role="cell">
-                      {row.kind === "spread" ? (
-                        // Set from the Coupon, the cell says so and shows the participation worked out; typing one makes it the row's own.
-                        <RowNumber
-                          i={i}
-                          k="participation"
-                          name={fromCoupon ? "From Coupon" : names.amount}
-                          nameTestId={fromCoupon ? `payoff-${i}-participation-status` : undefined}
-                          kind="percent"
-                          digits={2}
-                          blank={NaN}
-                          shown={fromCoupon && resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? resolved.participation : undefined}
+                  ))}
+                </div>
+                {rows.map((row, i) => {
+                  const fields = row.kind === "spread" ? ["lower", "upper", "participation"] : row.kind === "slope" ? ["lower", "upper", "slope"] : ["level", "band", "size"];
+                  const error = fields.map((f) => errorFor(`payoffRows.${i}.${f}`)).find(Boolean) ?? null;
+                  const resolved = curve?.rows[i];
+                  // A row typed in full shows what it pays before the others are in; a Spread set from the Coupon waits for the curve.
+                  const pays = rowPays(resolved ?? row);
+                  const names = ROW_NAMES[row.kind];
+                  const fromCoupon = row.kind === "spread" && row.participation === null;
+                  return (
+                    <div key={i} role="row" data-testid={`payoff-row-${i}`} className={cn("payoff-row", error && "strike-row--error")}>
+                      <span className="flex items-center justify-between gap-1 font-ui text-body font-bold text-ink" role="cell">
+                        <span className="whitespace-nowrap">Row {i + 1}</span>
+                        <button
+                          type="button"
+                          aria-label={`Move Row ${i + 1} Up`}
+                          title={`Move Row ${i + 1} Up: The Order Does Not Change The Payoff`}
+                          data-testid={`payoff-up-${i}`}
+                          disabled={i === 0}
+                          className="glass-control ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg disabled:opacity-40"
+                          onClick={() => {
+                            clearNotes(isPayoffNote);
+                            setInputs((prev) => ({ payoffRows: moveRowUp(prev.payoffRows, i) }));
+                          }}
+                        >
+                          <ArrowUp className="icon-xs" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remove Row ${i + 1}`}
+                          title={`Remove Row ${i + 1}`}
+                          data-testid={`payoff-remove-${i}`}
+                          className="glass-control inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                          onClick={() => remove(i)}
+                        >
+                          <X className="icon-xs" aria-hidden />
+                        </button>
+                      </span>
+                      <span role="cell">
+                        <ChoiceSelect<RowKind>
+                          value={row.kind}
+                          options={ROW_KINDS.map((k) => ({ value: k.kind, label: k.label }))}
+                          testId={`payoff-kind-${i}`}
+                          ariaLabel={`Row ${i + 1} Kind`}
+                          onChange={(kind) => {
+                            clearNotes(isPayoffNote);
+                            setInputs((prev) => ({ payoffRows: setRowKind(prev.payoffRows, i, kind) }));
+                          }}
                         />
-                      ) : (
-                        <RowNumber i={i} k={row.kind === "slope" ? "slope" : "size"} name={names.amount} kind="percent" digits={2} />
-                      )}
-                    </span>
-                    <output className="inputs-readonly inputs-num" role="cell" data-testid={`payoff-pays-${i}`}>
-                      {row.kind === "slope" && row.upper === null ? "No Limit" : Number.isFinite(pays) ? fmtPercent(pays, 3) : "-"}
-                    </output>
-                    {fields.map((f) => (
-                      <FieldNote key={f} note={notes[`payoffRows.${i}.${f}`]} testId={noteTestId(`payoffRows.${i}.${f}`)} className="strike-row-note" />
-                    ))}
-                    {error ? (
-                      <p className="hs-error strike-row-error" role="alert" data-testid={`payoff-error-${i}`}>
-                        {error}
-                      </p>
-                    ) : null}
-                  </div>
-                );
-              })}
+                      </span>
+                      <span role="cell">
+                        <RowNumber i={i} k={row.kind === "step" ? "level" : "lower"} name={names.from} digits={4} />
+                      </span>
+                      <span role="cell">
+                        {row.kind === "slope" ? (
+                          <RowNumber i={i} k="upper" name={names.to} digits={4} blank={null} placeholder="No Limit" />
+                        ) : (
+                          <RowNumber i={i} k={row.kind === "step" ? "band" : "upper"} name={names.to} digits={row.kind === "step" ? 2 : 4} />
+                        )}
+                      </span>
+                      <span role="cell">
+                        {row.kind === "spread" ? (
+                          // Set from the Coupon, the cell says so and shows the participation worked out; typing one makes it the row's own.
+                          <RowNumber
+                            i={i}
+                            k="participation"
+                            name={fromCoupon ? "From Coupon" : names.amount}
+                            nameTestId={fromCoupon ? `payoff-${i}-participation-status` : undefined}
+                            kind="percent"
+                            digits={2}
+                            blank={NaN}
+                            shown={fromCoupon && resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? resolved.participation : undefined}
+                          />
+                        ) : (
+                          <RowNumber i={i} k={row.kind === "slope" ? "slope" : "size"} name={names.amount} kind="percent" digits={2} />
+                        )}
+                      </span>
+                      <output className="inputs-readonly inputs-num" role="cell" data-testid={`payoff-pays-${i}`}>
+                        {row.kind === "slope" && row.upper === null ? "No Limit" : Number.isFinite(pays) ? fmtPercent(pays, 3) : "-"}
+                      </output>
+                      {fields.map((f) => (
+                        <FieldNote key={f} note={notes[`payoffRows.${i}.${f}`]} testId={noteTestId(`payoffRows.${i}.${f}`)} className="strike-row-note" />
+                      ))}
+                      {error ? (
+                        <p className="hs-error strike-row-error" role="alert" data-testid={`payoff-error-${i}`}>
+                          {error}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
+          {/* Outside the table's box, so the sideways fade stays the table's height. */}
           <CouponLine reach={summary.reach} derived={derived} target={couponRow(rows)} />
-        </div>
+        </>
       ) : (
         <p className="inputs-slim-row mt-2" data-testid="payoff-empty">
           No Payoff Rows: The Option Positions Are The Product, Each With Its Quantity Typed

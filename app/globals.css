@@ -1778,9 +1778,17 @@ main:has(.inputs-page),
   min-height: 2.5rem;
 }
 
-/* Payoff Terms: row with move up and remove, kind, two levels, the rate, what it pays. */
+/*
+ * Payoff Terms: row with move up and remove, kind, the two numbers of its Range, its Amount, what it pays. Each number names
+ * itself inside its cell, so the columns leave room for the name and a full value in a wider fallback font; the table is as
+ * wide as its columns and scrolls inside its box where the window is narrower.
+ */
 .payoff-row {
-  grid-template-columns: minmax(8rem, 0.8fr) minmax(6.5rem, 0.6fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(11rem, 1.4fr) minmax(5.5rem, 0.8fr);
+  grid-template-columns: minmax(8rem, 0.8fr) minmax(6.5rem, 0.6fr) minmax(9.5rem, 1fr) minmax(9.5rem, 1fr) minmax(14rem, 1.4fr) minmax(7rem, 0.8fr);
+}
+
+.inputs-table--payoff {
+  min-width: 57rem;
 }
 
 /* Option Positions: position and remove, strike, points, type, side, quantity, override, bid or offer. */
