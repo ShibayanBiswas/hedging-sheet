@@ -542,20 +542,20 @@ function validatePayoff(inputs: PricingInputs, resolved: ResolvedPayoff): Valida
   rows.forEach((row, i) => {
     const f = (k: string) => `payoffRows.${i}.${k}`;
     if (row.kind === "spread") {
-      if (!(positive(row.lower) && row.lower <= MAX_LEVEL)) errors.push({ field: f("lower"), code: "row-range", message: `${rowName(i)} Lower Must Be Above 0% And At Most ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} Lower as a % of the start level, such as 125.` });
-      if (!(positive(row.upper) && row.upper <= MAX_LEVEL)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} Upper Must Be Above 0% And At Most ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} Upper as a % of the start level, such as 137.` });
-      else if (positive(row.lower) && !(row.upper > row.lower)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} Upper Must Be Above Lower`, fix: `Swap ${rowName(i)}'s Lower and Upper, or raise its Upper.` });
-      if (row.participation != null && !Number.isFinite(row.participation)) errors.push({ field: f("participation"), code: "row-participation", message: `${rowName(i)} Participation Is Blank`, fix: "Type a participation, or leave it to the Coupon." });
+      if (!(positive(row.lower) && row.lower <= MAX_LEVEL)) errors.push({ field: f("lower"), code: "row-range", message: `${rowName(i)} From Must Be Above 0% And At Most ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} From as a % of the start level, such as 125.` });
+      if (!(positive(row.upper) && row.upper <= MAX_LEVEL)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} To Must Be Above 0% And At Most ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} To as a % of the start level, such as 137.` });
+      else if (positive(row.lower) && !(row.upper > row.lower)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} To Must Be Above From`, fix: `Swap ${rowName(i)}'s From and To, or raise its To.` });
+      if (row.participation != null && !Number.isFinite(row.participation)) errors.push({ field: f("participation"), code: "row-participation", message: `${rowName(i)} Participation Is Blank`, fix: "Type a participation, such as 100%, or press Fill From Coupon." });
     } else if (row.kind === "slope") {
-      if (!(Number.isFinite(row.lower) && row.lower >= 0 && row.lower < MAX_LEVEL)) errors.push({ field: f("lower"), code: "row-range", message: `${rowName(i)} Lower Must Be From 0% To Below ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} Lower, such as 0.` });
-      if (row.upper != null && !(Number.isFinite(row.upper) && row.upper <= MAX_LEVEL)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} Upper Must Be At Most ${MAX_LEVEL}%, Or Blank For No Limit`, fix: `Enter ${rowName(i)} Upper, or clear it.` });
-      else if (row.upper != null && Number.isFinite(row.lower) && !(row.upper > row.lower)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} Upper Must Be Above Lower`, fix: `Swap ${rowName(i)}'s Lower and Upper, or clear the Upper for no limit.` });
-      if (!Number.isFinite(row.slope)) errors.push({ field: f("slope"), code: "row-slope", message: `${rowName(i)} Slope Is Blank`, fix: "Type the slope, such as 1.6." });
+      if (!(Number.isFinite(row.lower) && row.lower >= 0 && row.lower < MAX_LEVEL)) errors.push({ field: f("lower"), code: "row-range", message: `${rowName(i)} From Must Be From 0% To Below ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} From, such as 0.` });
+      if (row.upper != null && !(Number.isFinite(row.upper) && row.upper <= MAX_LEVEL)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} To Must Be At Most ${MAX_LEVEL}%, Or Blank For No Limit`, fix: `Enter ${rowName(i)} To, or clear it.` });
+      else if (row.upper != null && Number.isFinite(row.lower) && !(row.upper > row.lower)) errors.push({ field: f("upper"), code: "row-range", message: `${rowName(i)} To Must Be Above From`, fix: `Swap ${rowName(i)}'s From and To, or clear the To for no limit.` });
+      if (!Number.isFinite(row.slope)) errors.push({ field: f("slope"), code: "row-slope", message: `${rowName(i)} Slope Is Blank`, fix: "Type the slope, such as 160%." });
     } else {
-      if (!(positive(row.level) && row.level <= MAX_LEVEL)) errors.push({ field: f("level"), code: "row-range", message: `${rowName(i)} Level Must Be Above 0% And At Most ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} Level, such as 85.` });
-      if (!positive(row.band)) errors.push({ field: f("band"), code: "row-range", message: `${rowName(i)} Band Must Be Above 0 Points`, fix: "Enter the band, such as 1." });
-      else if (positive(row.level) && !(row.level - row.band > 0)) errors.push({ field: f("band"), code: "row-range", message: `${rowName(i)} Band Must End Above 0%`, fix: `Make ${rowName(i)}'s Band smaller than its Level.` });
-      if (!Number.isFinite(row.size)) errors.push({ field: f("size"), code: "row-size", message: `${rowName(i)} Size Is Blank`, fix: "Type the drop, such as 0.24 for 15% protection at 1.6 decay." });
+      if (!(positive(row.level) && row.level <= MAX_LEVEL)) errors.push({ field: f("level"), code: "row-range", message: `${rowName(i)} At Must Be Above 0% And At Most ${MAX_LEVEL}%`, fix: `Enter ${rowName(i)} At, such as 85.` });
+      if (!positive(row.band)) errors.push({ field: f("band"), code: "row-range", message: `${rowName(i)} Width Must Be Above 0%`, fix: "Enter the width, such as 1%." });
+      else if (positive(row.level) && !(row.level - row.band > 0)) errors.push({ field: f("band"), code: "row-range", message: `${rowName(i)} Width Must End Above 0%`, fix: `Make ${rowName(i)}'s Width smaller than its At level.` });
+      if (!Number.isFinite(row.size)) errors.push({ field: f("size"), code: "row-size", message: `${rowName(i)} Jump Is Blank`, fix: "Type the jump, such as 24% for 15% protection at a slope of 160%." });
     }
   });
   if (blanks.length > 1) {

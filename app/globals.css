@@ -1324,6 +1324,16 @@ main:has(.inputs-page),
   padding-right: 1.75rem;
 }
 
+/* A Payoff Terms cell names itself at its left: From, To, At, Width, Participation, Slope, Jump, or From Coupon. */
+.field-prefix {
+  color: var(--ar-muted);
+  font-weight: 600;
+}
+
+.inputs-card input.has-prefix {
+  padding-left: calc(var(--space-3) + var(--prefix-room) + var(--space-2));
+}
+
 /*
  * The "i" before a field, a column or a step: components/ui/info-popover.tsx. A small control like every other, a faint neutral
  * fill in a 1 px ring, with an italic i. On touch screens and narrow windows the button is a 44 px target, the ring drawn at its
@@ -1412,11 +1422,45 @@ main:has(.inputs-page),
   gap: var(--space-1);
 }
 
-.payoff-row.strike-head > .inputs-col-head:nth-child(n + 3),
 .position-row.strike-head > .inputs-col-head:nth-child(2),
 .position-row.strike-head > .inputs-col-head:nth-child(3),
 .position-row.strike-head > .inputs-col-head:nth-child(6) {
   justify-content: flex-end;
+}
+
+/* Payoff Terms: Range names the row's two levels, so its heading spans both. */
+.payoff-range-head {
+  grid-column: span 2;
+}
+
+/* The line under the payoff rows: what they pay at their top against the Coupon, and Fill From Coupon when they differ. */
+.payoff-coupon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ar-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-caption);
+}
+
+.payoff-coupon p {
+  margin: 0;
+  color: var(--ar-ink);
+}
+
+.payoff-coupon--ok {
+  border-color: rgb(5 150 105 / 0.4);
+}
+
+.payoff-coupon--off {
+  border-color: rgb(var(--accent-rgb) / 0.4);
+}
+
+.payoff-coupon--off p {
+  color: var(--accent);
 }
 
 /*

@@ -9,7 +9,7 @@ import { snapExpiry } from "@/lib/engine/schedule";
 import type { HedgeInputs, MarketData, PricingInputs, PricingParams, Underlying, VolSurface } from "@/lib/engine/types";
 import { forwardMarket, normalizeVolSurface } from "@/lib/engine/vol-surface";
 import { blankInputs, isPriceable, type DeskInputs } from "@/lib/inputs/draft";
-import { addPosition, addRow, positionsFromDraft, setRow, type RowKind } from "@/lib/inputs/positions";
+import { addPosition, addRow, couponRow, positionsFromDraft, setRow, type RowKind } from "@/lib/inputs/positions";
 import { numberFieldRules } from "@/lib/validation/inputRules";
 
 import blankFill from "../fixtures/blank-valid-fill.json";
@@ -34,16 +34,15 @@ export function mockDefaultInputs(): HedgeInputs {
 
 /**
  * Blank Inputs after typing blank-valid-fill.json, the way the page takes each entry: percent fields are typed as % and stored
- * as decimals; a value of "click" presses that button (Add Spread, From Coupon, Positions From Payoff).
+ * as decimals; a value of "click" presses that button (Add Spread, Fill From Coupon, Positions From Payoff).
  */
 export function blankFillInputs(fill = blankFill.fill as Array<[string, string]>): DeskInputs & PricingInputs {
   let d: DeskInputs = blankInputs();
   for (const [testId, text] of fill) {
     if (text === "click") {
       const kind = /^payoff-add-(spread|slope|step)$/.exec(testId);
-      const fromCoupon = /^payoff-(\d+)-from-coupon$/.exec(testId);
       if (kind) d = { ...d, payoffRows: addRow(d.payoffRows, kind[1] as RowKind, "blank") };
-      else if (fromCoupon) d = { ...d, payoffRows: setRow(d.payoffRows, Number(fromCoupon[1]), { participation: null }) };
+      else if (testId === "payoff-fill-from-coupon") d = { ...d, payoffRows: setRow(d.payoffRows, couponRow(d.payoffRows), { participation: null }) };
       else if (testId === "positions-add") d = { ...d, positions: addPosition(d.positions, "blank") };
       else if (testId === "positions-from-payoff") d = { ...d, positions: positionsFromDraft(d) ?? d.positions };
       else throw new Error(`No button ${testId}`);

@@ -216,7 +216,7 @@ The Inputs page has eight steps, in this order. Each step opens once the one bef
 
 #### Coupon
 
-- **What It Is:** The headline return the client gets on top of their money back when the index does well enough. It is optional: a Spread left as From Coupon takes whatever the other rows leave of it.
+- **What It Is:** The headline return the client gets on top of their money back when the index does well enough. It is optional: a Spread set From Coupon, with Fill From Coupon under the rows, takes whatever the other rows leave of it.
 - **Example:** Coupon 102.5% means the client gets back their money plus 102.5% if the target is met: in Default Values, if the index ends at 137% of the Start Level or higher.
 - **Typical Value:** 102.5% in Default Values; blank when every Spread has its own participation.
 - **App Limits:** From -100% To 1000%, or blank.
@@ -409,45 +409,38 @@ Any number of rows, up to 100, in any order and independent of the positions. Ea
 
 #### Spread, Slope Or Step
 
-- **What It Is:** A Spread pays a set amount spread across a range of levels. A Slope adds a steady rise or fall across a range. A Step is a sudden jump at one level.
-- **Example:** Spread 125% To 127% at 1: the client gains 2% as the index goes from 125% to 127% of the Start Level.
-- **Typical Value:** A new row in Default Values: a Spread from 100% to 110% at 1, a Slope from 0% to 85% at 1, or a Step at 85% with a Size of 24%.
+- **What It Is:** A Spread pays a set amount across a range of levels. A Slope adds a steady rise or fall across a range. A Step is a sudden jump at one level.
+- **Example:** Spread From 125% To 127% at a Participation of 100%: the client gains 2% as the index goes from 125% to 127% of the Start Level.
+- **Typical Value:** A new row in Default Values: a Spread from 100% to 110% at 100%, a Slope from 0% to 85% at 100%, or a Step at 85%, 1% wide, with a Jump of 24%.
 - **App Limits:** Spread, Slope or Step.
 - **If You Raise Or Lower It:** Changing the kind keeps what the row pays where it can, and moves its bends.
 
-#### Lower % Or Level %
+#### Range
 
-- **What It Is:** Where a Spread or a Slope starts, as a % of the Start Level. For a Step, the Level % is where the jump happens.
-- **Example:** A Spread with Lower 125% starts paying once the index passes 125% of the Start Level.
-- **Typical Value:** In Default Values, 125% for the first Spread and 85% for the Step.
-- **App Limits:** Above 0% To 500% of the Start Level; a Slope may start at 0%.
-- **If You Raise Or Lower It:** Moving it moves a bend of the payoff, and the position at that bend.
+- **What It Is:** Where the row acts, as % of the Start Level. A Spread or a Slope runs From one level To another; a Slope left without a To runs with No Limit. A Step jumps At one level, spread over a Width of % points just below it.
+- **Example:** A Step At 85% with a Width of 1% moves the return between 84% and 85%.
+- **Typical Value:** In Default Values, From 125% To 127% for the first Spread, and At 85% with a Width of 1% for the Step.
+- **App Limits:** Above 0% To 500% of the Start Level; a Slope may start at 0%; To above From; a Width above 0% that ends above 0%.
+- **If You Raise Or Lower It:** Moving a level moves a bend of the payoff, and the position at that bend. A narrower Width makes a Step sharper and needs more units at its two ends.
+- **Tip:** A common mistake: the Width is in % points of the Start Level, 1% for one point, not in index points.
 
-#### Upper % Or Band
+#### Amount
 
-- **What It Is:** Where a Spread or a Slope stops, as a % of the Start Level; a Slope left blank runs with No Limit. For a Step, the Band is how many % points below the Level the jump is spread across.
-- **Example:** A Step at 85% with a Band of 1 drops the return between 85% and 84%.
-- **Typical Value:** A Band of 1.
-- **App Limits:** Above the Lower, at most 500%. A Band above 0 that ends above 0%.
-- **If You Raise Or Lower It:** A narrower Band makes the jump sharper, and needs more units of each option at its two ends.
-- **Tip:** A common mistake: the Band is in % points, 1 for 1%, not in index points.
-
-#### Participation, Slope Or Size
-
-- **What It Is:** How much the row pays. Participation is the gain per point inside a Spread, or From Coupon to take what is left of the Coupon. Slope is the gain or loss per point. Size is the jump of a Step, in %.
-- **Example:** Participation 1 across 125% to 127% pays 2%. A Slope of 1.6 below 85% loses 1.6% for every point the index falls. A Size of 24% at 85% is a 24% drop.
-- **Typical Value:** In Default Values, Participation 1, a Slope of 1 and a Size of 24%.
-- **App Limits:** From -100 To 100 for a Participation or a Slope; From -10000% To 10000% for a Size.
-- **If You Raise Or Lower It:** A bigger number pays the client more, so the book buys more options and the Inbuilt falls.
-- **Tip:** A common mistake: the Size is the jump, not the level it falls to. 24% is a fall from 0% to −24%.
+- **What It Is:** How much the row pays, as % of the index's move. Participation is the client's share of the rise inside a Spread; From Coupon in its place means the Spread takes whatever the Coupon leaves after the other rows, worked out so the rows pay the Coupon at the Spread's top; Fill From Coupon under the rows sets it. Slope is the gain or loss for each % the index moves. Jump is how far a Step moves the return.
+- **Example:** A Participation of 100% across 125% to 127% pays 2%. A Slope of 160% below 85% loses 1.6% for every 1% the index falls. A Jump of 24% at 85% is a 24% drop just below 85%.
+- **Typical Value:** In Default Values, a Participation of 100%, a Slope of 100% and a Jump of 24%.
+- **App Limits:** From -100 To 100 for a Participation or a Slope; From -10000% To 10000% for a Jump.
+- **If You Raise Or Lower It:** A bigger amount pays the client more, so the book buys more options and the Inbuilt falls.
+- **Tip:** Typing a participation over From Coupon makes it the row's own. A common mistake: the Jump is the size of the move, not the level it falls to; 24% is a fall from 0% to −24%.
 
 #### Pays
 
-- **What It Is:** What a Spread or a Step adds to the client's return across its whole range.
-- **Example:** Spread 127% To 137% From Coupon pays 100.5%: the 102.5% Coupon less the 2% the Spread below it pays.
-- **Typical Value:** Calculated from the row.
-- **App Limits:** Read only; a Slope shows -.
+- **What It Is:** What the row adds to the client's return across its range, read out from the Start Level: a row above 100% as the index rises through it, a row below 100% as it falls through it.
+- **Example:** Spread 127% To 137% From Coupon pays 100.5%: the 102.5% Coupon less the 2% the Spread below it pays. The Step at 85% pays −24%: the client loses 24% as the index falls past 85%.
+- **Typical Value:** A Spread pays its participation times its width, a Slope its slope times its width, a Step its jump.
+- **App Limits:** Read only; a Slope with No Limit shows No Limit.
 - **If You Raise Or Lower It:** It follows the row's own numbers.
+- **Tip:** The line under the rows adds them up at their top and checks them against the Coupon.
 
 #### Payoff Anchor
 
@@ -497,24 +490,16 @@ Any number of rows, up to 100, in any order and independent of the positions. Ea
 - **App Limits:** Read only.
 - **If You Raise Or Lower It:** A level above 10% of the Start Level is warned: the client could lose everything before a 90% fall.
 
-#### Residual Futures
-
-- **What It Is:** Any rise or fall the positions leave above the top bend, which nothing in the book would hold. It must read 0.
-- **Example:** 0: the book is complete. 1: add a Call at the top bend or a Futures position.
-- **Typical Value:** 0.
-- **App Limits:** Read only, and it must be 0.
-- **If You Raise Or Lower It:** Anything but 0 stops Run Simulation until a Call or a Futures position holds it.
-
 > [!IMPORTANT]
 > **For The Desk: The Three Kinds Of Row**
 >
 > | Row | What It Pays | Kinks | Default Values |
 > |---|---|---|---|
-> | Spread | Its Participation times its width, Upper less Lower, in % points; participation from −100 to 100, negative for a give-back, or From Coupon for one Spread | One at each end | 100% to 110% at 1 |
-> | Slope | Its slope from Lower to Upper exactly; a blank Upper is an uncapped rise or fall | One at each end | 0% to 85% at 1 |
-> | Step | A jump of Size at Level, spread over Band points below it, of either sign | Two, at Level and at Level less Band: a digital | 85%, 1, 24% |
+> | Spread | Its Participation times its width, To less From, in % points; a participation from −10,000% to 10,000%, negative for a give-back, or From Coupon for one Spread | One at each end | From 100% to 110% at 100% |
+> | Slope | Its Slope from From to To exactly; a blank To is an uncapped rise or fall | One at each end | From 0% to 85% at 100% |
+> | Step | A Jump at its At level, spread over its Width of % points below it, of either sign | Two, at At and at At less Width: a digital | At 85%, Width 1%, Jump 24% |
 >
-> The Kinks line under the fields lists each level where the slope changes and the units it needs: the quantity of the position there. Cash Part is the goal seek's target.
+> The line under the rows adds them up at their top against the Coupon. The Kinks line under the fields lists each level where the slope changes and the units it needs: the quantity of the position there. Cash Part is the goal seek's target. A Slope of 100% is one unit of slope: the return moves 1% for each 1% the index moves.
 
 ## 6 Rates
 
@@ -784,20 +769,20 @@ Think of the payoff as a line on a chart. Across the bottom is where the index e
 
 | Range | Rows Active | Slope |
 |---|---|---|
-| 0% To 70% | Slope 1.6 and Slope −1 | 0.6 |
-| 70% To 84% | Slope 1.6 | 1.6 |
-| 84% To 85% | Slope 1.6 and the Step: 24% over a 1 point band is 24 | 25.6 |
-| 85% To 125% | None | 0 |
-| 125% To 127% | Spread at 1 | 1 |
-| 127% To 137% | Spread From Coupon: 102.5% less 2%, over 10%, is 10.05 | 10.05 |
-| Above 137% | None | 0 |
+| 0% To 70% | Slope 160% and Slope −100% | 60% |
+| 70% To 84% | Slope 160% | 160% |
+| 84% To 85% | Slope 160% and the Step: a Jump of 24% over a Width of 1% is 2,400% | 2,560% |
+| 85% To 125% | None | 0% |
+| 125% To 127% | Spread at a Participation of 100% | 100% |
+| 127% To 137% | Spread From Coupon: 102.5% less 2%, over 10%, is 1,005% | 1,005% |
+| Above 137% | None | 0% |
 
-Worked through for the default Accelerator, the slope above less the slope below at each end: 70% Buys 1.6 − 0.6 = 1; 84% Buys 25.6 − 1.6 = 24; 85% Sells 25.6; 125% Buys 1; 127% Buys 10.05 − 1 = 9.05; 137% Sells 10.05. Above 137% the slope is 0, so no futures are left.
+Worked through for the default Accelerator, the slope above less the slope below at each end, where 100% of slope is one unit: 70% Buys 160% − 60% = 1 unit; 84% Buys 2,560% − 160% = 24 units; 85% Sells 25.6; 125% Buys 1; 127% Buys 1,005% − 100% = 9.05 units; 137% Sells 10.05. Above 137% the slope is 0, so no futures are left.
 
 > [!IMPORTANT]
 > **For The Desk: The Rules In Full**
 >
-> 1. Each row adds a slope over its range. A Slope adds its slope. A Spread adds its participation; in the book it is spread over the rupee strikes of its ends, so its pay is exact. A Step adds Size over its band of Band points below Level: a digital.
+> 1. Each row adds a slope over its range. A Slope adds its slope. A Spread adds its participation; in the book it is spread over the rupee strikes of its ends, so its pay is exact. A Step adds its Jump over its Width of % points below its At level: a digital.
 > 2. The slopes add up on every range between row ends. The Payoff Anchor fixes the height: the return at 100%, or on the plateau above every row.
 > 3. A kink is a level where the total slope changes. The units there are the slope above less the slope below: Buy when positive, Sell when negative.
 > 4. A Put and a Call both change the slope by +1 per unit across their strike, so either can sit at a kink. A Call where the payoff wants a Put carries its parity futures and pays as the Put; a Put and a Call at one strike split the units so no futures are left.
@@ -806,15 +791,15 @@ Worked through for the default Accelerator, the slope above less the slope below
 
 ### The Default Accelerator, Row By Row
 
-2% from 125% to 127%, the rest of the 102.5% Coupon to 137%; 15% protection, 1.6 below 85%, 0.6 below 70%. Cash Part 102.50%, Return Range 102.50% To −90.00%, Level Of A 100% Loss Never, Residual Futures 0.
+2% from 125% to 127%, the rest of the 102.5% Coupon to 137%; 15% protection, a slope of 160% below 85% and 60% below 70%. Cash Part 102.50%, Return Range 102.50% To −90.00%, Level Of A 100% Loss Never, and no futures left over.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Spread 125% To 127%, Participation 1 |
-| Row 2 | Spread 127% To 137%, Participation From Coupon |
-| Row 3 | Step At 85%, Band 1, Size 24% |
-| Row 4 | Slope 0% To 85%, Slope 1.6 |
-| Row 5 | Slope 0% To 70%, Slope -1 |
+| Row 1 | Spread From 125% To 127%, Participation 100% |
+| Row 2 | Spread From 127% To 137%, Participation From Coupon |
+| Row 3 | Step At 85%, Width 1%, Jump 24% |
+| Row 4 | Slope From 0% To 85%, Slope 160% |
+| Row 5 | Slope From 0% To 70%, Slope -100% |
 
 Anchor: Return At Start Level 0%. Coupon: 102.5%.
 
@@ -850,11 +835,11 @@ Positions: Futures At 100%: Buy 1 · Put At 95%: Buy 1 · Put At 85%: Sell 1 · 
 ## How To Replicate Any Option Structure
 
 1. **Draw It.** Draw the payoff at maturity against the final level, as % of the start level.
-2. **Cut It Into Pieces.** Break it into straight pieces. A piece between two levels is a Slope; a piece that pays a fixed amount over a range is a Spread; a jump is a Step with a small Band.
+2. **Cut It Into Pieces.** Break it into straight pieces. A piece between two levels is a Slope; a piece that pays a fixed amount over a range is a Spread; a jump is a Step with a small Width.
 3. **Fix Its Height.** Set the Payoff Anchor to the return at 100%, or to the return on the top plateau when that is what the term sheet states.
-4. **Leave The Coupon's Rest.** Leave one Spread From Coupon if the term sheet states the Coupon and not that Spread's participation.
+4. **Leave The Coupon's Rest.** If the term sheet states the Coupon and not one Spread's participation, leave that Participation blank and press Fill From Coupon: the cell then reads From Coupon.
 5. **Check It.** Check the Kinks, Return Range, Protection and Level Of A 100% Loss against the term sheet.
-6. **Build The Book.** Press Positions From Payoff, or type the positions you want: any Puts, Calls or Futures at the kinks. Residual Futures must read 0.
+6. **Build The Book.** Press Positions From Payoff, or type the positions you want: any Puts, Calls or Futures at the kinks. No Residual Futures warning may show under the rows.
 7. **Price It.** Run Simulation.
 
 > [!IMPORTANT]
@@ -873,35 +858,35 @@ Each story starts with what the client wants, then shows what is typed on the In
 ### Capital Protected Call, Capped At 30%
 
 - **The Client Wants:** A careful client wants their money safe whatever happens, and a share in the market's rise, up to 30% over the term.
-- **So We Enter:** Spread 100% To 130%, Participation 1. Payoff Anchor: Return At Start Level 0%.
+- **So We Enter:** Spread From 100% To 130%, Participation 100%. Payoff Anchor: Return At Start Level 0%.
 - **The Hedging Sheet Builds:** 2 kinks, so Positions From Payoff makes: Put At 130%: Sell 1 · Put At 100%: Buy 1.
 - **Result:** The client never gets back less than their money, and gains one for one with the index up to a 30% rise. At 80%, 0% · At 100%, 0% · At 115%, 15% · At 130%, 30% · At 150%, 30%.
 
 ### Bonus Certificate At Maturity
 
 - **The Client Wants:** A client who expects the market to hold up wants a sure 20% unless the index falls a long way, and all of the rise above 120%.
-- **So We Enter:** Slope 120% To No Limit, Slope 1; Step At 70%, Band 1, Size 50%; Slope 0% To 70%, Slope 1. Payoff Anchor: Return At Start Level 20%.
+- **So We Enter:** Slope From 120% To No Limit, Slope 100%; Step At 70%, Width 1%, Jump 50%; Slope From 0% To 70%, Slope 100%. Payoff Anchor: Return At Start Level 20%.
 - **The Hedging Sheet Builds:** 3 kinks, so Positions From Payoff makes: Put At 120%: Buy 1 · Put At 70%: Sell 51 · Put At 69%: Buy 50 · Futures At 100%: Buy 1.
 - **Result:** At least 20% while the index ends at 70% or higher, the rise one for one above 120%, and the fall one for one below 70%. At 60%, -40% · At 70%, 20% · At 100%, 20% · At 120%, 20% · At 150%, 50%.
 
 ### Range Bound: 8% Between 90% And 110%
 
 - **The Client Wants:** A client who expects a calm market wants 8% if the index ends close to where it started, and their money back whatever happens.
-- **So We Enter:** Step At 90%, Band 1, Size 8%; Step At 110%, Band 1, Size -8%. Payoff Anchor: Return At Start Level 8%.
+- **So We Enter:** Step At 90%, Width 1%, Jump 8%; Step At 110%, Width 1%, Jump -8%. Payoff Anchor: Return At Start Level 8%.
 - **The Hedging Sheet Builds:** 4 kinks, so Positions From Payoff makes: Put At 110%: Buy 8 · Put At 109%: Sell 8 · Put At 90%: Sell 8 · Put At 89%: Buy 8.
 - **Result:** 8% if the index ends from 90% to just below 110%, and their money back anywhere else. At 80%, 0% · At 90%, 8% · At 100%, 8% · At 110%, 0% · At 130%, 0%.
 
 ### Airbag
 
 - **The Client Wants:** A client happy to take some risk wants the rise up to 50%, and a cushion if the market falls: no loss down to 80%, and a softer loss below it.
-- **So We Enter:** Spread 100% To 150%, Participation 1; Slope 0% To 80%, Slope 1.25. Payoff Anchor: Return At Start Level 0%.
+- **So We Enter:** Spread From 100% To 150%, Participation 100%; Slope From 0% To 80%, Slope 125%. Payoff Anchor: Return At Start Level 0%.
 - **The Hedging Sheet Builds:** 3 kinks, so Positions From Payoff makes: Put At 150%: Sell 1 · Put At 100%: Buy 1 · Put At 80%: Sell 1.25.
 - **Result:** One for one up to a 50% gain, no loss down to 80%, and below 80% a loss of the final level over 80%, less 1. At 40%, -50% · At 80%, 0% · At 100%, 0% · At 150%, 50% · At 170%, 50%.
 
 ### Twin Win At Maturity, 70% Barrier
 
 - **The Client Wants:** A client who expects a big move but cannot say which way wants to gain from a rise or a fall, so long as the index does not end below 70%.
-- **So We Enter:** Slope 70% To 100%, Slope -1; Slope 100% To No Limit, Slope 1; Step At 70%, Band 1, Size 60%; Slope 0% To 70%, Slope 1. Payoff Anchor: Return At Start Level 0%.
+- **So We Enter:** Slope From 70% To 100%, Slope -100%; Slope From 100% To No Limit, Slope 100%; Step At 70%, Width 1%, Jump 60%; Slope From 0% To 70%, Slope 100%. Payoff Anchor: Return At Start Level 0%.
 - **The Hedging Sheet Builds:** 3 kinks, so Positions From Payoff makes: Put At 100%: Buy 2 · Put At 70%: Sell 62 · Put At 69%: Buy 60 · Futures At 100%: Buy 1.
 - **Result:** The size of the move, up or down, while the index ends at 70% or higher; below 70%, the fall one for one. At 60%, -40% · At 70%, 30% · At 90%, 10% · At 100%, 0% · At 130%, 30%.
 
@@ -915,7 +900,7 @@ More products the desk may be asked for, at a start level of 10,000. Each is tes
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Slope 100% To No Limit, Slope 0.8 |
+| Row 1 | Slope From 100% To No Limit, Slope 80% |
 
 Anchor: Return At Start Level 0%.
 
@@ -933,8 +918,8 @@ A 10% coupon; below 70% at maturity the client also takes the whole fall.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Step At 70%, Band 1, Size 30% |
-| Row 2 | Slope 0% To 70%, Slope 1 |
+| Row 1 | Step At 70%, Width 1%, Jump 30% |
+| Row 2 | Slope From 0% To 70%, Slope 100% |
 
 Anchor: Return At Start Level 10%.
 
@@ -952,9 +937,9 @@ Positions: Put At 70%: Sell 31 · Put At 69%: Buy 30.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Step At 100%, Band 1, Size 5% |
-| Row 2 | Step At 110%, Band 1, Size 5% |
-| Row 3 | Step At 120%, Band 1, Size 5% |
+| Row 1 | Step At 100%, Width 1%, Jump 5% |
+| Row 2 | Step At 110%, Width 1%, Jump 5% |
+| Row 3 | Step At 120%, Width 1%, Jump 5% |
 
 Anchor: Return At Start Level 5%.
 
@@ -972,7 +957,7 @@ Positions: Put At 120%: Sell 5 · Put At 119%: Buy 5 · Put At 110%: Sell 5 · P
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Slope 0% To 90%, Slope -1.5 |
+| Row 1 | Slope From 0% To 90%, Slope -150% |
 
 Anchor: Return At Start Level 2%.
 
@@ -990,8 +975,8 @@ At most a 10% loss; 0.7 times the rise, no cap.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Slope 90% To 100%, Slope 1 |
-| Row 2 | Slope 100% To No Limit, Slope 0.7 |
+| Row 1 | Slope From 90% To 100%, Slope 100% |
+| Row 2 | Slope From 100% To No Limit, Slope 70% |
 
 Anchor: Return At Start Level 0%.
 
@@ -1018,11 +1003,11 @@ The six products the desk priced before the app, each as Payoff Terms rows at it
 
 ### 3 Yr Protected Call, 23-Jun-2020
 
-40% on the plateau above 107%; below it the return falls 1.6 per point to a 100% loss at 19.5%.
+40% on the plateau above 107%; below it a Slope of 160%, the return falling 1.6% for each 1% the index falls, to a 100% loss at 19.5%.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Slope 19.5% To 107%, Slope 1.6 |
+| Row 1 | Slope From 19.5% To 107%, Slope 160% |
 
 Anchor: Return On The Top Plateau 40%.
 
@@ -1040,11 +1025,11 @@ Positions: Put At 107%: Sell 1.6 · Put At 19.5%: Buy 1.6.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Spread 100% To 113%, Participation 1 |
-| Row 2 | Spread 113% To 121%, Participation From Coupon |
-| Row 3 | Step At 80%, Band 2, Size 24% |
-| Row 4 | Slope 0% To 80%, Slope 1.2 |
-| Row 5 | Slope 0% To 16.6667%, Slope -1.2 |
+| Row 1 | Spread From 100% To 113%, Participation 100% |
+| Row 2 | Spread From 113% To 121%, Participation From Coupon |
+| Row 3 | Step At 80%, Width 2%, Jump 24% |
+| Row 4 | Slope From 0% To 80%, Slope 120% |
+| Row 5 | Slope From 0% To 16.6667%, Slope -120% |
 
 Anchor: Return At Start Level 0%. Coupon: 60%.
 
@@ -1062,11 +1047,11 @@ A 0.01% first Spread, so the second takes the 50% Coupon from 100.01% to 111%; 2
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Spread 100% To 100.01%, Participation 1 |
-| Row 2 | Spread 100.01% To 111%, Participation From Coupon |
-| Row 3 | Step At 80%, Band 2, Size 22% |
-| Row 4 | Slope 0% To 80%, Slope 1.1 |
-| Row 5 | Slope 0% To 9.0909%, Slope -1.1 |
+| Row 1 | Spread From 100% To 100.01%, Participation 100% |
+| Row 2 | Spread From 100.01% To 111%, Participation From Coupon |
+| Row 3 | Step At 80%, Width 2%, Jump 22% |
+| Row 4 | Slope From 0% To 80%, Slope 110% |
+| Row 5 | Slope From 0% To 9.0909%, Slope -110% |
 
 Anchor: Return At Start Level 0%. Coupon: 50%.
 
@@ -1084,7 +1069,7 @@ Portfolio insurance: 4.4 times the fall from 100% to 80%, so 88% at 80% and belo
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Slope 80% To 100%, Slope -4.4 |
+| Row 1 | Slope From 80% To 100%, Slope -440% |
 
 Anchor: Return At Start Level 0%.
 
@@ -1102,12 +1087,12 @@ Positions: Put At 100%: Buy 4.4 · Put At 80%: Sell 4.4.
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Spread 106% To 110%, Participation 1 |
-| Row 2 | Spread 110% To 112%, Participation From Coupon |
-| Row 3 | Step At 80%, Band 2, Size 25% |
-| Row 4 | Slope 0% To 80%, Slope 1.25 |
-| Row 5 | Slope 0% To 70%, Slope -1 |
-| Row 6 | Spread 135% To 140%, Participation -6 |
+| Row 1 | Spread From 106% To 110%, Participation 100% |
+| Row 2 | Spread From 110% To 112%, Participation From Coupon |
+| Row 3 | Step At 80%, Width 2%, Jump 25% |
+| Row 4 | Slope From 0% To 80%, Slope 125% |
+| Row 5 | Slope From 0% To 70%, Slope -100% |
+| Row 6 | Spread From 135% To 140%, Participation -600% |
 
 Anchor: Return At Start Level 0%. Coupon: 59%.
 
@@ -1125,12 +1110,12 @@ Positions: Call At 140%: Buy 6 · Call At 135%: Sell 6 · Put At 112%: Sell 27.5
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Spread 100% To 113%, Participation 1.5 |
-| Row 2 | Spread 113% To 116%, Participation 13.5 |
-| Row 3 | Step At 85%, Band 2, Size 21% |
-| Row 4 | Slope 0% To 85%, Slope 1.4 |
-| Row 5 | Slope 0% To 28.5714%, Slope -1.4 |
-| Row 6 | Slope 160% To No Limit, Slope 1 |
+| Row 1 | Spread From 100% To 113%, Participation 150% |
+| Row 2 | Spread From 113% To 116%, Participation 1350% |
+| Row 3 | Step At 85%, Width 2%, Jump 21% |
+| Row 4 | Slope From 0% To 85%, Slope 140% |
+| Row 5 | Slope From 0% To 28.5714%, Slope -140% |
+| Row 6 | Slope From 160% To No Limit, Slope 100% |
 
 Anchor: Return At Start Level 0%.
 
@@ -1148,12 +1133,12 @@ Positions: Call At 160%: Buy 1 · Put At 116%: Sell 13.5 · Put At 113%: Buy 12 
 
 | Row | Payoff Terms |
 |---|---|
-| Row 1 | Spread 100% To 108%, Participation 1 |
-| Row 2 | Spread 108% To 110%, Participation 32 |
-| Row 3 | Step At 80%, Band 2, Size 28% |
-| Row 4 | Slope 0% To 80%, Slope 1.4 |
-| Row 5 | Slope 0% To 28.5714%, Slope -1.4 |
-| Row 6 | Slope 145% To 300%, Slope -1 |
+| Row 1 | Spread From 100% To 108%, Participation 100% |
+| Row 2 | Spread From 108% To 110%, Participation 3200% |
+| Row 3 | Step At 80%, Width 2%, Jump 28% |
+| Row 4 | Slope From 0% To 80%, Slope 140% |
+| Row 5 | Slope From 0% To 28.5714%, Slope -140% |
+| Row 6 | Slope From 145% To 300%, Slope -100% |
 
 Anchor: Return At Start Level 0%.
 
@@ -1172,7 +1157,6 @@ Positions: Call At 300%: Buy 1 · Call At 145%: Sell 1 · Put At 110%: Sell 32 �
 ## Glossary
 
 - **Annual Volatility:** The Daily Volatility on a yearly scale: daily times the square root of 365.
-- **Band:** How many % points below its Level a Step's jump is spread across.
 - **Bid And Offer:** The two prices of the market: the Bid is what a buyer pays, so the price the desk can sell at; the Offer is what a seller asks, so the price the desk can buy at.
 - **Call:** An option that pays when the index ends above its strike: the rise past the strike, per unit.
 - **Cash Part:** The part of the payoff paid in cash at maturity rather than by the options; the pots must grow to it.
@@ -1208,13 +1192,13 @@ Positions: Call At 300%: Buy 1 · Call At 145%: Sell 1 · Put At 110%: Sell 32 �
 - **Put:** An option that pays when the index ends below its strike: the fall past the strike, per unit.
 - **Rate Curve:** Interest rates for each length of time, read for each option's expiry.
 - **Reference Price:** The index level the volatility surface was marked at; its columns are % of this price.
-- **Residual Futures:** Any rise or fall the positions leave above the top kink. It must be 0.
+- **Residual Futures:** Any rise or fall the positions leave above the top kink. It must be 0; a warning under the rows shows it when it is not.
 - **Rho:** How much the book's value moves when interest rates rise 1%.
 - **Slope:** A payoff row that adds a steady rise or fall across a range; also, how steep the payoff is.
 - **Spot:** Today's level of the index: its last close.
 - **Spread:** A payoff row that pays a set amount across a range of levels.
 - **Start Level:** The index level that counts as 100%: the spot plus the uplift, rounded.
-- **Step:** A payoff row that jumps by its Size at one level: a digital.
+- **Step:** A payoff row that jumps by its Jump at one level: a digital.
 - **Stress Test:** A sudden fall of the index, sized by the Shock Sigmas and Shock Days, used to set the hedge's margin.
 - **Strike:** The level where an option starts to pay, as a % of the Start Level or in points.
 - **Tenor:** How long the product lives, in days.
@@ -1224,6 +1208,7 @@ Positions: Call At 300%: Buy 1 · Call At 145%: Sell 1 · Put At 110%: Sell 32 �
 - **Vega Hedge:** The option the desk trades on day one so the book's vega is balanced.
 - **Volatility:** How much the index swings. More volatility makes options dearer.
 - **Volatility Surface:** A grid of volatilities by expiry and strike; each option reads its own from it.
+- **Width:** How many % points below its At level a Step's jump is spread across: 1% for one point.
 
 ## Questions People Ask
 
@@ -1277,13 +1262,14 @@ Anyone can read it. Uploading or editing it, or saving the Surface Parameters, n
 
 ## Common Mistakes
 
-- Typing a Step's Size as the level it falls to: Size is the jump, such as 24% for a drop from 0% to −24%.
-- Typing the band in rupee points: Band is in % points of the start level, 1 for 1%.
+- Typing a Step's Jump as the level it falls to: the Jump is the move, such as 24% for a drop from 0% to −24%.
+- Typing the Width in rupee points: the Width is in % points of the start level, 1% for one point.
+- Typing a Participation or a Slope as a multiple: they are %, so one for one is 100%, not 1.
 - Two Spreads From Coupon: only one Spread can take the Coupon's rest.
 - A Coupon the rows cannot pay: it is raised or lowered to what the payoff pays, with a note.
 - A payoff that keeps rising with no Call or Futures above it: add a Call at the top kink or press Positions From Payoff.
 - Two automatic Puts, or two automatic Calls, at one strike: merge them.
-- A Slope's Upper left at 85% when the slope should run without limit: clear Upper for No Limit.
+- A Slope's To left at 85% when the slope should run without limit: clear To for No Limit.
 - Expecting the order of the rows to matter: it does not; the rows add up.
 - Typing the Notional in rupees: it is in crore, so ₹100 crore is 100.
 
@@ -1316,8 +1302,8 @@ A value that breaks a rule is corrected when you leave the field, to the nearest
 | A Valuation Date after today | Today | Moved To Today, 28-Oct-2026 |
 | An expiry off its month's last expiry weekday, or out of order | The nearest valid expiry | Moved After Expiry 1, 25-Apr-2030 |
 | A Tenor short of the last expiry | The days to it | Raised To Reach Expiry 6, 1,737 |
-| A row's Upper at or below its Lower | One point above the Lower | Raised Above Lower, 128.000% |
-| A Step's Band past its Level | One point below the Level | Lowered Below The Level, 84.00 |
+| A row's To at or below its From | One point above the From | Raised Above Lower, 128.000% |
+| A Step's Width past its At level | One point below the At level | Lowered Below The Level, 84.00% |
 | A row under one rupee point wide | One point wide | Widened To One Point, 100.0094% |
 | A Coupon the rows cannot pay | What the payoff pays, or just above what the other rows pay | Set To What The Payoff Pays, 82.000% |
 | A Buy Or Sell against the payoff | The side the payoff needs | Set To Sell, The Payoff Needs It |

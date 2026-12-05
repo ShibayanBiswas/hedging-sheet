@@ -110,16 +110,16 @@ describe("payoff rows keep their pair in order", () => {
   });
 
   it("a Step's band ends above 0%: a band at or past its level is lowered below it, a level at its band raised above it", () => {
-    expect(fix("payoffRows.2.band", 90)).toEqual({ value: 84, note: "Lowered Below The Level, 84.00" });
-    expect(fix("payoffRows.2.band", 0)).toEqual({ value: 1, note: "Set To The Default, 1.00" });
-    expect(fix("payoffRows.2.level", 0.5)).toEqual({ value: 2, note: "Raised Above The Band, 2.000%" });
+    expect(fix("payoffRows.2.band", 90)).toEqual({ value: 84, note: "Lowered Below The Level, 84.00%" });
+    expect(fix("payoffRows.2.band", 0)).toEqual({ value: 1, note: "Set To The Default, 1.00%" });
+    expect(fix("payoffRows.2.level", 0.5)).toEqual({ value: 2, note: "Raised Above The Width, 2.000%" });
   });
 
   it("a Slope's levels, slope, a participation and the anchor are held to their ranges", () => {
     expect(fix("payoffRows.3.upper", 0)).toEqual({ value: 100, note: "Set To The Default, 100.000%" });
     expect(fix("payoffRows.3.lower", -5)).toEqual({ value: 0, note: "Raised To The Minimum, 0.000%" });
-    expect(fix("payoffRows.3.slope", 200)).toEqual({ value: 100, note: "Lowered To The Maximum, 100.00" });
-    expect(fix("payoffRows.0.participation", -150)).toEqual({ value: -100, note: "Raised To The Minimum, -100.00" });
+    expect(fix("payoffRows.3.slope", 200)).toEqual({ value: 100, note: "Lowered To The Maximum, 10,000.000%" });
+    expect(fix("payoffRows.0.participation", -150)).toEqual({ value: -100, note: "Raised To The Minimum, -10,000.000%" });
     expect(fix("payoffAnchor.value", -2)).toEqual({ value: -1, note: "Raised To The Minimum, -100.000%" });
     // A give-back takes a negative participation: that is in range.
     expect(fix("payoffRows.0.participation", -6)).toBeNull();
@@ -211,7 +211,7 @@ describe("Run Simulation corrects what is left", () => {
       valuationDate: "Moved To Today, 28-Oct-2026",
       coupon: "Raised Above What The Other Rows Pay, 2.001%",
       "positions.2.percent": "Made Positive, 125.000%",
-      "payoffRows.2.band": "Set To The Default, 1.00",
+      "payoffRows.2.band": "Set To The Default, 1.00%",
     });
   });
 

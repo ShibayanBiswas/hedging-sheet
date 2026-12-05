@@ -111,27 +111,32 @@ export type NumberFieldRule = {
 const rowName = (i: number) => `Row ${i + 1}`;
 const positionName = (i: number) => `Position ${i + 1}`;
 
-/** The number fields of a payoff row: [field, label, rule], in the row's order. */
+/**
+ * The number fields of a payoff row: [field, label, rule], in the row's order, named as the row's cells name them: From, To and
+ * Participation or Slope; At, Width and Jump. Participation, Slope and Jump are typed as % of the index's move, so their ranges
+ * read in %; the stored multiples are the engine's.
+ */
 function rowFields(row: DeskRow, i: number): Array<[string, string, { min: number; max: number; minInclusive?: boolean; percent?: boolean }]> {
   const f = (k: string) => `payoffRows.${i}.${k}`;
+  const rate = { ...RATE_RULE, percent: true };
   if (row.kind === "spread") {
-    const out: Array<[string, string, { min: number; max: number; minInclusive?: boolean }]> = [
-      [f("lower"), `${rowName(i)} Lower %`, LEVEL_RULE],
-      [f("upper"), `${rowName(i)} Upper %`, LEVEL_RULE],
+    const out: Array<[string, string, { min: number; max: number; minInclusive?: boolean; percent?: boolean }]> = [
+      [f("lower"), `${rowName(i)} From %`, LEVEL_RULE],
+      [f("upper"), `${rowName(i)} To %`, LEVEL_RULE],
     ];
-    if (row.participation !== null) out.push([f("participation"), `${rowName(i)} Participation`, RATE_RULE]);
+    if (row.participation !== null) out.push([f("participation"), `${rowName(i)} Participation %`, rate]);
     return out;
   }
   if (row.kind === "slope") {
-    const out: Array<[string, string, { min: number; max: number; minInclusive?: boolean }]> = [[f("lower"), `${rowName(i)} Lower %`, { ...LEVEL_RULE, minInclusive: true }]];
-    if (row.upper !== null) out.push([f("upper"), `${rowName(i)} Upper %`, LEVEL_RULE]);
-    out.push([f("slope"), `${rowName(i)} Slope`, RATE_RULE]);
+    const out: Array<[string, string, { min: number; max: number; minInclusive?: boolean; percent?: boolean }]> = [[f("lower"), `${rowName(i)} From %`, { ...LEVEL_RULE, minInclusive: true }]];
+    if (row.upper !== null) out.push([f("upper"), `${rowName(i)} To %`, LEVEL_RULE]);
+    out.push([f("slope"), `${rowName(i)} Slope %`, rate]);
     return out;
   }
   return [
-    [f("level"), `${rowName(i)} Level %`, LEVEL_RULE],
-    [f("band"), `${rowName(i)} Band In Points`, BAND_RULE],
-    [f("size"), `${rowName(i)} Size`, { ...RATE_RULE, percent: true }],
+    [f("level"), `${rowName(i)} At %`, LEVEL_RULE],
+    [f("band"), `${rowName(i)} Width %`, BAND_RULE],
+    [f("size"), `${rowName(i)} Jump %`, rate],
   ];
 }
 
@@ -281,6 +286,9 @@ export const INLINE_ONLY_CODES = new Set([
   "anchor",
 ]);
 
+/** A payoff row's fields as its cells name them. */
+const ROW_FIELD_NAMES: Record<string, string> = { lower: "From %", upper: "To %", level: "At %", band: "Width %", participation: "Participation %", slope: "Slope %", size: "Jump %" };
+
 /** Engine issue fields mapped to input keys. */
 function mapEngineField(field: string): { field: string; section: InputSection; label: string } {
   const position = /^positions\.(\d+)\.(\w+)$/.exec(field);
@@ -289,7 +297,7 @@ function mapEngineField(field: string): { field: string; section: InputSection; 
     return { field, section: "Option Positions", label: `${positionName(Number(position[1]))} ${names[position[2]!] ?? position[2]}` };
   }
   const row = /^payoffRows\.(\d+)\.(\w+)$/.exec(field);
-  if (row) return { field, section: "Payoff Terms", label: `${rowName(Number(row[1]))} ${row[2]![0]!.toUpperCase()}${row[2]!.slice(1)}` };
+  if (row) return { field, section: "Payoff Terms", label: `${rowName(Number(row[1]))} ${ROW_FIELD_NAMES[row[2]!] ?? row[2]}` };
   const expiry = /^expiryDates\.(\d+)$/.exec(field);
   if (expiry) return { field, section: "Observation Expiries", label: `Expiry ${Number(expiry[1]) + 1}` };
   const map: Record<string, { section: InputSection; label: string; field?: string }> = {

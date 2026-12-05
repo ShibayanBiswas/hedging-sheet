@@ -87,7 +87,7 @@ describe("the owner's pasted example", () => {
   it("names a bad entry inline: a row's Upper under its Lower, and a blank slope", () => {
     const d = example();
     const upper = validateDeskInputs({ ...d, payoffRows: setRow(d.payoffRows, 0, { upper: 120 }) }, { today: "2026-11-29" });
-    expect(upper.find((e) => e.field === "payoffRows.0.upper")?.message).toBe("Row 1 Upper Must Be Above Lower");
+    expect(upper.find((e) => e.field === "payoffRows.0.upper")?.message).toBe("Row 1 To Must Be Above From");
     const blank = validateDeskInputs({ ...d, payoffRows: setRow(d.payoffRows, 3, { slope: NaN }) }, { today: "2026-11-29" });
     expect(blank.find((e) => e.field === "payoffRows.3.slope")?.kind).toBe("required");
   });

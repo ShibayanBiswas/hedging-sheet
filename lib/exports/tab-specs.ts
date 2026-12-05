@@ -2,14 +2,13 @@ import { formatDate, isValidYmd } from "@/lib/engine/dates";
 import { annualVolFromDaily } from "@/lib/engine/volatility";
 import { rateCapSellingForward } from "@/lib/engine/rates";
 import { EXPIRY_WEEKDAY, medianExpiryIndex, WEEKDAY_NAMES } from "@/lib/engine/schedule";
-import { spreadAmount } from "@/lib/engine/payoff";
 import { rupeeStrike } from "@/lib/engine/structure";
 import type { HedgingResult, MarketData } from "@/lib/engine/types";
 import { DEEP_MONEYNESS, isReferencePrice, pricingRowForMonth, referencePriceForUnderlying, withReferencePrices } from "@/lib/engine/vol-surface";
 import { fullDigits } from "@/lib/format";
 import { inputHash } from "@/lib/input-hash";
 import { draftOf, underlyingName, type DeskInputs, type DeskPosition } from "@/lib/inputs/draft";
-import { draftCurve, draftStart, draftUnits, payoffDigest } from "@/lib/inputs/positions";
+import { draftCurve, draftStart, draftUnits, payoffDigest, rowPays } from "@/lib/inputs/positions";
 import { atlasInsights, atlasOutputs, atlasStages, type VolHistory } from "@/lib/logic-atlas";
 import { NOT_USED, outputTables, type AnySpec, type CellValue, type KeyValueSpec, type TableSpec } from "@/lib/tables";
 import { UNDERLYINGS } from "@/lib/underlyings";
@@ -140,14 +139,14 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
       id: "inputs-payoff",
       title: "5 Payoff Terms",
       note: rows.length
-        ? "Each row adds a slope over its range, as % of the start level, and the rows add up. A Spread and a Step spread their amount over the rupee width; a Slope's slope is exact."
+        ? "Each row adds a slope over its range, as % of the start level, and the rows add up. Participation, Slope and Jump are % of the index's move: 100% is one for one. Pays is what a row adds, read out from the Start Level. A Spread and a Step spread their amount over the rupee width; a Slope's slope is exact."
         : "No payoff rows: the option positions are the product, each with its quantity typed.",
       columns: [
         { key: "row", label: "Row", kind: "text" },
         { key: "kind", label: "Kind", kind: "text" },
-        { key: "from", label: "Lower % Or Level %", kind: "number", digits: 4 },
-        { key: "to", label: "Upper % Or Band", kind: "number", digits: 4 },
-        { key: "rate", label: "Participation, Slope Or Size", kind: "number", digits: 4 },
+        { key: "from", label: "From % Or At %", kind: "number", digits: 4 },
+        { key: "to", label: "To % Or Width %", kind: "number", digits: 4 },
+        { key: "rate", label: "Participation, Slope Or Jump", kind: "percent", digits: 2 },
         { key: "pays", label: "Pays", kind: "percent", digits: 3 },
       ],
       rows: rows.map((r, j) => {
@@ -158,7 +157,7 @@ function inputsSpecs(i: DeskInputs, history?: VolHistory | null): AnySpec[] {
           from: num(r.kind === "step" ? r.level : r.lower),
           to: r.kind === "spread" ? num(r.upper) : r.kind === "slope" ? (r.upper == null ? null : num(r.upper)) : num(r.band),
           rate: r.kind === "spread" ? num(resolved?.kind === "spread" ? resolved.participation : (r.participation ?? NaN)) : r.kind === "slope" ? num(r.slope) : num(r.size),
-          pays: resolved?.kind === "spread" ? num(spreadAmount(resolved)) : resolved?.kind === "step" ? num(-resolved.size) : null,
+          pays: resolved ? num(rowPays(resolved)) : null,
         };
       }),
     },

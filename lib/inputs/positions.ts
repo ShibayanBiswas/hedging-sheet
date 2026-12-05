@@ -100,6 +100,30 @@ export function draftCurve(inputs: DeskInputs): PayoffCurve | null {
   return compilePayoff(inputs.payoffRows, anchor, inputs.coupon, Number.isFinite(start) ? start : 1e6, Number.isFinite(start) ? inputs.roundRupeeStrikes : false);
 }
 
+/**
+ * What a row adds to the client's return across its range, read out from the Start Level: a row above 100% as the index rises
+ * through it, a row at or below 100% as the index falls through it. A Spread pays its participation times its width, a Slope its
+ * slope times its width, a Step its jump. NaN for a Slope with No Limit, or a row not yet filled.
+ */
+export function rowPays(row: PayoffRow): number {
+  if (row.kind === "step") return row.level <= 100 ? -row.size : row.size;
+  if (row.upper == null) return NaN;
+  const amount = ((row.upper - row.lower) / 100) * (row.kind === "spread" ? (row.participation ?? NaN) : row.slope);
+  return row.upper <= 100 ? -amount : amount;
+}
+
+/**
+ * The Spread that Fill From Coupon gives the Coupon's rest to: the highest one whose participation is still blank, else the
+ * highest that pays upward, as the Coupon is checked at the top of that one. -1 when there is none.
+ */
+export function couponRow(rows: DeskRow[]): number {
+  const spreads = rows.flatMap((r, i) => (r.kind === "spread" ? [{ r, i }] : []));
+  const top = (list: typeof spreads) => list.reduce((best, x) => (best < 0 || x.r.upper > (rows[best] as Extract<DeskRow, { kind: "spread" }>).upper ? x.i : best), -1);
+  const blank = spreads.filter((x) => x.r.participation !== null && !Number.isFinite(x.r.participation));
+  if (blank.length) return top(blank);
+  return top(spreads.filter((x) => x.r.participation === null || x.r.participation > 0));
+}
+
 /** Each position's units as the table shows them, once every row and each position's strike and type are in. */
 export function draftUnits(inputs: DeskInputs): PositionUnits | null {
   const curve = draftCurve(inputs);

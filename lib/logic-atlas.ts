@@ -66,7 +66,8 @@ export function expiryRuleText(u: Underlying | ""): string {
 /** The payoff in a sentence: the coupon and where it is reached, the protection, and the decay below it when there is one. */
 function payoffWords(coupon: number, target: number, protection: number | null, leverage: number | null): string {
   const guard = protection != null && protection > 0 ? `, is protected down to -${pct(protection)}` : "";
-  const decay = leverage != null ? `, and loses at a decay of ${num(leverage)} below it` : "";
+  // The decay as a %, as Payoff Terms types a Slope: 160% loses 1.6% for each 1% the index falls.
+  const decay = leverage != null ? `, and loses ${pct(leverage, 0)} of each further fall below it` : "";
   return `The client gets the ${pct(coupon)} coupon at or above a ${pct(target)} rise${guard}${decay}.`;
 }
 

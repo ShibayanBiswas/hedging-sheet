@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { Calendar, Minus, Plus } from "lucide-react";
 
@@ -124,6 +124,8 @@ export function NumberInput({
   kind = "number",
   digits: digitsProp,
   suffix,
+  prefix,
+  prefixTestId,
   disabled,
   testId,
   id,
@@ -152,6 +154,9 @@ export function NumberInput({
   kind?: NumberKind;
   digits?: number;
   suffix?: string;
+  /** A short name inside the field at its left, such as From or Width, so each cell of a table row names itself. */
+  prefix?: string;
+  prefixTestId?: string;
   disabled?: boolean;
   testId?: string;
   id?: string;
@@ -186,6 +191,8 @@ export function NumberInput({
         disabled={disabled}
         placeholder={placeholder}
         value={draft}
+        // The name at the left keeps its room: about half the field's font size a letter.
+        style={prefix ? ({ "--prefix-room": `${prefix.length / 2}em` } as CSSProperties) : undefined}
         aria-invalid={bad || invalid || pending != null || undefined}
         onFocus={() => setFocused(true)}
         onKeyDown={(e) => {
@@ -233,10 +240,16 @@ export function NumberInput({
           "input-glow h-9 w-full rounded-xl border border-[color:var(--ar-border)] bg-[color:var(--ar-input-bg)] px-3 font-ui text-body tabular-nums outline-none focus:border-gold",
           PLACEHOLDER,
           suffix && "pr-12",
+          prefix && "has-prefix",
           (bad || invalid || pending) && "border-rose-500 ring-2 ring-rose-400/60 focus:border-rose-500",
           disabled && "cursor-not-allowed opacity-60",
         )}
       />
+      {prefix ? (
+        <span className="field-prefix pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-ui text-caption" data-testid={prefixTestId} aria-hidden>
+          {prefix}
+        </span>
+      ) : null}
       {suffix ? (
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-ui text-caption font-bold tracking-wide text-gold-dark">
           {suffix}

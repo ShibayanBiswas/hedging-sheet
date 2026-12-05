@@ -75,7 +75,7 @@
     ],
     [
       "input-payoffRows-0-participation",
-      "1"
+      "100"
     ],
     [
       "payoff-add-spread",
@@ -90,7 +90,7 @@
       "137"
     ],
     [
-      "payoff-1-from-coupon",
+      "payoff-fill-from-coupon",
       "click"
     ],
     [
@@ -123,7 +123,7 @@
     ],
     [
       "input-payoffRows-3-slope",
-      "1.6"
+      "160"
     ],
     [
       "payoff-add-slope",
@@ -139,7 +139,7 @@
     ],
     [
       "input-payoffRows-4-slope",
-      "-1"
+      "-100"
     ],
     [
       "input-payoffAnchor-value",

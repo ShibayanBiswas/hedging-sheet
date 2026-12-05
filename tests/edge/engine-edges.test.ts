@@ -256,7 +256,7 @@ describe("Edge · Rates And Terms", () => {
   it("A Coupon Below A 100% Loss And A Step Band Of 0 Are Reverted; A Coupon Of 0 Is A Product's Own", () => {
     expect(checkFieldEdit(desk(), "coupon", -2)?.message).toBe("Coupon must be at least -100% and at most 1000%.");
     expect(checkFieldEdit(desk(), "coupon", 0)).toBeNull();
-    expect(checkFieldEdit(desk(), "payoffRows.2.band", 0)?.message).toBe("Row 3 Band In Points must be above 0 and at most 500.");
+    expect(checkFieldEdit(desk(), "payoffRows.2.band", 0)?.message).toBe("Row 3 Width % must be above 0 and at most 500.");
   });
 });
 

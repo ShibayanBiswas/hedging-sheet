@@ -15,7 +15,7 @@ import { focusField } from "@/lib/validation/field-focus";
 import type { HelpKey } from "@/lib/manual/field-help";
 import { autoHedgeStrike, linkedPremiumRate } from "@/lib/engine/defaults";
 import { formatDate, isValidYmd } from "@/lib/engine/dates";
-import { MAX_PAYOFF_ROWS, MAX_POSITIONS, spreadAmount } from "@/lib/engine/payoff";
+import { MAX_PAYOFF_ROWS, MAX_POSITIONS } from "@/lib/engine/payoff";
 import { annualVolFromDaily, dailyVolFromAnnual } from "@/lib/engine/volatility";
 import { forwardSellRateForMonth } from "@/lib/engine/vol-surface";
 import { continuationMonths, EXPIRY_WEEKDAY, expiriesEvery, MAX_EXPIRIES, medianExpiryIndex, MIN_EXPIRIES, quarterlyExpiries, resizeList, WEEKDAY_NAMES } from "@/lib/engine/schedule";
@@ -28,8 +28,10 @@ import {
   addRow,
   draftCurve,
   draftStart,
+  couponRow,
   draftUnits,
   payoffDigest,
+  rowPays,
   positionsFromDraft,
   removePosition,
   moveRowUp,
@@ -357,41 +359,50 @@ const ANCHORS: Array<{ value: PayoffAnchor["kind"]; label: string }> = [
   { value: "start", label: "Return At Start Level" },
   { value: "plateau", label: "Return On The Top Plateau" },
 ];
-/** The Payoff Terms columns and the help behind each one's "i". */
+/** The Payoff Terms columns and the help behind each one's "i". Range spans the row's two levels. */
 const PAYOFF_COLUMNS: Array<[string, HelpKey]> = [
   ["Row", "row"],
   ["Kind", "kind"],
-  ["Lower % · Level %", "lower"],
-  ["Upper % · Band", "upper"],
-  ["Participation · Slope · Size", "rate"],
+  ["Range", "range"],
+  ["Amount", "amount"],
   ["Pays", "pays"],
 ];
+/** What each kind of row calls its three numbers, inside each cell and in its field names. */
+const ROW_NAMES: Record<RowKind, { from: string; to: string; amount: string }> = {
+  spread: { from: "From", to: "To", amount: "Participation" },
+  slope: { from: "From", to: "To", amount: "Slope" },
+  step: { from: "At", to: "Width", amount: "Jump" },
+};
 const isPayoffNote = (f: string) => /^(payoffRows|positions)\./.test(f);
 const isPositionNote = (f: string) => f.startsWith("positions.");
 
-/** One row cell's number: Lower, Upper, Level, Band, Participation, Slope or Size. */
+/**
+ * One row cell's number, named inside the cell: From, To, At, Width, Participation, Slope or Jump. Every number is a %: levels and
+ * the Width in % points of the Start Level, the Participation, Slope and Jump as % of the index's move, stored as the engine's
+ * multiples (100% is 1) by the field itself.
+ */
 function RowNumber({
   i,
   k,
-  label,
+  name,
   kind,
   digits,
-  suffix,
   blank,
   placeholder = "-",
   shown,
+  nameTestId,
 }: {
   i: number;
   k: string;
-  label: string;
+  name: string;
   kind?: "number" | "percent";
   digits?: number;
-  suffix?: string;
-  /** What a cleared field holds: NaN, or null for no limit or the Coupon's rest. */
+  /** What a cleared field holds: NaN, or null for No Limit. */
   blank?: number | null;
   placeholder?: string;
-  /** A calculated value shown, to `digits`, while the field holds none of its own. */
+  /** A value worked out from the Coupon, shown while the field holds none of its own. */
   shown?: number;
+  nameTestId?: string;
 }) {
   const { inputs, setInputs } = useDesk();
   const errorFor = useFieldError();
@@ -406,8 +417,10 @@ function RowNumber({
       fixed={value == null && shown != null}
       kind={kind}
       digits={digits}
-      suffix={suffix}
-      ariaLabel={`Row ${i + 1} ${label}`}
+      suffix="%"
+      prefix={name}
+      prefixTestId={nameTestId}
+      ariaLabel={`Row ${i + 1} ${name === "From Coupon" ? "Participation" : name} %`}
       testId={`input-payoffRows-${i}-${k}`}
       invalid={Boolean(errorFor(field))}
       placeholder={placeholder}
@@ -418,6 +431,56 @@ function RowNumber({
   );
 }
 
+/**
+ * The one line under the rows that says what the rows pay at their top and how that meets the Coupon: they match, a Spread takes
+ * what the Coupon leaves, or they differ, with Fill From Coupon to give the Coupon's rest to the top Spread.
+ */
+function CouponLine({ reach, derived, target }: { reach: number | null; derived: number; target: number }) {
+  const { inputs, setInputs, clearNotes } = useDesk();
+  const coupon = inputs.coupon;
+  const hasCoupon = Number.isFinite(coupon);
+  const blankTarget = target >= 0 && Number.isNaN((inputs.payoffRows[target] as { participation?: number | null }).participation);
+  let text: string;
+  let ok = false;
+  if (derived >= 0) {
+    ok = hasCoupon && reach != null;
+    text = hasCoupon ? `Rows Pay ${reach != null ? fmtPercent(reach) : "-"} · Coupon ${fmtPercent(coupon)}${ok ? " ✓" : ""} · Row ${derived + 1}'s Participation Is Set From The Coupon` : `Type The Coupon: Row ${derived + 1}'s Participation Is Set From It`;
+  } else if (blankTarget) {
+    text = `Row ${target + 1} Has No Participation Yet: Type One${hasCoupon ? ", Or Fill It From The Coupon" : ""}`;
+  } else if (reach == null) {
+    text = "Fill Every Row To See What The Rows Pay";
+  } else if (!hasCoupon) {
+    text = `Rows Pay ${fmtPercent(reach)} · No Coupon Typed`;
+  } else if (Math.abs(reach - coupon) <= 1e-9) {
+    ok = true;
+    text = `Rows Pay ${fmtPercent(reach)} · Coupon ${fmtPercent(coupon)} ✓`;
+  } else {
+    text = `Rows Pay ${fmtPercent(reach)} · Coupon ${fmtPercent(coupon)} · They Differ`;
+  }
+  const canFill = derived < 0 && target >= 0 && hasCoupon && !ok;
+  return (
+    <div className={cn("payoff-coupon", ok ? "payoff-coupon--ok" : derived < 0 && reach != null && hasCoupon && "payoff-coupon--off")}>
+      <p className="font-ui" data-testid="max-coupon" aria-live="polite">
+        {text}
+      </p>
+      {canFill ? (
+        <button
+          type="button"
+          className="btn-animated btn-motion btn-ghost btn-compact"
+          data-testid="payoff-fill-from-coupon"
+          title={`Set Row ${target + 1}'s Participation So The Rows Pay The Coupon`}
+          onClick={() => {
+            clearNotes(isPayoffNote);
+            setInputs((prev) => ({ payoffRows: setRow(prev.payoffRows, target, { participation: null }) }));
+          }}
+        >
+          <span className="relative z-10">Fill From Coupon</span>
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function PayoffTermsGroup({ open }: { open: number }) {
   const { mode, inputs, setInputs, notes, clearNotes } = useDesk();
   const errorFor = useFieldError();
@@ -425,6 +488,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
   const rows = inputs.payoffRows;
   const curve = draftCurve(inputs);
   const summary = payoffDigest(inputs);
+  const derived = rows.findIndex((r) => r.kind === "spread" && r.participation === null);
   const remove = (i: number) => {
     clearNotes(isPayoffNote);
     setInputs((prev) => ({ payoffRows: removeRow(prev.payoffRows, i) }));
@@ -434,11 +498,6 @@ function PayoffTermsGroup({ open }: { open: number }) {
       step={5}
       icon={LineChart}
       open={open}
-      rule={
-        <span className={cn("hs-chip inputs-card-rule", summary.mismatch && "hs-chip-maroon")} data-testid="max-coupon">
-          {rows.length ? `Pays ${summary.reach != null ? fmtPercent(summary.reach) : "-"}` : "No Payoff Rows"}
-        </span>
-      }
       actions={
         <>
           {ROW_KINDS.map(({ kind, label }) => (
@@ -467,7 +526,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
             <div className="inputs-table" role="table" aria-label="Payoff Rows" data-testid="payoff-rows-table">
               <div className="payoff-row strike-head" role="row">
                 {PAYOFF_COLUMNS.map(([h, help]) => (
-                  <span key={h} role="columnheader" aria-label={h} className="inputs-col-head">
+                  <span key={h} role="columnheader" aria-label={h} className={cn("inputs-col-head", h === "Range" && "payoff-range-head")}>
                     <InfoPopover field={help} name={h} testId={`info-${help}`} />
                     {h}
                   </span>
@@ -477,8 +536,9 @@ function PayoffTermsGroup({ open }: { open: number }) {
                 const fields = row.kind === "spread" ? ["lower", "upper", "participation"] : row.kind === "slope" ? ["lower", "upper", "slope"] : ["level", "band", "size"];
                 const error = fields.map((f) => errorFor(`payoffRows.${i}.${f}`)).find(Boolean) ?? null;
                 const resolved = curve?.rows[i];
-                const pays = resolved?.kind === "spread" ? spreadAmount(resolved) : resolved?.kind === "step" ? -resolved.size : NaN;
-                const derived = row.kind === "spread" && row.participation === null;
+                const pays = resolved ? rowPays(resolved) : NaN;
+                const names = ROW_NAMES[row.kind];
+                const fromCoupon = row.kind === "spread" && row.participation === null;
                 return (
                   <div key={i} role="row" data-testid={`payoff-row-${i}`} className={cn("payoff-row", error && "strike-row--error")}>
                     <span className="flex items-center justify-between gap-1 font-ui text-body font-bold text-ink" role="cell">
@@ -520,69 +580,35 @@ function PayoffTermsGroup({ open }: { open: number }) {
                         }}
                       />
                     </span>
-                    {row.kind === "spread" ? (
-                      <>
-                        <span role="cell">
-                          <RowNumber i={i} k="lower" label="Lower %" digits={4} suffix="%" />
-                        </span>
-                        <span role="cell">
-                          <RowNumber i={i} k="upper" label="Upper %" digits={4} suffix="%" />
-                        </span>
-                        <span className="flex items-center gap-1" role="cell">
-                          <span className="min-w-0 flex-1">
-                            {/* From the Coupon it shows the calculated rate; typing one makes it the row's own. */}
-                            <RowNumber
-                              i={i}
-                              k="participation"
-                              label="Participation"
-                              digits={4}
-                              blank={NaN}
-                              placeholder={derived ? "Coupon" : "-"}
-                              shown={derived && resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? resolved.participation : undefined}
-                            />
-                          </span>
-                          {derived ? (
-                            <StatusTag edited={false} testId={`payoff-${i}-participation-status`} />
-                          ) : (
-                            <button
-                              type="button"
-                              className="glass-control inline-flex h-9 shrink-0 items-center justify-center rounded-xl px-2 font-ui text-caption font-semibold"
-                              title="Take The Participation From The Coupon"
-                              data-testid={`payoff-${i}-from-coupon`}
-                              onClick={() => setInputs((prev) => ({ payoffRows: setRow(prev.payoffRows, i, { participation: null }) }))}
-                            >
-                              From Coupon
-                            </button>
-                          )}
-                        </span>
-                      </>
-                    ) : row.kind === "slope" ? (
-                      <>
-                        <span role="cell">
-                          <RowNumber i={i} k="lower" label="Lower %" digits={4} suffix="%" />
-                        </span>
-                        <span role="cell">
-                          <RowNumber i={i} k="upper" label="Upper %" digits={4} suffix="%" blank={null} placeholder="No Limit" />
-                        </span>
-                        <span role="cell">
-                          <RowNumber i={i} k="slope" label="Slope" digits={4} />
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span role="cell">
-                          <RowNumber i={i} k="level" label="Level %" digits={4} suffix="%" />
-                        </span>
-                        <span role="cell">
-                          <RowNumber i={i} k="band" label="Band In Points" digits={4} />
-                        </span>
-                        <span role="cell">
-                          <RowNumber i={i} k="size" label="Size" kind="percent" suffix="%" />
-                        </span>
-                      </>
-                    )}
+                    <span role="cell">
+                      <RowNumber i={i} k={row.kind === "step" ? "level" : "lower"} name={names.from} digits={4} />
+                    </span>
+                    <span role="cell">
+                      {row.kind === "slope" ? (
+                        <RowNumber i={i} k="upper" name={names.to} digits={4} blank={null} placeholder="No Limit" />
+                      ) : (
+                        <RowNumber i={i} k={row.kind === "step" ? "band" : "upper"} name={names.to} digits={row.kind === "step" ? 2 : 4} />
+                      )}
+                    </span>
+                    <span role="cell">
+                      {row.kind === "spread" ? (
+                        // Set from the Coupon, the cell says so and shows the participation worked out; typing one makes it the row's own.
+                        <RowNumber
+                          i={i}
+                          k="participation"
+                          name={fromCoupon ? "From Coupon" : names.amount}
+                          nameTestId={fromCoupon ? `payoff-${i}-participation-status` : undefined}
+                          kind="percent"
+                          digits={2}
+                          blank={NaN}
+                          shown={fromCoupon && resolved?.kind === "spread" && Number.isFinite(resolved.participation) ? resolved.participation : undefined}
+                        />
+                      ) : (
+                        <RowNumber i={i} k={row.kind === "slope" ? "slope" : "size"} name={names.amount} kind="percent" digits={2} />
+                      )}
+                    </span>
                     <output className="inputs-readonly inputs-num" role="cell" data-testid={`payoff-pays-${i}`}>
-                      {row.kind === "slope" ? "-" : Number.isFinite(pays) ? fmtPercent(pays, 3) : "-"}
+                      {row.kind === "slope" && row.upper === null ? "No Limit" : Number.isFinite(pays) ? fmtPercent(pays, 3) : "-"}
                     </output>
                     {fields.map((f) => (
                       <FieldNote key={f} note={notes[`payoffRows.${i}.${f}`]} testId={noteTestId(`payoffRows.${i}.${f}`)} className="strike-row-note" />
@@ -597,6 +623,7 @@ function PayoffTermsGroup({ open }: { open: number }) {
               })}
             </div>
           </div>
+          <CouponLine reach={summary.reach} derived={derived} target={couponRow(rows)} />
         </div>
       ) : (
         <p className="inputs-slim-row mt-2" data-testid="payoff-empty">
@@ -646,17 +673,17 @@ function PayoffTermsGroup({ open }: { open: number }) {
             {summary.lossLevel != null ? `${fmtNumber(summary.lossLevel, 2)}%` : "Never"}
           </output>
         </FieldRow>
-        <FieldRow label="Residual Futures" info="residualFutures">
-          <output className="inputs-readonly inputs-num" data-testid="payoff-residual">
-            {summary.residual != null ? fmtNumber(summary.residual, 4) : "-"}
-          </output>
-        </FieldRow>
       </div>
       <p className="hint mt-2 font-ui" data-testid="payoff-kinks">
         {summary.kinks.length
-          ? `Kinks, Where A Position Is Needed: ${summary.kinks.map((k) => `${fmtNumber(k.level, 4)}% ${k.units < 0 ? "Sell" : "Buy"} ${fmtNumber(Math.abs(k.units), 4)}`).join(" · ")}`
-          : "Every row adds a slope over its range, as % of the start level, and the rows add up. A Spread and a Step spread their amount over the rupee width; a Slope's slope is exact."}
+          ? `Kinks, Where A Position Is Needed: ${summary.kinks.map((k) => `${fmtNumber(k.level, 4)}% ${k.units < 0 ? "Sell" : "Buy"} ${fmtNumber(Math.abs(k.units), 4)} Units`).join(" · ")}`
+          : "No Kinks Yet: Fill Every Row To See Where The Payoff Bends."}
       </p>
+      {summary.residual != null && Math.abs(summary.residual) > 1e-9 ? (
+        <p className="hs-warning mt-2 font-ui" data-testid="payoff-residual" role="status">
+          {`The Positions Leave ${fmtNumber(summary.residual, 4)} Units Of Rise Above The Top Kink: Add A Call At The Top Kink Or A Futures Position`}
+        </p>
+      ) : null}
     </Group>
   );
 }
@@ -951,10 +978,10 @@ function OptionPositionsGroup({ open }: { open: number }) {
       <BulkEditDialog<DeskPosition>
         open={bulk}
         title="Bulk Edit Positions"
-        hint={`Paste 1 to ${MAX_POSITIONS} positions from a sheet, in any order: Level %, then Put, Call or Futures, then Buy or Sell, then the Quantity. Leave Buy Or Sell and the Quantity out to follow the payoff.`}
+        hint={`Paste 1 to ${MAX_POSITIONS} positions from a sheet, in any order: Level %, then Put, Call or Futures, then Buy or Sell, then the Quantity in units, 1 for one unit per Start Level of notional. Leave Buy Or Sell and the Quantity out to follow the payoff.`}
         placeholder={"137\tPut\tSell\n127\tPut\n125\tPut\tBuy\t1"}
         initialText={positionText(positions)}
-        columns={["Level %", "Type", "Buy Or Sell", "Quantity"]}
+        columns={["Level %", "Type", "Buy Or Sell", "Quantity In Units"]}
         parse={parsePositionPaste}
         render={(p) => [`${p.percent}%`, p.type === "C" ? "Call" : p.type === "F" ? "Futures" : "Put", p.side === "B" ? "Buy" : p.side === "S" ? "Sell" : "Follows Payoff", p.quantity == null ? "Follows Payoff" : fmtNumber(p.quantity, 4)]}
         onApply={(rows) => {

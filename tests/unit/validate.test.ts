@@ -24,7 +24,7 @@ const rowsWith = (d: DeskInputs, i: number, patch: Record<string, number | null>
  */
 const fieldCases = invalid.cases.filter((c) => Object.keys(c.patch).every((k) => k in base));
 const payoffCases: Array<{ name: string; patch: Partial<DeskInputs>; field: string; label: string; message: string }> = [
-  { name: "a spread whose Upper is not above its Lower", patch: { payoffRows: rowsWith(base, 0, { upper: 120 }) }, field: "payoffRows.0.upper", label: "Row 1 Upper", message: "Must Be Above Lower" },
+  { name: "a spread whose To is not above its From", patch: { payoffRows: rowsWith(base, 0, { upper: 120 }) }, field: "payoffRows.0.upper", label: "Row 1 To %", message: "Must Be Above From" },
   { name: "a typed top participation that falls short of the Coupon", patch: { payoffRows: rowsWith(base, 1, { participation: 5 }) }, field: "coupon", label: "Coupon", message: "Cannot Be Reached" },
   { name: "a position at a strike of zero", patch: { positions: base.positions.map((p, i) => (i === 0 ? { ...p, percent: 0 } : p)) }, field: "positions.0.percent", label: "Position 1 Strike %", message: "above 0" },
   { name: "a side against the payoff", patch: { positions: base.positions.map((p, i) => (i === 1 ? { ...p, side: "S" as const } : p)) }, field: "positions.1.side", label: "Position 2 Buy Or Sell", message: "Must Be A Buy" },
@@ -123,13 +123,13 @@ describe("Blank Inputs suite, unit level", () => {
     expect(errorsFor({ valuationDate: TODAY })).toEqual([]);
   });
 
-  it("B4.1 a row whose Upper is not above its Lower names the row, for every Spread and Slope", () => {
+  it("B4.1 a row whose To is not above its From names the row, for every Spread and Slope", () => {
     for (const i of [0, 1, 3, 4]) {
       const row = filled.payoffRows[i]!;
       // A Spread's Upper down to its Lower; a Slope from 0% takes its Lower up to its Upper instead, an Upper of 0% being out of range.
       const patch: Record<string, number | null> = row.kind === "spread" ? { upper: row.lower } : row.kind === "slope" ? { lower: row.upper } : {};
       const hit = errorsFor({ payoffRows: rowsWith(filled, i, patch) }).find((e) => e.field === `payoffRows.${i}.upper`);
-      expect(hit?.message, `row ${i + 1}`).toBe(`Row ${i + 1} Upper Must Be Above Lower`);
+      expect(hit?.message, `row ${i + 1}`).toBe(`Row ${i + 1} To Must Be Above From`);
       expect(hit?.code).toBe("row-range");
     }
   });

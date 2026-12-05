@@ -78,9 +78,9 @@ const lvl = (x: number) => `${+x.toFixed(4)}%`;
 
 /** A payoff row in words, as it is typed on the Inputs page. */
 function rowText(r: PayoffRow): string {
-  if (r.kind === "spread") return `Spread ${lvl(r.lower)} To ${lvl(r.upper)}, Participation ${r.participation == null ? "From Coupon" : num(r.participation)}`;
-  if (r.kind === "slope") return `Slope ${lvl(r.lower)} To ${r.upper == null ? "No Limit" : lvl(r.upper)}, Slope ${num(r.slope)}`;
-  return `Step At ${lvl(r.level)}, Band ${num(r.band)}, Size ${pct(r.size, 3)}`;
+  if (r.kind === "spread") return `Spread From ${lvl(r.lower)} To ${lvl(r.upper)}, Participation ${r.participation == null ? "From Coupon" : pct(r.participation, 4)}`;
+  if (r.kind === "slope") return `Slope From ${lvl(r.lower)} To ${r.upper == null ? "No Limit" : lvl(r.upper)}, Slope ${pct(r.slope, 4)}`;
+  return `Step At ${lvl(r.level)}, Width ${lvl(r.band)}, Jump ${pct(r.size, 3)}`;
 }
 
 const anchorText = (a: PayoffAnchor) => `${a.kind === "plateau" ? "Return On The Top Plateau" : "Return At Start Level"} ${pct(a.value, 3)}`;
@@ -146,7 +146,7 @@ const futures = (side: "B" | "S", quantity: number): OptionPosition => ({ percen
 export const WORKBOOK_EXAMPLES: ManualExample[] = [
   {
     title: "3 Yr Protected Call, 23-Jun-2020",
-    summary: "40% on the plateau above 107%; below it the return falls 1.6 per point to a 100% loss at 19.5%.",
+    summary: "40% on the plateau above 107%; below it a Slope of 160%, the return falling 1.6% for each 1% the index falls, to a 100% loss at 19.5%.",
     rows: [{ kind: "slope", lower: 19.5, upper: 107, slope: 1.6 }],
     anchor: { kind: "plateau", value: 0.4 },
     start: 10500,
@@ -237,7 +237,7 @@ export const WORKBOOK_EXAMPLES: ManualExample[] = [
 /** The owner's pasted panel of 29 Nov 2026: G0's rows. */
 export const OWNER_EXAMPLE: ManualExample = {
   title: "The Default Accelerator, Row By Row",
-  summary: "2% from 125% to 127%, the rest of the 102.5% Coupon to 137%; 15% protection, 1.6 below 85%, 0.6 below 70%. Cash Part 102.50%, Return Range 102.50% To −90.00%, Level Of A 100% Loss Never, Residual Futures 0.",
+  summary: "2% from 125% to 127%, the rest of the 102.5% Coupon to 137%; 15% protection, a slope of 160% below 85% and 60% below 70%. Cash Part 102.50%, Return Range 102.50% To −90.00%, Level Of A 100% Loss Never, and no futures left over.",
   rows: [
     { kind: "spread", lower: 125, upper: 127, participation: 1 },
     { kind: "spread", lower: 127, upper: 137, participation: null },
@@ -574,12 +574,12 @@ export const MANUAL: ManualSection[] = [
             kind: "table",
             head: ["Row", "What It Pays", "Kinks", "Default Values"],
             rows: [
-              ["Spread", "Its Participation times its width, Upper less Lower, in % points; participation from −100 to 100, negative for a give-back, or From Coupon for one Spread", "One at each end", "100% to 110% at 1"],
-              ["Slope", "Its slope from Lower to Upper exactly; a blank Upper is an uncapped rise or fall", "One at each end", "0% to 85% at 1"],
-              ["Step", "A jump of Size at Level, spread over Band points below it, of either sign", "Two, at Level and at Level less Band: a digital", "85%, 1, 24%"],
+              ["Spread", "Its Participation times its width, To less From, in % points; a participation from −10,000% to 10,000%, negative for a give-back, or From Coupon for one Spread", "One at each end", "From 100% to 110% at 100%"],
+              ["Slope", "Its Slope from From to To exactly; a blank To is an uncapped rise or fall", "One at each end", "From 0% to 85% at 100%"],
+              ["Step", "A Jump at its At level, spread over its Width of % points below it, of either sign", "Two, at At and at At less Width: a digital", "At 85%, Width 1%, Jump 24%"],
             ],
           },
-          { kind: "p", text: "The Kinks line under the fields lists each level where the slope changes and the units it needs: the quantity of the position there. Cash Part is the goal seek's target." },
+          { kind: "p", text: "The line under the rows adds them up at their top against the Coupon. The Kinks line under the fields lists each level where the slope changes and the units it needs: the quantity of the position there. Cash Part is the goal seek's target. A Slope of 100% is one unit of slope: the return moves 1% for each 1% the index moves." },
         ],
       },
     ],
@@ -660,16 +660,16 @@ export const MANUAL: ManualSection[] = [
         kind: "table",
         head: ["Range", "Rows Active", "Slope"],
         rows: [
-          ["0% To 70%", "Slope 1.6 and Slope −1", "0.6"],
-          ["70% To 84%", "Slope 1.6", "1.6"],
-          ["84% To 85%", "Slope 1.6 and the Step: 24% over a 1 point band is 24", "25.6"],
-          ["85% To 125%", "None", "0"],
-          ["125% To 127%", "Spread at 1", "1"],
-          ["127% To 137%", "Spread From Coupon: 102.5% less 2%, over 10%, is 10.05", "10.05"],
-          ["Above 137%", "None", "0"],
+          ["0% To 70%", "Slope 160% and Slope −100%", "60%"],
+          ["70% To 84%", "Slope 160%", "160%"],
+          ["84% To 85%", "Slope 160% and the Step: a Jump of 24% over a Width of 1% is 2,400%", "2,560%"],
+          ["85% To 125%", "None", "0%"],
+          ["125% To 127%", "Spread at a Participation of 100%", "100%"],
+          ["127% To 137%", "Spread From Coupon: 102.5% less 2%, over 10%, is 1,005%", "1,005%"],
+          ["Above 137%", "None", "0%"],
         ],
       },
-      { kind: "p", text: "Worked through for the default Accelerator, the slope above less the slope below at each end: 70% Buys 1.6 − 0.6 = 1; 84% Buys 25.6 − 1.6 = 24; 85% Sells 25.6; 125% Buys 1; 127% Buys 10.05 − 1 = 9.05; 137% Sells 10.05. Above 137% the slope is 0, so no futures are left." },
+      { kind: "p", text: "Worked through for the default Accelerator, the slope above less the slope below at each end, where 100% of slope is one unit: 70% Buys 160% − 60% = 1 unit; 84% Buys 2,560% − 160% = 24 units; 85% Sells 25.6; 125% Buys 1; 127% Buys 1,005% − 100% = 9.05 units; 137% Sells 10.05. Above 137% the slope is 0, so no futures are left." },
       {
         kind: "callout",
         tone: "desk",
@@ -678,7 +678,7 @@ export const MANUAL: ManualSection[] = [
           {
             kind: "list",
             items: [
-              "1. Each row adds a slope over its range. A Slope adds its slope. A Spread adds its participation; in the book it is spread over the rupee strikes of its ends, so its pay is exact. A Step adds Size over its band of Band points below Level: a digital.",
+              "1. Each row adds a slope over its range. A Slope adds its slope. A Spread adds its participation; in the book it is spread over the rupee strikes of its ends, so its pay is exact. A Step adds its Jump over its Width of % points below its At level: a digital.",
               "2. The slopes add up on every range between row ends. The Payoff Anchor fixes the height: the return at 100%, or on the plateau above every row.",
               "3. A kink is a level where the total slope changes. The units there are the slope above less the slope below: Buy when positive, Sell when negative.",
               "4. A Put and a Call both change the slope by +1 per unit across their strike, so either can sit at a kink. A Call where the payoff wants a Put carries its parity futures and pays as the Put; a Put and a Call at one strike split the units so no futures are left.",
@@ -710,11 +710,11 @@ export const MANUAL: ManualSection[] = [
         kind: "steps",
         items: [
           ["Draw It", "Draw the payoff at maturity against the final level, as % of the start level."],
-          ["Cut It Into Pieces", "Break it into straight pieces. A piece between two levels is a Slope; a piece that pays a fixed amount over a range is a Spread; a jump is a Step with a small Band."],
+          ["Cut It Into Pieces", "Break it into straight pieces. A piece between two levels is a Slope; a piece that pays a fixed amount over a range is a Spread; a jump is a Step with a small Width."],
           ["Fix Its Height", "Set the Payoff Anchor to the return at 100%, or to the return on the top plateau when that is what the term sheet states."],
-          ["Leave The Coupon's Rest", "Leave one Spread From Coupon if the term sheet states the Coupon and not that Spread's participation."],
+          ["Leave The Coupon's Rest", "If the term sheet states the Coupon and not one Spread's participation, leave that Participation blank and press Fill From Coupon: the cell then reads From Coupon."],
           ["Check It", "Check the Kinks, Return Range, Protection and Level Of A 100% Loss against the term sheet."],
-          ["Build The Book", "Press Positions From Payoff, or type the positions you want: any Puts, Calls or Futures at the kinks. Residual Futures must read 0."],
+          ["Build The Book", "Press Positions From Payoff, or type the positions you want: any Puts, Calls or Futures at the kinks. No Residual Futures warning may show under the rows."],
           ["Price It", "Run Simulation."],
         ],
       },
@@ -775,7 +775,6 @@ export const MANUAL: ManualSection[] = [
         kind: "glossary",
         terms: [
           ["Annual Volatility", "The Daily Volatility on a yearly scale: daily times the square root of 365."],
-          ["Band", "How many % points below its Level a Step's jump is spread across."],
           ["Bid And Offer", "The two prices of the market: the Bid is what a buyer pays, so the price the desk can sell at; the Offer is what a seller asks, so the price the desk can buy at."],
           ["Call", "An option that pays when the index ends above its strike: the rise past the strike, per unit."],
           ["Cash Part", "The part of the payoff paid in cash at maturity rather than by the options; the pots must grow to it."],
@@ -811,13 +810,13 @@ export const MANUAL: ManualSection[] = [
           ["Put", "An option that pays when the index ends below its strike: the fall past the strike, per unit."],
           ["Rate Curve", "Interest rates for each length of time, read for each option's expiry."],
           ["Reference Price", "The index level the volatility surface was marked at; its columns are % of this price."],
-          ["Residual Futures", "Any rise or fall the positions leave above the top kink. It must be 0."],
+          ["Residual Futures", "Any rise or fall the positions leave above the top kink. It must be 0; a warning under the rows shows it when it is not."],
           ["Rho", "How much the book's value moves when interest rates rise 1%."],
           ["Slope", "A payoff row that adds a steady rise or fall across a range; also, how steep the payoff is."],
           ["Spot", "Today's level of the index: its last close."],
           ["Spread", "A payoff row that pays a set amount across a range of levels."],
           ["Start Level", "The index level that counts as 100%: the spot plus the uplift, rounded."],
-          ["Step", "A payoff row that jumps by its Size at one level: a digital."],
+          ["Step", "A payoff row that jumps by its Jump at one level: a digital."],
           ["Stress Test", "A sudden fall of the index, sized by the Shock Sigmas and Shock Days, used to set the hedge's margin."],
           ["Strike", "The level where an option starts to pay, as a % of the Start Level or in points."],
           ["Tenor", "How long the product lives, in days."],
@@ -827,6 +826,7 @@ export const MANUAL: ManualSection[] = [
           ["Vega Hedge", "The option the desk trades on day one so the book's vega is balanced."],
           ["Volatility", "How much the index swings. More volatility makes options dearer."],
           ["Volatility Surface", "A grid of volatilities by expiry and strike; each option reads its own from it."],
+          ["Width", "How many % points below its At level a Step's jump is spread across: 1% for one point."],
         ],
       },
     ],
@@ -863,13 +863,14 @@ export const MANUAL: ManualSection[] = [
       {
         kind: "list",
         items: [
-          "Typing a Step's Size as the level it falls to: Size is the jump, such as 24% for a drop from 0% to −24%.",
-          "Typing the band in rupee points: Band is in % points of the start level, 1 for 1%.",
+          "Typing a Step's Jump as the level it falls to: the Jump is the move, such as 24% for a drop from 0% to −24%.",
+          "Typing the Width in rupee points: the Width is in % points of the start level, 1% for one point.",
+          "Typing a Participation or a Slope as a multiple: they are %, so one for one is 100%, not 1.",
           "Two Spreads From Coupon: only one Spread can take the Coupon's rest.",
           "A Coupon the rows cannot pay: it is raised or lowered to what the payoff pays, with a note.",
           "A payoff that keeps rising with no Call or Futures above it: add a Call at the top kink or press Positions From Payoff.",
           "Two automatic Puts, or two automatic Calls, at one strike: merge them.",
-          "A Slope's Upper left at 85% when the slope should run without limit: clear Upper for No Limit.",
+          "A Slope's To left at 85% when the slope should run without limit: clear To for No Limit.",
           "Expecting the order of the rows to matter: it does not; the rows add up.",
           "Typing the Notional in rupees: it is in crore, so ₹100 crore is 100.",
         ],
@@ -916,8 +917,8 @@ export const MANUAL: ManualSection[] = [
           ["A Valuation Date after today", "Today", "Moved To Today, 28-Oct-2026"],
           ["An expiry off its month's last expiry weekday, or out of order", "The nearest valid expiry", "Moved After Expiry 1, 25-Apr-2030"],
           ["A Tenor short of the last expiry", "The days to it", "Raised To Reach Expiry 6, 1,737"],
-          ["A row's Upper at or below its Lower", "One point above the Lower", "Raised Above Lower, 128.000%"],
-          ["A Step's Band past its Level", "One point below the Level", "Lowered Below The Level, 84.00"],
+          ["A row's To at or below its From", "One point above the From", "Raised Above Lower, 128.000%"],
+          ["A Step's Width past its At level", "One point below the At level", "Lowered Below The Level, 84.00%"],
           ["A row under one rupee point wide", "One point wide", "Widened To One Point, 100.0094%"],
           ["A Coupon the rows cannot pay", "What the payoff pays, or just above what the other rows pay", "Set To What The Payoff Pays, 82.000%"],
           ["A Buy Or Sell against the payoff", "The side the payoff needs", "Set To Sell, The Payoff Needs It"],

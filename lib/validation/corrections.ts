@@ -42,7 +42,9 @@ function shown(rule: Pick<NumberFieldRule, "field" | "percent" | "integer">, x: 
   if (rule.percent) return fmtPercent(x, 3);
   if (rule.integer) return fmtNumber(x, 0);
   if (/^positions\.\d+\.percent$/.test(rule.field) || /^payoffRows\.\d+\.(lower|upper|level)$/.test(rule.field)) return shownLevel(x);
-  if (/^(positions\.\d+\.quantity|payoffRows\.\d+\.(participation|slope|band))$/.test(rule.field)) return fmtNumber(x, 2);
+  // A Step's Width is in % points of the Start Level.
+  if (/^payoffRows\.\d+\.band$/.test(rule.field)) return `${fmtNumber(x, 2)}%`;
+  if (/^positions\.\d+\.quantity$/.test(rule.field)) return fmtNumber(x, 2);
   return fmtNumber(x, DIGITS[rule.field] ?? 2);
 }
 
@@ -151,13 +153,13 @@ function correctRowLevel(inputs: DeskInputs, i: number, key: string, x: number):
   if (key === "band") {
     if (Number.isFinite(row.level) && !(row.level - x > 0)) {
       const y = row.level > LEVEL_STEP ? row.level - LEVEL_STEP : round4(row.level / 2);
-      return { value: y, note: note("Lowered Below The Level", fmtNumber(y, 2)) };
+      return { value: y, note: note("Lowered Below The Level", `${fmtNumber(y, 2)}%`) };
     }
     return correctRupeeWidth(inputs, i, key, x);
   }
   if (key === "level" && Number.isFinite(row.band) && !(x - row.band > 0)) {
     const y = round4(row.band + LEVEL_STEP);
-    return { value: y, note: note("Raised Above The Band", shownLevel(y)) };
+    return { value: y, note: note("Raised Above The Width", shownLevel(y)) };
   }
   return correctRupeeWidth(inputs, i, key, x);
 }

@@ -15,7 +15,7 @@ const market = seedMarketData();
 /**
  * The Inputs tab of the default book in the payoff rows and positions layout. Every value it shares with the strike layout
  * of commit 7c799d4 is the value printed there: the spot, start level, strikes in points, quantities (a Sell's -10.050 now
- * 10.050 with Sell), participations (now to 3 decimals, as the page shows them), rates and expiries.
+ * 10.050 with Sell), rates and expiries. Participations, slopes and jumps print as a % to 2 decimals, as the page shows them.
  * The volatility is now fetched from NSE FOVOLT, and there is no History Window.
  */
 const DEFAULT_BOOK: Record<string, string> = {
@@ -37,34 +37,34 @@ const DEFAULT_BOOK: Record<string, string> = {
   "Rupee Strikes::Value": "Rounded To Whole Points",
   "Row 1::Row": "Row 1",
   "Row 1::Kind": "Spread",
-  "Row 1::Lower % Or Level %": "125.000",
-  "Row 1::Upper % Or Band": "127.000",
-  "Row 1::Participation, Slope Or Size": "1.000",
+  "Row 1::From % Or At %": "125.000",
+  "Row 1::To % Or Width %": "127.000",
+  "Row 1::Participation, Slope Or Jump": "100.00%",
   "Row 1::Pays": "2.000%",
   "Row 2::Row": "Row 2",
   "Row 2::Kind": "Spread",
-  "Row 2::Lower % Or Level %": "127.000",
-  "Row 2::Upper % Or Band": "137.000",
-  "Row 2::Participation, Slope Or Size": "10.050",
+  "Row 2::From % Or At %": "127.000",
+  "Row 2::To % Or Width %": "137.000",
+  "Row 2::Participation, Slope Or Jump": "1,005.00%",
   "Row 2::Pays": "100.500%",
   "Row 3::Row": "Row 3",
   "Row 3::Kind": "Step",
-  "Row 3::Lower % Or Level %": "85.000",
-  "Row 3::Upper % Or Band": "1.000",
-  "Row 3::Participation, Slope Or Size": "0.240",
+  "Row 3::From % Or At %": "85.000",
+  "Row 3::To % Or Width %": "1.000",
+  "Row 3::Participation, Slope Or Jump": "24.00%",
   "Row 3::Pays": "-24.000%",
   "Row 4::Row": "Row 4",
   "Row 4::Kind": "Slope",
-  "Row 4::Lower % Or Level %": "0.000",
-  "Row 4::Upper % Or Band": "85.000",
-  "Row 4::Participation, Slope Or Size": "1.600",
-  "Row 4::Pays": "-",
+  "Row 4::From % Or At %": "0.000",
+  "Row 4::To % Or Width %": "85.000",
+  "Row 4::Participation, Slope Or Jump": "160.00%",
+  "Row 4::Pays": "-136.000%",
   "Row 5::Row": "Row 5",
   "Row 5::Kind": "Slope",
-  "Row 5::Lower % Or Level %": "0.000",
-  "Row 5::Upper % Or Band": "70.000",
-  "Row 5::Participation, Slope Or Size": "-1.000",
-  "Row 5::Pays": "-",
+  "Row 5::From % Or At %": "0.000",
+  "Row 5::To % Or Width %": "70.000",
+  "Row 5::Participation, Slope Or Jump": "-100.00%",
+  "Row 5::Pays": "70.000%",
   "Payoff Anchor::Value": "Return At Start Level",
   "Anchor Return::Value": "0.00%",
   "Cash Part::Value": "102.50%",
@@ -179,7 +179,7 @@ describe("Inputs tab export prints what the field holds", () => {
   it("does not round a typed floor strike of 72.5% to 73%", () => {
     const out = inputsTab({}, { strikePercents: [137, 127, 125, 85, 84, 72.5] });
     expect(out[cellKey("Position 6", "Strike %")]).toBe("72.50");
-    expect(out[cellKey("Row 5", "Upper % Or Band")]).toBe("72.500");
+    expect(out[cellKey("Row 5", "To % Or Width %")]).toBe("72.500");
   });
 
   it("prints typed percents and numbers to their third decimal, in all of the groups", () => {
@@ -205,8 +205,8 @@ describe("Inputs tab export prints what the field holds", () => {
       [cellKey("NBFC Rate", "Value")]: "6.125%",
       [cellKey("Premium Growth Rate", "Value")]: "6.525%",
       [cellKey("Coupon", "Value")]: "102.125%",
-      [cellKey("Row 4", "Participation, Slope Or Size")]: "1.625",
-      [cellKey("Row 5", "Participation, Slope Or Size")]: "-0.875",
+      [cellKey("Row 4", "Participation, Slope Or Jump")]: "162.50%",
+      [cellKey("Row 5", "Participation, Slope Or Jump")]: "-87.50%",
       [cellKey("Start Level Uplift", "Value")]: "0.625%",
       [cellKey("Notional In Crore", "Value")]: "100.125",
       [cellKey("Transaction Cost", "Value")]: "2.255%",
@@ -223,8 +223,8 @@ describe("Inputs tab export prints what the field holds", () => {
     const out = inputsTab({}, { strikePercents: [137.125, 127, 125, 85, 84.5, 70], participations: [1.125, null] });
     expect(out[cellKey("Position 1", "Strike %")]).toBe("137.125");
     expect(out[cellKey("Position 2", "Strike %")]).toBe("127.000");
-    expect(out[cellKey("Row 2", "Upper % Or Band")]).toBe("137.125");
-    expect(out[cellKey("Row 1", "Participation, Slope Or Size")]).toBe("1.125");
+    expect(out[cellKey("Row 2", "To % Or Width %")]).toBe("137.125");
+    expect(out[cellKey("Row 1", "Participation, Slope Or Jump")]).toBe("112.50%");
     expect(out[cellKey("Protection", "Value")]).toBe("15.00%");
     expect(inputsTab({}, { strikePercents: [137, 127, 125, 84.5, 83, 70] })[cellKey("Protection", "Value")]).toBe("15.50%");
   });
@@ -234,10 +234,10 @@ describe("Inputs tab export prints what the field holds", () => {
   });
 
   it("prints a calculated top spread participation to the decimals the page shows it at", () => {
-    // The page shows a calculated participation with fmtNumber(value, 4), which stops at 3 decimals.
-    const value = inputsTab({})[cellKey("Row 2", "Participation, Slope Or Size")]!;
-    expect(value).toMatch(/^\d+\.\d{3}$/);
-    expect(value).toBe("10.050");
+    // The page shows a participation from the Coupon as a % to 2 decimals, as the field does.
+    const value = inputsTab({})[cellKey("Row 2", "Participation, Slope Or Jump")]!;
+    expect(value).toMatch(/^[\d,]+\.\d{2}%$/);
+    expect(value).toBe("1,005.00%");
   });
 
   it("writes the same decimals to Excel, with the value in full", () => {
