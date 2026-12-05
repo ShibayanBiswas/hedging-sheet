@@ -446,7 +446,7 @@ function CouponLine({ reach, derived, target }: { reach: number | null; derived:
     ok = hasCoupon && reach != null;
     text = hasCoupon ? `Rows Pay ${reach != null ? fmtPercent(reach) : "-"} · Coupon ${fmtPercent(coupon)}${ok ? " ✓" : ""} · Row ${derived + 1}'s Participation Is Set From The Coupon` : `Type The Coupon: Row ${derived + 1}'s Participation Is Set From It`;
   } else if (blankTarget) {
-    text = `Row ${target + 1} Has No Participation Yet: Type One${hasCoupon ? ", Or Fill It From The Coupon" : ""}`;
+    text = `Row ${target + 1} Has No Participation Yet: Type One, Or Fill It From The Coupon`;
   } else if (reach == null) {
     text = "Fill Every Row To See What The Rows Pay";
   } else if (!hasCoupon) {
@@ -457,7 +457,8 @@ function CouponLine({ reach, derived, target }: { reach: number | null; derived:
   } else {
     text = `Rows Pay ${fmtPercent(reach)} · Coupon ${fmtPercent(coupon)} · They Differ`;
   }
-  const canFill = derived < 0 && target >= 0 && hasCoupon && !ok;
+  // With no Coupon typed yet, Fill From Coupon is offered only for an empty Spread: the line then asks for the Coupon.
+  const canFill = derived < 0 && target >= 0 && !ok && (hasCoupon || blankTarget);
   return (
     <div className={cn("payoff-coupon", ok ? "payoff-coupon--ok" : derived < 0 && reach != null && hasCoupon && "payoff-coupon--off")}>
       <p className="font-ui" data-testid="max-coupon" aria-live="polite">
