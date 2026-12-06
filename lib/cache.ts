@@ -1,6 +1,6 @@
 /**
  * Cache tags and helpers. Reference data is cached until a write expires its tag; daily history is
- * refreshed every few hours; the live spot is never cached. Outside a Next.js server, in scripts and
+ * refreshed every few hours; the live spot is kept at the edge for 30 seconds only, and a failed read not at all. Outside a Next.js server, in scripts and
  * unit tests, reads go straight to the source and expiring is a no-op.
  */
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";

@@ -1,5 +1,18 @@
 # 08 · Changelog
 
+## Independent Review: Side-Effect-Free Reads, Volatility Guards, Bounded Reference Data
+
+| Area | Change |
+|---|---|
+| Reads | GET /api/surface, /api/dataset, /api/params and every Run read only. The shared grid is priced as it is; any save writes it into this desk's month document in the same transaction, when that document holds a different one |
+| Volatility | A leg, or the hedge option, at 0% or a volatility that is not a number is refused with the position, strike and expiry named and what to check, in place of a Could Not Solve with the wrong advice. A book with no vega needs no hedge: its quantity is 0, never NaN |
+| Saved data | Rates are fractions from −50% to 100% (a forward sell rate saved as 5.5 is refused), rate curve points in % from −50 to 100, volatilities above 0% and at most 500%, strike columns rising, and every date a real calendar day |
+| Upload | Each rate column is read in one unit from the whole column, so a 1 among % values is 1%, not 100%. The preview lists a rate above 20%, a lone 1 read as 100% and a column mixing units. The parameters save with the surface's own month |
+| Market routes | A failed market levels read is never kept at the edge. A live Yahoo range is fetched with no-store, so a mid-session bar is never kept as the close. Volatility and index-at-date take a date in the last ten years, a later one read as today, and repeat a failed answer for a minute instead of asking NSE and Yahoo again |
+| Desk Key | Wrong keys and saves are counted apart per address: 20 wrong keys in ten minutes stop every key from that address, while saves with the right key have a limit of their own, 120, so an office behind one address is never shut out by a guesser |
+| Title | A tenor under half a year reads in months, or days under a month, never 0 Year, in the title, the Excel and the PDF |
+| Cleanup | `lastThursday`, used by tests alone, moves into its test; the margin fraction takes no unused argument; the book is priced once at the spot, with no stress-loop bump left to reset, and `spotBumpAfterStress` leaves the diagnostics |
+
 ## A Green Linux Playwright Run, Market Levels Cached At The Edge
 
 | Area | Change |

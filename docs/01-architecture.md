@@ -67,7 +67,7 @@ flowchart LR
 
 | Data | Policy |
 |---|---|
-| Live spot | Never cached: fetched with `no-store`; the footer shows Fetched At. |
+| Live spot | `/api/market/levels` is kept at the edge for 30 seconds and served stale for up to 2 minutes while it refetches; a read that found no close is never kept. The footer shows Fetched At. |
 | Daily history | Cached by Next.js for three hours under the tags `history`, `history:nifty` and `history:sensex`. |
 | Surface and parameters | Cached under the tag `surface` until a save expires it at once with `revalidateTag("surface", { expire: 0 })`, plus `revalidatePath("/", "layout")`. |
 | Static assets | `/_next/static` is immutable by default; `/brand` images are cached for a year as immutable, and the sample workbook for a day. |

@@ -231,7 +231,8 @@ function readDatedCloses(json: YahooChart): DatedClose[] {
 
 /**
  * Daily history, cached by Next.js for a few hours under a tag per underlying.
- * `live`: the range reaches today, whose bar is still changing, so this instance keeps no copy of its own.
+ * `live`: the range reaches today, whose bar is still changing, so nothing keeps a copy: neither this instance nor the Next.js
+ * data cache, which would otherwise hand an 11:00 bar back as the close after 15:30.
  */
 async function fetchYahooBars(
   symbol: string,
@@ -248,7 +249,9 @@ async function fetchYahooBars(
         `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&period1=${period1}&period2=${period2}`,
         {
           headers: { "User-Agent": "Mozilla/5.0 Hedging-Sheet/1.0" },
-          next: { revalidate: HISTORY_REVALIDATE_SECONDS, tags: [CACHE_TAGS.history, historyTag(symbol === "^BSESN" ? "sensex" : "nifty")] },
+          ...(live
+            ? { cache: "no-store" as const }
+            : { next: { revalidate: HISTORY_REVALIDATE_SECONDS, tags: [CACHE_TAGS.history, historyTag(symbol === "^BSESN" ? "sensex" : "nifty")] } }),
         },
       );
       if (!res.ok) continue;

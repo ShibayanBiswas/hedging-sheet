@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as getLevels } from "@/app/api/market/levels/route";
 import { GET as getVolatility } from "@/app/api/market/volatility/route";
 import { fetchLiveMarketLevels } from "@/lib/market-data";
+import { resetMarketFailures } from "@/lib/server/market-window";
 import { mockFovoltCsv } from "@/lib/test/mocks/volatility";
 
 type Bar = [ymd: string, close: number | null];
@@ -51,6 +52,7 @@ function answer(handler: (url: string, init?: RequestInit) => Response | Promise
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  resetMarketFailures();
 });
 
 /** 28-Oct-2026 10:00 IST, a Wednesday during the session. */
@@ -64,6 +66,8 @@ describe("Edge · Spot · Yahoo", () => {
     const res = await getLevels();
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ source: "unavailable", sensexLevel: null });
+    // A failed read is never kept at the edge: the next request asks Yahoo again.
+    expect(res.headers.get("cache-control")).toBe("no-store, max-age=0");
   });
 
   it("Yahoo Slow: Each Request Carries A Timeout, And A Host That Times Out Hands Over To The Next", async () => {
@@ -141,5 +145,28 @@ describe("Edge · Volatility · NSE FOVOLT", () => {
       expect((await getVol(query)).status).toBe(400);
     }
     expect(calls).toHaveLength(0);
+  });
+
+  it("A Date Older Than Ten Years Is Refused Before NSE Is Asked", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(WEDNESDAY_MORNING);
+    const calls = answer(() => new Response("", { status: 404 }));
+    const res = await getVol("underlying=Nifty&date=2010-01-04");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Pass a date in the last ten years." });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("A Failure Is Kept For A Minute: The Same Request Again Asks Neither NSE Nor Yahoo", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(WEDNESDAY_MORNING);
+    const calls = answer(() => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+    expect((await getVol("underlying=Sensex&date=2026-10-27")).status).toBe(502);
+    const asked = calls.length;
+    expect(asked).toBeGreaterThan(0);
+    expect((await getVol("underlying=Sensex&date=2026-10-27")).status).toBe(502);
+    expect(calls).toHaveLength(asked);
   });
 });
