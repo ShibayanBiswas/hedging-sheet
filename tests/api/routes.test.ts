@@ -36,8 +36,11 @@ const writeReq = (url: string, init: RequestInit) => req(url, { ...init, headers
 
 describe("market routes with Yahoo and NSE mocked by MSW", () => {
   it("levels: the last completed closes and the session status", async () => {
-    const body = await (await getLevels()).json();
+    const res = await getLevels();
+    const body = await res.json();
     expect(body).toMatchObject({ sensexLevel: 76835.78, niftyLevel: 23500, sessionPhase: "open", valuationDate: "2026-10-28", source: "yahoo" });
+    // The edge serves the closes for 30 s, then the last copy while it refetches: one Yahoo call per edge per half minute.
+    expect(res.headers.get("cache-control")).toBe("public, s-maxage=30, stale-while-revalidate=120");
   });
 
   it("volatility: the SENSEX and NIFTY rows of the latest NSE FOVOLT file, yesterday's during the session", async () => {
