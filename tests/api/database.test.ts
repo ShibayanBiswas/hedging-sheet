@@ -15,7 +15,6 @@ import { COLLECTIONS } from "@/lib/db/collections";
 import { PRODUCTION_DB, resolveDbName, resolveMongoConfig } from "@/lib/db/config";
 import { computeHedgingSheet } from "@/lib/engine/hedging-sheet";
 import type { HedgeInputs } from "@/lib/engine/types";
-import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
@@ -34,8 +33,8 @@ beforeAll(async () => {
 
 afterEach(async () => {
   resetWriteGuard();
-  resetSurfaceMirror();
   delete process.env.DESK_WRITE_LIMIT;
+  delete process.env.DESK_KEY_FAIL_LIMIT;
   process.env.DESK_WRITE_KEY = TEST_DESK_KEY;
   await seedFixtures(harness.db);
 });
@@ -136,9 +135,9 @@ describe("upload preview", () => {
 
 describe("a run writes nothing", () => {
   it("loading the market, the closes, the volatility and pricing the book leave the database unchanged", async () => {
-    // The first read after an upload mirrors the month once, with the surface's own Reference Prices; from then on reads write nothing.
-    await getDataset();
+    // A read writes nothing, the first one after an upload included.
     const before = await snapshot();
+    await getDataset();
     const dataset = await (await getDataset()).json();
     await getLevels();
     await getVolatility(req("/api/market/volatility?underlying=Sensex"));
@@ -165,12 +164,21 @@ describe("writes are protected", () => {
     expect((await postSurface(withKey("/api/surface", { method: "POST", body: body() }))).status).toBe(503);
   });
 
-  it("too many attempts get 429", async () => {
-    process.env.DESK_WRITE_LIMIT = "2";
+  it("too many wrong Desk Keys get 429, the right key included, before it is compared", async () => {
+    process.env.DESK_KEY_FAIL_LIMIT = "2";
     for (let i = 0; i < 2; i++) await postSurface(withKey("/api/surface", { method: "POST", body: body() }, "wrong"));
     const res = await postSurface(withKey("/api/surface", { method: "POST", body: body() }));
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("wrong Desk Keys never use up an office's saves, which have a limit of their own", async () => {
+    process.env.DESK_WRITE_LIMIT = "1";
+    for (let i = 0; i < 3; i++) expect((await postSurface(withKey("/api/surface", { method: "POST", body: body() }, "wrong"))).status).toBe(401);
+    expect((await postSurface(withKey("/api/surface", { method: "POST", body: body() }))).status).toBe(200);
+    const again = await postSurface(withKey("/api/surface", { method: "POST", body: body() }));
+    expect(again.status).toBe(429);
+    expect(again.headers.get("retry-after")).toBeTruthy();
   });
 
   it("an oversized body gets 413 and a text file named like a workbook gets 400", async () => {

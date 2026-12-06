@@ -67,45 +67,18 @@ const carryToDeskMonth = (surface: VolSurface) => labelSurfaceForDeskMonth(surfa
 /** The grid as content: a field stored as null and one left out are the same price, so neither alone starts a write. */
 const gridKey = (s: SharedGrid) => JSON.stringify(sharedGrid(s), (_key, value: unknown) => (value === null ? undefined : value));
 
-/** A read writes the mirror at most once in this long per server instance, however many people load the page. */
-const MIRROR_TTL_MS = 10 * 60_000;
-/** When this instance last mirrored each month; and the write on its way, which every other read joins. */
-const lastMirror = new Map<string, number>();
-let mirrorInFlight: Promise<void> | null = null;
-
-/** Forgets what this instance mirrored, for tests that reseed the database between reads. */
-export function resetSurfaceMirror(): void {
-  lastMirror.clear();
-  mirrorInFlight = null;
-}
-
 /**
- * Keeps this desk's month document on the shared grid, so the desk database always holds what is priced. A read writes only
- * when the grid's content differs from the stored one, at most once per MIRROR_TTL_MS per instance, and reads that arrive while
- * that write is on its way wait for it instead of writing again. A read of an unchanged grid never writes. The cache is expired
- * after the write, so the next read sees the mirrored document.
+ * The shared grid as this desk's month document would hold it, carried to the desk month with this desk's Pricing Params grid:
+ * null when that document already holds it. Written by a save, never by a read.
  */
-async function mirrorSharedGrid(surface: VolSurface, own: VolSurface | null, from: string): Promise<void> {
-  const key = gridKey(surface);
-  if (own && own.monthKey === surface.monthKey && gridKey(normalizeVolSurface(own)) === key) return;
-  if (mirrorInFlight) return mirrorInFlight;
-  const last = lastMirror.get(surface.monthKey);
-  if (last != null && Date.now() - last < MIRROR_TTL_MS) return;
-  lastMirror.set(surface.monthKey, Date.now());
-  mirrorInFlight = (async () => {
-    try {
-      const written = await withTransaction(async (db, session) => {
-        await replaceSurface(db, session, surface, `unwinding ${from}`);
-        return true;
-      });
-      if (written) expireTags([CACHE_TAGS.surface]);
-    } catch (err) {
-      console.error("[load] surface mirror:", err instanceof Error ? err.message : "write failed");
-    } finally {
-      mirrorInFlight = null;
-    }
-  })();
-  return mirrorInFlight;
+async function sharedGridToMirror(): Promise<{ surface: VolSurface; from: string } | null> {
+  const month = deskMonthKey();
+  const [own, shared] = await Promise.all([readSurfaceOnOrBefore(month), readUnwindingSurface(month)]);
+  if (!shared) return null;
+  const pricingParams = (own ?? runtimeSurface ?? SEED_SURFACE).pricingParams;
+  const surface = carryToDeskMonth(normalizeVolSurface({ ...shared, pricingParams }));
+  if (own && own.monthKey === surface.monthKey && gridKey(normalizeVolSurface(own)) === gridKey(surface)) return null;
+  return { surface, from: shared.monthKey };
 }
 
 /**
@@ -131,12 +104,10 @@ export async function loadActiveSurface(): Promise<{ surface: VolSurface; source
     const gridMonth = surface.monthKey;
     return { surface: await withYahooFallback(carryToDeskMonth(surface), gridMonth), source, gridMonth };
   };
+  // A read writes nothing: the shared grid is priced as it is, and a save keeps this desk's month document on it.
   if (shared) {
     const pricingParams = (own ?? runtimeSurface ?? SEED_SURFACE).pricingParams;
-    const surface = normalizeVolSurface({ ...shared, pricingParams });
-    // The mirror holds what is stored: the surface's own reference prices, never the Yahoo ones it is shown with.
-    await mirrorSharedGrid(carryToDeskMonth(surface), own, shared.monthKey);
-    return present(surface, "shared");
+    return present(normalizeVolSurface({ ...shared, pricingParams }), "shared");
   }
   if (own) return present(normalizeVolSurface(own), "database");
   if (runtimeSurface) return present(runtimeSurface, "runtime");
@@ -213,8 +184,12 @@ export async function saveReferenceData(
   const params = change.params ? normalizePricingParams(change.params.values) : null;
   check(surface, params);
 
+  // A save with no grid of its own also brings this desk's month document onto the shared grid it prices on: the mirror a read
+  // used to write. It holds what is stored: the surface's own reference prices, never the Yahoo ones it is shown with.
+  const mirror = surface ? null : await sharedGridToMirror().catch(() => null);
   const written = await withTransaction(async (db, session, unwinding) => {
     if (surface) await replaceSurface(db, session, surface, source);
+    if (mirror) await replaceSurface(db, session, mirror.surface, `unwinding ${mirror.from}`);
     if (surface && change.shareGrid) await writeUnwindingSurface(unwinding, session, surface, `hedging sheet ${source}`, unwindingMonthPoint(surface));
     if (params) await replaceParams(db, session, params, change.params!.monthKey, source);
     return true;

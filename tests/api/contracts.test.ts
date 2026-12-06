@@ -14,7 +14,6 @@ import { GET as getParams, POST as postParams } from "@/app/api/params/route";
 import { GET as getSurface, POST as postSurface } from "@/app/api/surface/route";
 import { POST as postUpload } from "@/app/api/uploads/vol-surface/route";
 import { pricingParamsSchema, shownVolSurfaceSchema } from "@/lib/db/schemas";
-import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
 
@@ -40,8 +39,8 @@ afterAll(async () => {
 
 afterEach(() => {
   resetWriteGuard();
-  resetSurfaceMirror();
   delete process.env.DESK_WRITE_LIMIT;
+  delete process.env.DESK_KEY_FAIL_LIMIT;
 });
 
 const req = (url: string, init?: RequestInit) => new Request(`http://localhost${url}`, init);
@@ -132,8 +131,8 @@ describe("write routes", () => {
       await shaped(await w.call(req(w.url, { method: "POST", body: await w.body() })), refusal, 401);
     });
 
-    it(`${w.name}: 429 once the attempts run out`, async () => {
-      process.env.DESK_WRITE_LIMIT = "2";
+    it(`${w.name}: 429 once the wrong Desk Keys run out, the right key included`, async () => {
+      process.env.DESK_KEY_FAIL_LIMIT = "2";
       for (let i = 0; i < 2; i++) await w.call(req(w.url, { method: "POST", body: await w.body() }));
       const res = await w.call(keyed(w.url, { method: "POST", body: await w.body() }));
       await shaped(res, refusal, 429);

@@ -119,4 +119,4 @@ Every edge case in [10 Edge Cases](10-edge-cases.md) opens a blocking popup with
 | `/api/health` | GET | Database connection, counts, the latest surface month and the latest close date |
 | `/api/admin/revalidate` | POST | Expire the surface and history caches |
 
-GET routes only read. Every POST needs the Desk Key in the `x-desk-key` header; the app asks for it once per page load in a popup and keeps it in memory only. Without the key the answer is 401, after too many attempts 429, for a body too large 413, and on a deployment without `DESK_WRITE_KEY` 503.
+GET routes only read. Every POST needs the Desk Key in the `x-desk-key` header; the app asks for it once per page load in a popup and keeps it in memory only. Without the key the answer is 401; after 20 wrong keys from one address in ten minutes every key from it waits, 429, and saves with the right key have a limit of their own, 120, so an office behind one address is never shut out by a guesser; for a body too large 413, and on a deployment without `DESK_WRITE_KEY` 503.

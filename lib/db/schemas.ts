@@ -5,19 +5,31 @@
 import { z } from "zod";
 
 import { COLLECTIONS, type CollectionName } from "@/lib/db/collections";
+import { isValidYmd } from "@/lib/engine/dates";
 
 const finite = z.number().finite();
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}/, "Use an ISO date");
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}/, "Use an ISO date")
+  .refine((s) => isValidYmd(s.slice(0, 10)), "Use a real calendar date");
+/**
+ * A rate as a fraction, 0.055 for 5.5%: one saved as 5.5 would break every Run for every desk, so anything outside −50% to
+ * 100% is refused at the save.
+ */
+const rate = finite.min(-0.5, "A rate is a fraction from -0.5 to 1, 0.055 for 5.5%").max(1, "A rate is a fraction from -0.5 to 1, 0.055 for 5.5%");
+const share = finite.min(0).max(1);
+const ascending = (xs: number[]) => xs.every((x, i) => i === 0 || x > xs[i - 1]!);
 export const monthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use a YYYY-MM month");
 
 const pricingParamPointSchema = z
   .object({
     date: isoDate,
-    volBump: finite,
-    fwdSellRate: finite,
-    incMargin: finite.optional(),
-    fullMargin: finite.optional(),
-    marginCost: finite.optional(),
+    // A bump in volatility points as a fraction, 0.01 for one point.
+    volBump: finite.min(-0.5).max(0.5),
+    fwdSellRate: rate,
+    incMargin: share.optional(),
+    fullMargin: share.optional(),
+    marginCost: share.optional(),
   })
   .strict();
 
@@ -26,10 +38,11 @@ const volSurfaceShape = z
     monthKey: monthKeySchema,
     label: z.string().min(1),
     deepStrike: finite.positive(),
-    moneyness: z.array(finite).min(1),
-    strikes: z.array(finite).min(1),
+    moneyness: z.array(finite.positive()).min(1).refine(ascending, "Strike columns must rise from left to right"),
+    strikes: z.array(finite.positive()).min(1),
     expiries: z.array(isoDate).min(1),
-    volsPercent: z.array(z.array(finite).min(1)).min(1),
+    // Volatility in %, 15 for 15%: a priced leg at 0 or below has no price.
+    volsPercent: z.array(z.array(finite.gt(0, "A volatility must be above 0%").max(500, "A volatility must be at most 500%")).min(1)).min(1),
     pricingParams: z.array(pricingParamPointSchema),
     referenceUnderlyingPrice: finite.positive().optional(),
     referenceSensexPrice: finite.positive().optional(),
@@ -57,14 +70,15 @@ export const shownVolSurfaceSchema = withGridChecks(
 
 export const pricingParamsSchema = z
   .object({
-    forwardSellRate: finite,
-    premiumRateSpread: finite,
-    rateCapBuyingForward: finite,
+    forwardSellRate: rate,
+    premiumRateSpread: rate,
+    rateCapBuyingForward: rate,
     rateCapSellingForward: finite.min(0).max(1).optional(),
-    dividendBidOfferMultiplier: finite,
+    dividendBidOfferMultiplier: finite.min(0).max(10),
     bidOffer: z.enum(["B", "O"]),
     rateCurve: z
-      .array(z.object({ years: finite.min(0), ratePercent: finite, linkedToPremiumRate: z.boolean().optional() }).strict())
+      // In %, 6.5 for 6.5%.
+      .array(z.object({ years: finite.min(0), ratePercent: finite.min(-50).max(100), linkedToPremiumRate: z.boolean().optional() }).strict())
       .min(1),
     dividends: z.array(z.object({ date: isoDate, amount: finite }).strict()),
   })

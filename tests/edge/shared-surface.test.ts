@@ -14,7 +14,6 @@ import { resolveUnwindingDbName } from "@/lib/db/config";
 import { parseVolSurfaceFile } from "@/lib/excel/parse-vol-surface";
 import type { VolSurface } from "@/lib/engine/types";
 import { normalizeVolSurface } from "@/lib/engine/vol-surface";
-import { resetSurfaceMirror } from "@/lib/data/load";
 import { resetWriteGuard } from "@/lib/server/write-guard";
 import { fetchIndexAtDate } from "@/lib/market-data";
 import { MOCK_NOW_ISO } from "@/lib/test/mocks/yahoo";
@@ -62,7 +61,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   resetWriteGuard();
-  resetSurfaceMirror();
   await seedFixtures(harness.db);
   await unwinding.collection(COLLECTIONS.volSurfaces).deleteMany({});
   await unwinding.collection(COLLECTIONS.volSurfaces).insertOne({ ...UNWINDING, isActive: true, source: "Vol Surface for Oct26.xlsx", updatedAt: new Date() });
@@ -87,41 +85,37 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     expect(body.surface.pricingParams).toEqual(normalizeVolSurface(fixtureSurface as VolSurface).pricingParams);
   });
 
-  it("Mirrors The Shared Grid Into The Desk Database", async () => {
-    await getDataset();
-    const mirrored = await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+  const ownMonth = () => harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+  const saveParams = async () => {
+    const { params } = await (await getParams()).json();
+    return postParams(withKey("/api/params", { method: "POST", body: JSON.stringify({ params }) }));
+  };
+
+  it("A Read Writes Nothing: The Dataset And The Parameters, Eight At Once, Leave The Desk Database And The Cache As They Were", async () => {
+    const before = await ownMonth();
+    expireTags.mockClear();
+    await Promise.all([...Array.from({ length: 8 }, () => getDataset()), getParams()]);
+    expect(expireTags).not.toHaveBeenCalled();
+    expect(await ownMonth()).toEqual(before);
+  });
+
+  it("A Save Brings The Desk Month Onto The Shared Grid It Prices On, And Expires The Cached Surface", async () => {
+    expireTags.mockClear();
+    expect((await saveParams()).status).toBe(200);
+    const mirrored = await ownMonth();
     expect(mirrored?.source).toBe("unwinding 2026-10");
     expect(grid(mirrored as unknown as VolSurface)).toEqual(grid(UNWINDING));
+    expect(expireTags).toHaveBeenCalledWith([CACHE_TAGS.surface], ["/"]);
   });
 
-  it("Expires The Cached Surface After A Mirror Write, So The Next Read Sees The Mirror And Writes Nothing", async () => {
-    expireTags.mockClear();
-    await getDataset();
-    expect(expireTags).toHaveBeenCalledTimes(1);
-    expect(expireTags).toHaveBeenCalledWith([CACHE_TAGS.surface]);
-  });
-
-  it("Many Reads At Once Mirror Once, And A Read Of The Grid Already Mirrored Writes Nothing", async () => {
-    expireTags.mockClear();
-    await Promise.all(Array.from({ length: 8 }, () => getDataset()));
-    expect(expireTags).toHaveBeenCalledTimes(1);
-    const stamp = (await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" }))?.updatedAt;
-    // Forgetting the instance's memory shows it is the content that holds the write back, not only the time since the last one.
-    resetSurfaceMirror();
-    expireTags.mockClear();
-    await getDataset();
-    await getDataset();
-    expect(expireTags).not.toHaveBeenCalled();
-    expect((await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" }))?.updatedAt).toEqual(stamp);
-  });
-
-  it("A Grid With No Reference Prices Is Mirrored Once, Not On Every Read", async () => {
-    await unsetReferences();
-    expireTags.mockClear();
-    await getDataset();
-    resetSurfaceMirror();
-    await getDataset();
-    expect(expireTags).toHaveBeenCalledTimes(1);
+  it("A Second Save, The Grid Unchanged, Leaves The Desk Month Alone, With Or Without Reference Prices", async () => {
+    for (const before of [async () => {}, unsetReferences]) {
+      await before();
+      await saveParams();
+      const stamp = (await ownMonth())?.updatedAt;
+      await saveParams();
+      expect((await ownMonth())?.updatedAt).toEqual(stamp);
+    }
   });
 
   it("A Surface With No Reference Price Shows The Yahoo Close On The 1st Of Its Month, And Never Stores It", async () => {
@@ -130,7 +124,9 @@ describe("Shared Surface · The Unwinding Calculator's Active Surface Is The Des
     expect(body.surface.referenceUnderlyingPrice).toBeUndefined();
     expect(body.surface.referenceSensexPrice).toBeUndefined();
     expect(body.surface.yahooReferencePrices).toEqual({ Nifty: anchors.niftyLevel, Sensex: anchors.sensexLevel });
-    const mirrored = await harness.db.collection(COLLECTIONS.volSurfaces).findOne({ monthKey: "2026-10" });
+    // A save mirrors the grid into the desk month with no Reference Price, and no Yahoo one.
+    await saveParams();
+    const mirrored = await ownMonth();
     expect(mirrored?.referenceSensexPrice).toBeUndefined();
     expect(mirrored).not.toHaveProperty("yahooReferencePrices");
     // Saving the grid it is shown with stores no Yahoo price either.
