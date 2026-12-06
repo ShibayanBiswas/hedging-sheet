@@ -1,7 +1,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { lastThursday, lastWeekdayOfMonth, snapToLastWeekday } from "@/lib/dates";
+import { lastWeekdayOfMonth, snapToLastWeekday } from "@/lib/dates";
+
+/** The monthly Sensex expiry: the last Thursday of a month numbered 1 to 12. */
+const lastThursday = (year: number, month: number) => lastWeekdayOfMonth(year, month, 4);
 import { defaultExpiryDates } from "@/lib/engine/defaults";
 import { continuationMonths, EXPIRY_WEEKDAY, expiriesEvery, expiryForMonth, quarterlyExpiries, snapExpiry } from "@/lib/engine/schedule";
 

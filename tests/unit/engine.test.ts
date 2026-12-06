@@ -71,10 +71,6 @@ describe("simulation invariants", () => {
     expect(Number.isFinite(r.summary.actualInbuilt)).toBe(true);
   });
 
-  it("resets the spot bump to zero after the stress grid", () => {
-    expect(r.diagnostics.spotBumpAfterStress).toBe(0);
-  });
-
   it("always resolves Lower and Upper Maturity", () => {
     for (const leg of r.pricer.legs) {
       expect(leg.lowerMaturity).not.toBeNull();

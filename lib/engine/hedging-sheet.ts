@@ -153,6 +153,17 @@ function hedgeGrowth(type: PositionType, bidOffer: BidOffer, discount: number, d
 
 export { totalLossFall };
 
+/**
+ * The tenor as the product's title reads it: whole years from half a year, as before; months below that, and days below a
+ * month, so a short tenor never reads 0 Year.
+ */
+export function tenorInWords(days: number): string {
+  const years = Math.round(days / 365);
+  if (years >= 1) return `${years} Year`;
+  const month = 365 / 12;
+  return days >= month ? `${Math.round(days / month)} Month` : `${Math.max(1, Math.round(days))} Day`;
+}
+
 function validateInputs(
   inputs: PricingInputs,
   market?: MarketData,
@@ -336,8 +347,28 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
       setups.push({ slotIndex: blockIndex, expiryIndex, maturity, vol: overridden ? override : surfaceVol, surfaceVol, volBump, overridden });
     });
   });
+  // An option priced at no volatility has no price: a surface cell of 0 or one that is not a number, or a typed 0, would end as
+  // Could Not Solve with the wrong advice. Name the position and the expiry instead. Futures take no volatility.
+  const flat = setups.find((s) => strikes[s.slotIndex]!.optionType !== "F" && !(Number.isFinite(s.vol) && s.vol > 0));
+  if (flat) {
+    const slot = strikes[flat.slotIndex]!;
+    return {
+      ok: false,
+      errors: [
+        {
+          field: `positions.${flat.slotIndex}.percent`,
+          code: "leg-vol",
+          message: `Position ${flat.slotIndex + 1} At ${slot.percent}% Expiring ${formatDate(flat.maturity)} Has No Volatility: ${flat.overridden ? "Its Typed Volatility" : "The Surface"} Gives ${Number.isFinite(flat.vol) ? `${(flat.vol * 100).toFixed(2)}%` : "No Number"}`,
+          fix: flat.overridden
+            ? "Type that leg's volatility above 0% on the Pricer, or reset it to the surface's, then run again."
+            : "Check that expiry's row and that strike's column of the volatility surface on Market Data, then run again.",
+        },
+      ],
+      warnings,
+    };
+  }
 
-  /** Prices every leg with the Pricer spot bump J7 applied: B27 = B2 × (1 + J7). */
+  /** Prices every leg at the spot: Pricer B27 = B2 × (1 + J7) with the spot bump J7 at 0. */
   // The curve and the dividends paid before each expiry do not move with the spot: read once per maturity, so a large book
   // (100 positions by 120 expiries) and its 15 stress moves stay quick. The arithmetic is unchanged.
   const curveAt = new Map<string, ReturnType<typeof readRateCurve>>();
@@ -375,10 +406,10 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
     return { bidOffer, curve, discount, dividends, growth };
   };
 
-  const priceBook = (spotBump: number): PricerLeg[] =>
+  const priceBook = (): PricerLeg[] =>
     setups.map(({ slotIndex, expiryIndex, maturity, vol, surfaceVol, volBump, overridden }) => {
       const slot = strikes[slotIndex]!;
-      const spot = inputs.spot * (1 + spotBump);
+      const spot = inputs.spot;
       const { bidOffer, curve, discount, dividends, growth } = legRates(slot, maturity, spot);
       const request: PriceRequest = {
         valuationDate: inputs.valuationDate,
@@ -448,10 +479,10 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
       };
     });
 
-  // Pricer J7 "Switch": the spot bump, 0 for the book itself.
-  let spotBump = 0;
+
   stamp("Schedule And Surface");
-  const legs = priceBook(spotBump);
+  // The stress grid below reads each move's delta on its own, so the book is priced once, at the spot.
+  const legs = priceBook();
   stamp("Legs");
   const sumLegs = (book: PricerLeg[], pick: (l: PricerLeg) => number) => HALVES * book.reduce((acc, l) => acc + pick(l), 0);
   const sum = (pick: (l: PricerLeg) => number) => sumLegs(legs, pick);
@@ -481,6 +512,21 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
     interpolateVolPercent(surface, inputs.hedgeStrike, hedgeExpiry, underlying, inputs.spot) / 100 + hedgeBidBump;
   const hedgeVolOverridden = inputs.hedgeVolOverride != null && Number.isFinite(inputs.hedgeVolOverride);
   const hedgeFairVol = hedgeVolOverridden ? inputs.hedgeVolOverride! : hedgeSurfaceVol;
+  // The hedge option at no volatility has no price or vega: say where, rather than fail later on the margin it gives.
+  if (!(Number.isFinite(hedgeFairVol) && hedgeFairVol > 0)) {
+    return {
+      ok: false,
+      errors: [
+        {
+          field: hedgeVolOverridden ? "hedgeVolOverride" : "hedgeStrike",
+          code: "leg-vol",
+          message: `The Hedge Option At ${inputs.hedgeStrike.toLocaleString("en-IN")} Expiring ${formatDate(hedgeExpiry)} Has No Volatility: ${hedgeVolOverridden ? "Its Typed Volatility" : "The Surface"} Gives ${Number.isFinite(hedgeFairVol) ? `${(hedgeFairVol * 100).toFixed(2)}%` : "No Number"}`,
+          fix: hedgeVolOverridden ? "Type a Hedge Fair Volatility above 0%, or clear it to use the surface's, then run again." : "Check that expiry's row of the volatility surface on Market Data, or type a Hedge Fair Volatility, then run again.",
+        },
+      ],
+      warnings,
+    };
+  }
   const divMult = dividendMultiplier(hedgeType, hedgeBidOffer, params.dividendBidOfferMultiplier);
 
   type Block = "fair" | "exchange" | "stressed";
@@ -544,8 +590,9 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
       warnings,
     };
   }
-  // Day1 K26 = Summary H15 × 1e7 ÷ J36: book vega over the vega of one hedge option at 0 percent.
-  const hedgeQuantity = fairAtZero.vega !== 0 ? -bookVega / fairAtZero.vega : NaN;
+  // Day1 K26 = Summary H15 × 1e7 ÷ J36: book vega over the vega of one hedge option at 0 percent. A book with no vega needs no
+  // hedge, whatever the hedge option's own vega; any other book reaches here only with a hedge vega the check above passed.
+  const hedgeQuantity = bookVega === 0 ? 0 : -bookVega / fairAtZero.vega;
   const toHedgeRow = (move: number, p: OptionPricing): HedgeRow => ({
     ...p,
     move,
@@ -623,15 +670,8 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
     });
     return HALVES * deltas.reduce((acc, d) => acc + d, 0);
   };
-  const productLakh: number[] = [];
-  try {
-    for (const move of SCENARIO_MOVES) {
-      spotBump = move;
-      productLakh.push((move === 0 ? sumLegs(legs, (l) => l.deltaContracts) : bookDeltaAt(spotBump)) / LAKH);
-    }
-  } finally {
-    spotBump = 0;
-  }
+  // Macro MTM sets J7 to each move and reads K7: here each move is priced on its own, so there is no bump to put back.
+  const productLakh = SCENARIO_MOVES.map((move) => (move === 0 ? sumLegs(legs, (l) => l.deltaContracts) : bookDeltaAt(move)) / LAKH);
 
   const zeroIdx = SCENARIO_MOVES.indexOf(0);
   const base = SCENARIO_MOVES.map((move, i) => {
@@ -710,8 +750,7 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
 
   // Pricer V5 ÷ E5 by the Margin Rule. MTM 0% Row: Summary Q10 = MTM K16 ÷ −notional. Delta × Spot × Rate, workbooks 1 and 2:
   // V = Q × $B$2 × R. Fixed % Of Notional, workbooks 3 and 4: V = E × R. As A Cost: no margin pot. The Inbuilt moves none of them.
-  const marginFractionFor = (inbuiltInr: number): number => {
-    void inbuiltInr;
+  const marginFractionNow = (): number => {
     if (marginRule === "deltaNotional") return (bookDelta * inputs.spot * (inputs.marginRate ?? 0)) / notional;
     if (marginRule === "fixedShare") return inputs.marginRate ?? 0;
     if (marginRule === "asCost") return 0;
@@ -719,7 +758,7 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
   };
 
   let inbuilt = 0;
-  let marginFraction = marginFractionFor(inbuilt);
+  let marginFraction = marginFractionNow();
   let solverIterations = 0;
   let solverTrace: Array<{ inbuilt: number; residual: number }> = [];
   let loopPasses = 0;
@@ -746,7 +785,7 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
     inbuilt = solved.root;
     converged = solved.converged && Number.isFinite(inbuilt);
     if (!converged) break;
-    const next = marginFractionFor(inbuilt);
+    const next = marginFractionNow();
     loopResidual = Math.abs(next - marginFraction);
     marginFraction = next;
     if (loopResidual < 1e-9) break;
@@ -845,11 +884,11 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
   const hedgeQty = hedgeQuantityLakh * LAKH;
   // Product Description H35 = H33 × Summary M24; H36 = H32 − H35
   const optionsDelta = hedgeQty * hedgeDelta;
-  const years = Math.round(tenor / 365);
   const name = inputs.productName?.trim() || (custom ? "Custom Option Book" : "Structured Product");
+  const tenorLabel = tenorInWords(tenor);
   const title = custom
-    ? `${years} Year ${underlying} ${name} For ₹${inputs.notionalCr} Crore`
-    : `${years} Year ${underlying} ${name} Senior Debt For ₹${inputs.notionalCr} Crore${terms.leverage != null ? ` With ${terms.leverage} Times Leverage` : ""}`;
+    ? `${tenorLabel} ${underlying} ${name} For ₹${inputs.notionalCr} Crore`
+    : `${tenorLabel} ${underlying} ${name} Senior Debt For ₹${inputs.notionalCr} Crore${terms.leverage != null ? ` With ${terms.leverage} Times Leverage` : ""}`;
 
   const payoff = payoffLevels(inputs, strikes).map((performance) => {
     const value = clientReturn(inputs, performance);
@@ -990,7 +1029,6 @@ export function computeHedgingSheet<I extends PricingInputs>(inputs: I, shared: 
       curvePoints,
       loopPasses,
       loopResidual,
-      spotBumpAfterStress: spotBump,
       payoffBookGap: payoffBookGap(inputs, strikes, start),
     },
   };

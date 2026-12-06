@@ -216,7 +216,7 @@ Annual volatility = daily × √365 (`Summary I26`). Both are editable and stay 
 
 ## Mark to Market and Margin Requirement
 
-**Macro MTM.** For each move from −50 to +20% the macro sets the Pricer spot bump `J7`, reads the book delta `K7 = SUM(row 58) ÷ 1e5`, and moves on. The engine does the same in `computeHedgingSheet`: it sets `spotBump`, reprices the book, reads the delta, and resets `spotBump` to 0 in a `finally` block. The diagnostic `spotBumpAfterStress` is 0 after every run.
+**Macro MTM.** For each move from −50 to +20% the macro sets the Pricer spot bump `J7`, reads the book delta `K7 = SUM(row 58) ÷ 1e5`, and moves on. The engine prices the book at each move on its own in `computeHedgingSheet` and reads the delta, so no bump is left set afterwards and none needs resetting.
 
 | Cell | Meaning |
 |---|---|

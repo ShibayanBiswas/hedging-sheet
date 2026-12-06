@@ -9,11 +9,6 @@ export function lastWeekdayOfMonth(year: number, month: number, weekday: number)
   return `${year}-${pad(month)}-${pad(last.getUTCDate() - back)}`;
 }
 
-/** The last Thursday of a month numbered 1 to 12: the monthly Sensex expiry. */
-export function lastThursday(year: number, month: number): string {
-  return lastWeekdayOfMonth(year, month, 4);
-}
-
 /** Moves a date to the last given weekday of its own month. */
 export function snapToLastWeekday(ymd: string, weekday: number): string {
   const [y, m] = ymd.split("-").map(Number) as [number, number];

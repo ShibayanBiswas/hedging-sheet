@@ -560,8 +560,6 @@ export type HedgingResult<I extends PricingInputs = PricingInputs> = {
     curvePoints: Array<{ date: string; rate: number }>;
     loopPasses: number;
     loopResidual: number;
-    /** The Pricer spot bump after the stress loop. Always 0: the loop resets it. */
-    spotBumpAfterStress: number;
     /** Largest gap between the client payoff and the option book across every kink. */
     payoffBookGap: number;
   };

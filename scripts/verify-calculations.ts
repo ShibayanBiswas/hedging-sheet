@@ -19,7 +19,7 @@ if (!r.ok) {
 const checks: Array<[string, boolean, string]> = [
   ["Inbuilt solves to the coupon", Math.abs(r.pricer.header.achievedCoupon - r.inputs.coupon) < 1e-8, (r.pricer.header.achievedCoupon - r.inputs.coupon).toExponential(2)],
   ["Option book matches the payoff at every kink", r.diagnostics.payoffBookGap < 1e-9, r.diagnostics.payoffBookGap.toExponential(2)],
-  ["Spot bump is reset after the stress grid", r.diagnostics.spotBumpAfterStress === 0, String(r.diagnostics.spotBumpAfterStress)],
+  ["The hedge quantity is finite", Number.isFinite(r.dayOneVegaHedge.quantity), String(r.dayOneVegaHedge.quantity)],
   ["Lower Maturity resolves for every leg", r.pricer.legs.every((l) => l.lowerMaturity != null), `${r.pricer.legs.length} legs`],
   ["Every leg price is finite", r.pricer.legs.every((l) => Number.isFinite(l.price)), ""],
   ["Stress grid has 15 moves", r.markToMarket.rows.length === 15, String(r.markToMarket.rows.length)],
