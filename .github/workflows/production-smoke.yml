@@ -26,37 +26,33 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     env:
       BASE_URL: https://hedging-sheet.vercel.app
-      NEXT_TELEMETRY_DISABLED: "1"
+      LOGIN_URL: https://sp-workstation.vercel.app/login
+    # Production opens only inside the signed-in SP Workstation (module gate, proxy.ts), so a direct visit is refused by
+    # design: these checks assert the gate and the routes that stay public. The functional coverage is CI and the
+    # preview tests (previews carry no gate secret).
     steps:
-      # No ref: on workflow_run this is the default branch, never the commit that triggered CI.
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
-      - name: Five read-only checks
-        env:
-          # Sent as a header so a protected deployment answers; never printed, and cleaned out of reports/ by test-run.ts.
-          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-        run: npm run test:vercel -- --url "$BASE_URL" --smoke
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: prod-smoke-report
-          retention-days: 3
-          path: reports
-          if-no-files-found: ignore
+      - name: A page goes to the Workstation login
+        run: |
+          for path in / /pricer; do
+            out=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --retry 3 "$BASE_URL$path")
+            echo "$path $out"
+            test "$out" = "302 $LOGIN_URL"
+          done
+      - name: An API answers 401
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$BASE_URL/api/params")
+          echo "/api/params $code"
+          test "$code" = "401"
+      - name: The health check and the brand files stay public
+        run: |
+          for path in /api/health /brand/arwl-logo.png; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 3 "$BASE_URL$path")
+            echo "$path $code"
+            test "$code" = "200"
+          done
 
   issue:
     name: Open An Issue When Production Fails
