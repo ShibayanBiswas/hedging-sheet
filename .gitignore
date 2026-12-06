@@ -45,3 +45,6 @@ backups/
 .vercel
 .env*
 !.env.example
+
+# Local browser-tool output (Playwright MCP); never committed
+.playwright-mcp/
