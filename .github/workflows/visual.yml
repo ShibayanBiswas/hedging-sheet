@@ -40,7 +40,7 @@ jobs:
       - run: npm run build
       - run: npm run test:visual
         if: ${{ !inputs.update }}
-      - run: npx playwright test e2e/visual --project=chromium --grep "visual baselines" --update-snapshots --reporter=line
+      - run: npx playwright test --project=visual --update-snapshots --reporter=line
         if: ${{ inputs.update }}
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.update }}

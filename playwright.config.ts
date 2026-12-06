@@ -25,6 +25,12 @@ const CHROMIUM_ONLY = [/visual\//, /perf\.spec/, /responsive\//, /market-data\.s
 /** Specs that save to the shared test database: they run alone, after every read-only spec. */
 const WRITES = [/market-data\.spec/, /default[\\/](default-mode|parity)\.spec/];
 const desktop = { viewport: { width: 1440, height: 900 } };
+/**
+ * The pixel baselines, tagged @visual, run in the visual project alone: npm run test:visual and the Visual Baselines workflow, in
+ * the Playwright image. A grep on the command line does not reach a project another one depends on, so the e2e projects leave
+ * them out in their own settings.
+ */
+const VISUAL_TAG = /@visual/;
 
 export default defineConfig({
   testDir: "e2e",
@@ -67,8 +73,16 @@ export default defineConfig({
         { name: "prod-responsive", testMatch: /responsive[\\/]r(01|09|10|11)[^\\/]*\.spec\.ts/, use: { ...devices["Desktop Chrome"], ...desktop } },
       ]
     : [
-        { name: "chromium", testIgnore: [/prod-smoke/, ...WRITES], use: { ...devices["Desktop Chrome"], ...desktop } },
+        { name: "chromium", testIgnore: [/prod-smoke/, ...WRITES], grepInvert: VISUAL_TAG, use: { ...devices["Desktop Chrome"], ...desktop } },
         { name: "chromium-writes", testMatch: WRITES, workers: 1, dependencies: ["chromium"], use: { ...devices["Desktop Chrome"], ...desktop } },
+        // Same browser and window as chromium, and the same baseline folder, so moving the baselines here changes no file.
+        {
+          name: "visual",
+          testMatch: /visual[\\/]pages\.spec\.ts/,
+          grep: VISUAL_TAG,
+          snapshotPathTemplate: "e2e/visual/__screenshots__/chromium/{platform}/{arg}{ext}",
+          use: { ...devices["Desktop Chrome"], ...desktop },
+        },
         ...(full
           ? [
               { name: "firefox", testIgnore: [/prod-smoke/, ...CHROMIUM_ONLY], use: { ...devices["Desktop Firefox"], ...desktop } },

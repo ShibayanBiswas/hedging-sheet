@@ -6,6 +6,9 @@ import type { InputsPage } from "../pages";
 import { TAB_IDS } from "../pages";
 import { masks, settle } from "../responsive/helpers";
 
+/** The pixel baselines run in the Visual Baselines workflow and npm run test:visual, in the visual project alone; the e2e projects leave them out by this tag. */
+const VISUAL = { tag: "@visual" };
+
 /**
  * The one set of pixel baselines: the 8 tabs at 390, 768, 1440 and 1920 px in both modes after a run, whole pages, and every
  * popup, dialog and toast at 390 and 1440 px. Clocks, fetch times and live spots are masked and motion is reduced.
@@ -36,14 +39,14 @@ for (const v of VIEWPORTS) {
   test.describe(`${v.width} px`, () => {
     test.use({ viewport: v, reducedMotion: "reduce" });
 
-    test(`visual baselines ${v.width} Default Values, every tab after a run`, async ({ page, inputs, nav }) => {
+    test(`visual baselines ${v.width} Default Values, every tab after a run`, VISUAL, async ({ page, inputs, nav }) => {
       test.setTimeout(240_000);
       await inputs.goto();
       await inputs.run();
       await shootEveryTab(page, nav, `default-${v.width}`);
     });
 
-    test(`visual baselines ${v.width} Blank Inputs, every tab after a run, and the empty start`, async ({ page, inputs, nav }) => {
+    test(`visual baselines ${v.width} Blank Inputs, every tab after a run, and the empty start`, VISUAL, async ({ page, inputs, nav }) => {
       test.setTimeout(360_000);
       await inputs.goto("blank");
       await restRunBar(page);
@@ -193,7 +196,7 @@ for (const width of [390, 1440]) {
     test.use({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: "reduce" });
 
     for (const popup of POPUPS) {
-      test(`visual baselines popup ${popup.name} at ${width}`, async ({ page, inputs }) => {
+      test(`visual baselines popup ${popup.name} at ${width}`, VISUAL, async ({ page, inputs }) => {
         await popup.open({ page, inputs });
         // A click can leave the page behind a popup scrolled by a varying amount.
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -203,14 +206,14 @@ for (const width of [390, 1440]) {
       });
     }
 
-    test(`visual baselines guide at ${width}: the Guide page's first screen`, async ({ page }) => {
+    test(`visual baselines guide at ${width}: the Guide page's first screen`, VISUAL, async ({ page }) => {
       await page.goto("/logic-atlas/guide");
       await expect(page.getByTestId("guide-body")).toBeVisible();
       await settle(page);
       await expect(page).toHaveScreenshot(`guide-${width}.png`, { mask: [page.getByTestId("market-strip"), page.getByTestId("desk-footer")] });
     });
 
-    test(`visual baselines states at ${width}: not run, then Inputs Changed`, async ({ page, inputs, nav }) => {
+    test(`visual baselines states at ${width}: not run, then Inputs Changed`, VISUAL, async ({ page, inputs, nav }) => {
       await inputs.goto();
       await nav.go("summary");
       await settle(page);

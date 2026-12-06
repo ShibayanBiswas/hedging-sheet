@@ -52,14 +52,14 @@ Rule and number checks that do not depend on the browser engine run once, on des
 | `npm run verify:mapping` | Every workbook formula cell has a mapping row |
 | `npm run verify:copy` | The copy rules and the spreadsheet wording check |
 | `npm run verify:db` | Read-only database check; `-- --db hedging_sheet_preview --apply` fixes a preview database, never production |
-| `npm run test:e2e` | Every Playwright spec on Chromium in mock mode |
+| `npm run test:e2e` | Every Playwright spec on Chromium in mock mode, then the write specs; the pixel baselines, tagged `@visual`, are left out by the chromium project's own settings, which a project another depends on keeps where a command line grep does not |
 | `npm run bundle:report` | After a build: first load JavaScript of every page, gzipped, against the 250 KB limit |
 | `npm run analyze` | The Next Turbopack analyzer: which modules make up each page |
 | `npm run e2e` | Every Playwright project in mock mode |
 | `npm run e2e:blank`, `e2e:default` | The Blank Inputs suite or the Default parity suite |
 | `npm run e2e:copy` | The copy rules and capitalisation crawls |
 | `npm run test:a11y` | The axe checks |
-| `npm run test:visual`, `test:visual:update` | Visual baselines on Chromium, and rewriting them; on Linux only |
+| `npm run test:visual`, `test:visual:update` | The `@visual` baselines in their own visual project, same browser and folder as before, and rewriting them; on Linux only |
 | `npm run test:visual:linux` | Rewrites the Linux baselines with Docker from any machine |
 | `npm run e2e:perf` | Web vitals and the run time on Chromium |
 | `npm run e2e:responsive` | The responsive audit on Chromium |

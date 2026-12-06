@@ -21,6 +21,22 @@ export function SiteNav() {
   const rail = useRef<HTMLDivElement>(null);
   const shownFor = useRef<string | null>(null);
 
+  // From 1024 px every tab shows at once. Where a wider font than Segoe UI still overflows the bar, as Linux's fallback can by a
+  // few pixels, the bar drops its icons; where everything fits, as on Windows, nothing changes. Below 1024 px the bar scrolls.
+  useEffect(() => {
+    const el = rail.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      el.removeAttribute("data-compact");
+      if (window.innerWidth >= 1024 && el.scrollWidth > el.clientWidth + 1) el.setAttribute("data-compact", "");
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    void document.fonts?.ready.then(fit);
+    return () => observer.disconnect();
+  }, []);
+
   // On narrow screens the tabs scroll sideways; keep the current one in view.
   useEffect(() => {
     const el = rail.current;
@@ -66,7 +82,7 @@ export function SiteNav() {
                       transition={{ type: "spring", stiffness: 420, damping: 28 }}
                     />
                   ) : null}
-                  <span className="relative inline-flex">
+                  <span className="nav-tab-icon relative inline-flex">
                     <Icon className="icon-nav" aria-hidden />
                   </span>
                   <span className="relative">{item.label}</span>

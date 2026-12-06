@@ -1,5 +1,13 @@
 # 08 · Changelog
 
+## A Green Linux Playwright Run, Market Levels Cached At The Edge
+
+| Area | Change |
+|---|---|
+| Visual baselines | Tagged `@visual` and run in their own `visual` project, with the same browser, window and baseline folder. The chromium project leaves them out in its settings: a command line `--grep-invert` never reached it, because chromium-writes depends on it, so the baselines ran on the plain runner and failed on its fonts, and the 42 write tests were skipped behind them |
+| Tab bar | From 1024 px every tab shows at once. Where a font wider than Segoe UI still overflows the bar, as Linux's fallback did by 12 px at 1024, the bar drops its icons; on Windows, where everything fits, nothing changes |
+| Market levels | `GET /api/market/levels` is cached at the edge for 30 seconds and served stale for 2 minutes more while it refetches, as Primary and Secondary do, so Yahoo hears from the edge and not from every page view |
+
 ## A Page Load Writes The Shared Surface Mirror Only When Its Grid Changed
 
 From the 5 Dec stress test: every load of `GET /api/dataset` could rewrite this desk's month document and expire the cached surface, so writes grew with the number of people on the desk.

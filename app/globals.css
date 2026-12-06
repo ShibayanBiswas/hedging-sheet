@@ -776,6 +776,11 @@ textarea:focus-visible {
   }
 }
 
+/* A bar that still overflows in a wider font drops its icons, so every tab shows: components/layout/site-nav.tsx. */
+.nav-pill-shell[data-compact] .nav-tab-icon {
+  display: none;
+}
+
 .nav-tab-pending {
   position: absolute;
   inset: auto var(--space-2) 2px;
