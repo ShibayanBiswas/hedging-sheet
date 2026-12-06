@@ -81,7 +81,13 @@ export async function POST(req: Request) {
     }
   }
   const surface = await withYahooFallback(normalizeVolSurface(parsed.surface));
-  const summary = { expiries: surface.expiries.length, strikePercents: surface.moneyness.length, deepAdjusted: deepMismatchCount(parsed.surface), referencePrices };
+  const summary = {
+    expiries: surface.expiries.length,
+    strikePercents: surface.moneyness.length,
+    deepAdjusted: deepMismatchCount(parsed.surface),
+    referencePrices,
+    warnings: parsed.warnings,
+  };
 
   if (form.get("mode") === "preview") {
     const issues = [
@@ -95,7 +101,8 @@ export async function POST(req: Request) {
   const source = `upload ${file.name.replace(/[^\w .-]/g, "").slice(0, 120)}`;
   try {
     const persisted = await saveReferenceData(
-      { surface: parsed.surface, params: params ? { values: params, monthKey: deskMonthKey() } : undefined, shareGrid: true },
+      // The parameters go with the surface's own month, the one the form chose, not always the desk month.
+      { surface: parsed.surface, params: params ? { values: params, monthKey: parsed.surface.monthKey } : undefined, shareGrid: true },
       source,
     );
     return NextResponse.json({ ok: true, surface, params, persisted, summary });

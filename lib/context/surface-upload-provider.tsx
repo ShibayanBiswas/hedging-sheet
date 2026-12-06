@@ -19,7 +19,7 @@ type Preview = {
   file: File;
   surface: VolSurface;
   params: PricingParams | null;
-  summary: { expiries: number; strikePercents: number; referencePrices?: Record<Underlying, UploadReferenceFrom> };
+  summary: { expiries: number; strikePercents: number; referencePrices?: Record<Underlying, UploadReferenceFrom>; warnings?: string[] };
 };
 
 type SurfaceUploadValue = {

@@ -726,6 +726,13 @@ export default function MarketDataPage() {
         {preview ? (
           <div className="md-preview" role="region" aria-label="Upload Preview" data-testid="upload-preview">
             <p className="font-ui text-body font-semibold text-ink">Upload Preview: Nothing Is Saved Until You Confirm</p>
+            {preview.summary.warnings?.length ? (
+              <ul className="hs-warning font-ui" role="status" data-testid="upload-warnings">
+                {preview.summary.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            ) : null}
             <PairsTable
               testId="table-upload-preview"
               title="Upload Preview"

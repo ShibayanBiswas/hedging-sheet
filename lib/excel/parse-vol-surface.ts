@@ -29,11 +29,28 @@ function excelDateToIso(v: unknown): string | null {
   return null;
 }
 
-/** Percents: 5.5 or 0.055 both mean 5.5 percent. */
+/** A single rate cell: 5.5 or 0.055 both mean 5.5 percent. A lone 1 is ambiguous, 1% or 100%, and read as 100%: warned of. */
 function asFraction(v: unknown, fallback: number): number {
   const n = Number(v);
   if (!Number.isFinite(n)) return fallback;
   return Math.abs(n) > 1 ? n / 100 : n;
+}
+
+/**
+ * The unit of a whole column of rates, so one cell is never read on its own: in % when any value is above 1, as 5.5 for 5.5%,
+ * else as fractions, as 0.055. A column of 6.5, 6.5 and 1 then reads 1 as 1%, not 100%.
+ */
+function columnScale(values: unknown[]): number {
+  return values.some((v) => Math.abs(Number(v)) > 1) ? 100 : 1;
+}
+
+/** Warnings for the upload preview: rates above 20% or a lone 1, either of which is likely a unit read the wrong way. */
+function rateWarnings(label: string, fractions: number[], lonely1: boolean): string[] {
+  const out: string[] = [];
+  const high = fractions.filter((f) => Math.abs(f) > 0.2);
+  if (high.length) out.push(`${label}: ${high.length === 1 ? "a value" : `${high.length} values`} above 20%, such as ${(high[0]! * 100).toFixed(2)}%. Check the file's unit.`);
+  if (lonely1) out.push(`${label}: a value of 1 is read as 100%. Type it as 1% or 0.01 if 1% is meant.`);
+  return out;
 }
 
 /** Strike Change percents: 0.55, 55 and 150 all name a column. */
@@ -94,10 +111,13 @@ export type ParsedSurfaceUpload = {
    * from the Sensex one says Sensex throughout), so the upload decides by the level.
    */
   unlabelledReferencePrice?: number;
+  /** Values the preview should point out: a rate above 20% or a lone 1 read as 100%, likely a unit read the wrong way. */
+  warnings: string[];
 };
 
 /** Surface Parameters: key and value rows, a Date and Vol Bump table, or the native Pricing Params layout. */
 function parseParameters(grid: Grid) {
+  const warnings: string[] = [];
   let volBump = 0;
   let fwdSellRate: number | undefined;
   let referenceUnderlyingPrice: number | undefined;
@@ -120,10 +140,16 @@ function parseParameters(grid: Grid) {
     const a = text(row[0]);
     const b = row[1];
     if (a === "volatility bump" || a === "vol bump") volBump = asFraction(b, 0);
-    if (a === "forward sell rate") fwdSellRate = asFraction(b, DEFAULT_FWD_SELL_RATE);
+    if (a === "forward sell rate") {
+      fwdSellRate = asFraction(b, DEFAULT_FWD_SELL_RATE);
+      warnings.push(...rateWarnings("Forward Sell Rate", [fwdSellRate], Number(b) === 1));
+    }
     if (a.includes("reference") && a.includes("sensex")) referenceSensexPrice = positivePrice(b);
     else if (a.includes("reference") && (a.includes("nifty") || a.includes("underlying"))) referenceUnderlyingPrice = positivePrice(b);
-    if (a.includes("rate cap") && a.includes("buying")) rateCapBuyingForward = asFraction(b, 0.068);
+    if (a.includes("rate cap") && a.includes("buying")) {
+      rateCapBuyingForward = asFraction(b, 0.068);
+      warnings.push(...rateWarnings("Rate Cap Buying Forward", [rateCapBuyingForward], Number(b) === 1));
+    }
     if (a.includes("dividend") && (a.includes("multiplier") || a.includes("factor"))) dividendBidOfferMultiplier = Number(b) || 1;
     if (a === "bid or offer") bidOffer = /^o/i.test(String(b ?? "")) ? "O" : "B";
 
@@ -146,24 +172,37 @@ function parseParameters(grid: Grid) {
   }
 
   if (tableHeader >= 0) {
+    const rows: Array<{ iso: string; row: Grid[number] }> = [];
     for (let r = tableHeader + 1; r < grid.length; r++) {
       const row = grid[r]!;
       const iso = cellIsDate(row[dateCol]) ? excelDateToIso(row[dateCol]) : null;
       if (!iso) {
-        if (pricingParams.length) break;
+        if (rows.length) break;
         continue;
       }
+      rows.push({ iso, row });
+    }
+    // One unit per column, read from the whole column.
+    const scaleOf = (col: number) => (col >= 0 ? columnScale(rows.map((x) => x.row[col]).filter((v) => Number.isFinite(Number(v)))) : 1);
+    const scale = { bump: scaleOf(bumpCol), fwd: scaleOf(fwdCol), inc: scaleOf(incCol), full: scaleOf(fullCol), cost: scaleOf(costCol) };
+    const cell = (row: Grid[number], col: number, by: number, fallback: number) => {
+      const n = Number(row[col]);
+      return Number.isFinite(n) ? n / by : fallback;
+    };
+    for (const { iso, row } of rows) {
       pricingParams.push({
         date: iso,
-        volBump: bumpCol >= 0 ? asFraction(row[bumpCol], 0) : volBump,
-        fwdSellRate: fwdCol >= 0 ? asFraction(row[fwdCol], fwdSellRate ?? DEFAULT_FWD_SELL_RATE) : (fwdSellRate ?? DEFAULT_FWD_SELL_RATE),
-        ...(incCol >= 0 ? { incMargin: asFraction(row[incCol], 0) } : {}),
-        ...(fullCol >= 0 ? { fullMargin: asFraction(row[fullCol], 0) } : {}),
-        ...(costCol >= 0 ? { marginCost: asFraction(row[costCol], 0) } : {}),
+        volBump: bumpCol >= 0 ? cell(row, bumpCol, scale.bump, 0) : volBump,
+        fwdSellRate: fwdCol >= 0 ? cell(row, fwdCol, scale.fwd, fwdSellRate ?? DEFAULT_FWD_SELL_RATE) : (fwdSellRate ?? DEFAULT_FWD_SELL_RATE),
+        ...(incCol >= 0 ? { incMargin: cell(row, incCol, scale.inc, 0) } : {}),
+        ...(fullCol >= 0 ? { fullMargin: cell(row, fullCol, scale.full, 0) } : {}),
+        ...(costCol >= 0 ? { marginCost: cell(row, costCol, scale.cost, 0) } : {}),
       });
     }
+    if (fwdCol >= 0) warnings.push(...rateWarnings("Forward Sell Rates", pricingParams.map((x) => x.fwdSellRate), false));
   }
   return {
+    warnings,
     pricingParams,
     volBump,
     fwdSellRate,
@@ -176,7 +215,8 @@ function parseParameters(grid: Grid) {
 }
 
 /** Rate curve and implied dividends, from their own sheets or the native MarketData blocks. */
-function parseCurveAndDividends(wb: XLSX.WorkBook): { rateCurve?: RatePoint[]; dividends?: DividendPoint[] } {
+function parseCurveAndDividends(wb: XLSX.WorkBook): { rateCurve?: RatePoint[]; dividends?: DividendPoint[]; warnings: string[] } {
+  const warnings: string[] = [];
   let rateCurve: RatePoint[] | undefined;
   let dividends: DividendPoint[] | undefined;
   for (const name of wb.SheetNames) {
@@ -189,17 +229,22 @@ function parseCurveAndDividends(wb: XLSX.WorkBook): { rateCurve?: RatePoint[]; d
         const tenorCol = row.findIndex((c, idx) => idx < rateCol && text(c).startsWith("tenor"));
         const linkCol = findCol(row, "linked");
         if (tenorCol >= 0) {
-          const points: RatePoint[] = [];
+          const read: Array<{ years: number; rate: number; linked: boolean }> = [];
           for (let r = i + 1; r < grid.length; r++) {
             const years = Number(grid[r]?.[tenorCol]);
             const rate = Number(grid[r]?.[rateCol]);
             if (!Number.isFinite(years) || !Number.isFinite(rate)) {
-              if (points.length) break;
+              if (read.length) break;
               continue;
             }
-            const linked = linkCol >= 0 ? /^y/i.test(String(grid[r]?.[linkCol] ?? "")) : false;
-            points.push({ years, ratePercent: rate <= 1 ? rate * 100 : rate, linkedToPremiumRate: linked });
+            read.push({ years, rate, linked: linkCol >= 0 ? /^y/i.test(String(grid[r]?.[linkCol] ?? "")) : false });
           }
+          // One unit for the column: in % when any rate is above 1, as 6.5, else fractions, as 0.065; never one cell on its own.
+          const inPercent = columnScale(read.map((x) => x.rate)) === 100;
+          const points: RatePoint[] = read.map((x) => ({ years: x.years, ratePercent: inPercent ? x.rate : x.rate * 100, linkedToPremiumRate: x.linked }));
+          warnings.push(...rateWarnings("Rate Curve", points.map((x) => x.ratePercent / 100), !inPercent && read.some((x) => x.rate === 1)));
+          const small = read.filter((x) => x.rate !== 0 && Math.abs(x.rate) < 1);
+          if (inPercent && small.length) warnings.push(`Rate Curve: the column mixes % and fractions; ${small[0]!.rate} is read as ${small[0]!.rate}%. Check the file's unit.`);
           if (points.length) rateCurve = points;
         }
       }
@@ -225,7 +270,7 @@ function parseCurveAndDividends(wb: XLSX.WorkBook): { rateCurve?: RatePoint[]; d
       }
     }
   }
-  return { rateCurve, dividends };
+  return { rateCurve, dividends, warnings };
 }
 
 function volSheetRank(name: string): number {
@@ -387,5 +432,6 @@ export function parseVolSurfaceFile(buffer: ArrayBuffer, monthKey: string = istT
     },
     params,
     ...(unlabelledReferencePrice ? { unlabelledReferencePrice } : {}),
+    warnings: [...(parsed?.warnings ?? []), ...extras.warnings],
   };
 }

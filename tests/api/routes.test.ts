@@ -107,7 +107,7 @@ describe("data routes on an in-memory Mongo", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     // The sample's Surface Parameters sheet carries both Reference Prices.
-    expect(body.summary).toEqual({ expiries: 18, strikePercents: 20, deepAdjusted: 0, referencePrices: { Nifty: "file", Sensex: "file" } });
+    expect(body.summary).toEqual({ expiries: 18, strikePercents: 20, deepAdjusted: 0, referencePrices: { Nifty: "file", Sensex: "file" }, warnings: [] });
     expect(body.surface.volsPercent.every((row: number[]) => row[0] === row[1])).toBe(true);
     expect(body.persisted).toBe(true);
     const bad = new FormData();
@@ -132,7 +132,7 @@ describe("data routes on an in-memory Mongo", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     // The November file carries no Reference Price and no November surface is stored, so the Yahoo close on the 1st is shown.
-    expect(body.summary).toEqual({ expiries: 2, strikePercents: 3, deepAdjusted: 0, referencePrices: { Nifty: "yahoo", Sensex: "yahoo" } });
+    expect(body.summary).toEqual({ expiries: 2, strikePercents: 3, deepAdjusted: 0, referencePrices: { Nifty: "yahoo", Sensex: "yahoo" }, warnings: [] });
     expect(body.surface.referenceUnderlyingPrice).toBeUndefined();
     expect(body.surface.volsPercent).toEqual([
       [53.071, 53.071, 13.6586, 27.5347],

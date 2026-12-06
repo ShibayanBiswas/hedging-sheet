@@ -193,7 +193,7 @@ describe("reference prices on the strike rows", () => {
 });
 
 describe("rate curve and implied dividends", () => {
-  it("reads the curve in percent or as a fraction with its Linked flag, and the dividends by date", () => {
+  it("reads the curve in one unit for the whole column with its Linked flag, warns of a mixed column, and reads the dividends by date", () => {
     const curve: Cell[][] = [
       ["Rate Curve"],
       ["Tenor In Years", "Rate In Percent", "Linked To Premium Rate"],
@@ -209,12 +209,14 @@ describe("rate curve and implied dividends", () => {
       [day("2027-03-19"), 98],
       ["End", null],
     ];
-    const { params } = parseVolSurfaceFile(book({ Surface: SURFACE, Curve: curve, Dividends: dividends }), "2026-10");
+    const { params, warnings } = parseVolSurfaceFile(book({ Surface: SURFACE, Curve: curve, Dividends: dividends }), "2026-10");
+    // The column holds 6.5 and 7, so it is in %: its 0.068 is 0.068%, and the preview says the column mixes units.
     expect(params.rateCurve).toEqual([
       { years: 0.5, ratePercent: 6.5, linkedToPremiumRate: true },
-      { years: 1, ratePercent: expect.closeTo(6.8, 9), linkedToPremiumRate: false },
+      { years: 1, ratePercent: 0.068, linkedToPremiumRate: false },
       { years: 2, ratePercent: 7, linkedToPremiumRate: false },
     ]);
+    expect(warnings).toEqual(["Rate Curve: the column mixes % and fractions; 0.068 is read as 0.068%. Check the file's unit."]);
     expect(params.dividends).toEqual([
       { date: "2026-12-18T00:00:00.000Z", amount: 120.5 },
       { date: "2027-03-19T00:00:00.000Z", amount: 98 },
@@ -225,5 +227,24 @@ describe("rate curve and implied dividends", () => {
     const curve: Cell[][] = [["Tenor", "Rate %"], [1, 6.5]];
     const { params } = parseVolSurfaceFile(book({ Surface: SURFACE, Curve: curve }), "2026-10");
     expect(params.rateCurve).toEqual([{ years: 1, ratePercent: 6.5, linkedToPremiumRate: false }]);
+  });
+
+  it("reads a column of fractions as fractions, and a 1 among % values as 1%, never 100%", () => {
+    const fractions: Cell[][] = [["Tenor", "Rate %"], [1, 0.065], [2, 0.07]];
+    const read = parseVolSurfaceFile(book({ Surface: SURFACE, Curve: fractions }), "2026-10").params.rateCurve!.map((p) => p.ratePercent);
+    expect(read[0]).toBeCloseTo(6.5, 9);
+    expect(read[1]).toBeCloseTo(7, 9);
+    const withOne: Cell[][] = [["Tenor", "Rate %"], [0.25, 1], [1, 6.5]];
+    expect(parseVolSurfaceFile(book({ Surface: SURFACE, Curve: withOne }), "2026-10").params.rateCurve?.map((p) => p.ratePercent)).toEqual([1, 6.5]);
+  });
+
+  it("warns in the preview of a rate above 20% and of a lone 1 read as 100%", () => {
+    const params: Cell[][] = [["Forward Sell Rate", 1], ["Rate Cap Buying Forward", 25]];
+    const { warnings } = parseVolSurfaceFile(book({ Surface: SURFACE, Parameters: params }), "2026-10");
+    expect(warnings).toEqual([
+      "Forward Sell Rate: a value above 20%, such as 100.00%. Check the file's unit.",
+      "Forward Sell Rate: a value of 1 is read as 100%. Type it as 1% or 0.01 if 1% is meant.",
+      "Rate Cap Buying Forward: a value above 20%, such as 25.00%. Check the file's unit.",
+    ]);
   });
 });
